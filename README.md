@@ -68,9 +68,6 @@ export SPLUNK_AO_CONSOLE_URL="https://console.subdomain.yourcompany.com"
 
 #### Splunk Observability (O11y) Cloud
 
-> [!NOTE]
-> As of August 2026, Agent Observability on Splunk Observability Cloud is not yet generally available.
-
 | Environment variable | Description |
 | --- | --- |
 | `SPLUNK_AO_REALM` | Splunk Observability Cloud realm (Required) |
