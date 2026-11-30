@@ -88,6 +88,7 @@ class SpanConverter:
         resource: Resource,
         end_time_ns: int | None = None,
         trace_attributes: Mapping[str, AttributeValue] | None = None,
+        display_name: str | None = None,
     ) -> ReadableSpan:
         """Build a readable span using the supplied identity and resource."""
         step_type = _step_type(span)
@@ -95,6 +96,8 @@ class SpanConverter:
         attributes = build_span_attributes(span, session_id)
         if trace_attributes:
             attributes.update(trace_attributes)
+        if isinstance(display_name, str) and display_name.strip():
+            attributes["splunk_ao.span.name"] = display_name
 
         return ReadableSpan(
             name=_span_name(span, step_type),

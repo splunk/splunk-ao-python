@@ -66,6 +66,7 @@ Path 3: external OTel/OpenInference + A2A
 `SplunkAOLogger`, `@log`, LangChain, CrewAI, OpenAI Agents, the drop-in OpenAI wrapper, and ADK build the established
 internal trace/step model. Stable OTel context is associated with actual operations. Completed steps are converted to
 OTel spans; the `LoggedTrace` envelope remains an internal lifecycle container and must not become a wire span.
+An explicit display name is carried as `splunk_ao.span.name`. The converter keeps the existing GenAI `Span.name`.
 
 Manual `start_trace()` and independent top-level decorators freeze supplied trace fields into a private immutable
 snapshot, excluded from legacy hook model dumps. Actual operations directly parented by that envelope carry identical
@@ -131,9 +132,8 @@ execute inside OTel HTTP-instrumentation suppression. This boundary is scoped to
 caller's context afterward; application traffic to the same host must remain instrumentable. Apply suppression at the
 shared configuration/API-client boundary, never by excluding deployment URLs globally.
 
-An explicit SDK session propagates as the standard W3C baggage member `gen_ai.conversation.id`. Export normalization
-may derive the local compatibility attribute `splunk_ao.session.id`, but that attribute is not propagated as a second
-baggage member. The SDK must not propagate authentication, deployment, Project, Agent Stream/log stream, experiment,
+An explicit SDK session propagates as the standard W3C baggage member `gen_ai.conversation.id`.
+The SDK must not propagate authentication, deployment, Project, Agent Stream/log stream, experiment,
 endpoint, model, workflow, or agent identity in baggage.
 
 Explicit session selection is ambient within the current thread or async execution context and is shared by logger
@@ -174,6 +174,7 @@ never change private span fields in place. This protects concurrent exporters an
 
 Standard GenAI attributes and structured content are the interoperability contract. Preserve upstream `gen_ai.*`
 values unless a documented SDK rule fills or sanitizes them. SDK-specific wire attributes belong under `splunk_ao.*`.
+Export does not create SDK aliases for standard GenAI attributes.
 
 Routing is transport metadata, not an ordinary per-span override:
 
@@ -192,7 +193,7 @@ modes. It also requires attention to when exporters/configuration singletons are
 
 | Mode | CRUD auth | Telemetry auth/endpoints |
 |---|---|---|
-| O11y Cloud | `SPLUNK_AO_O11Y_TOKEN` when permitted, or a dedicated `SPLUNK_AO_O11Y_API_TOKEN` | realm-derived endpoint plus `SPLUNK_AO_O11Y_TOKEN` |
+| O11y Cloud | `SPLUNK_AO_O11Y_TOKEN` when permitted, or a dedicated `SPLUNK_AO_O11Y_API_TOKEN`; host `api.<realm>`, overridable via `SPLUNK_AO_O11Y_API_URL` | realm-derived endpoint plus `SPLUNK_AO_O11Y_TOKEN` |
 | Standalone | `SPLUNK_AO_API_KEY` | console/API configuration and deployment-derived OTLP endpoint |
 
 O11y also requires `SPLUNK_AO_REALM`; standalone requires `SPLUNK_AO_CONSOLE_URL`. The primary O11y token can authorize
@@ -229,6 +230,10 @@ of surprising side effects. CrewAI is excluded on Python 3.14; code and tests mu
 With `start_new_trace=True`, a handler owns and concludes its local envelope and root while still inheriting an active
 W3C parent. With `start_new_trace=False`, it attaches below caller-owned active state, emits only its subtree, and leaves
 the caller open.
+
+The LangChain callbacks use root metadata or each run's resolved callback name as its display name.
+LangChain supplies both configured and inferred run names through the same callback argument. Child callbacks
+take their display name from their own run so inherited root metadata stays separate.
 
 ### OpenAI wrapper
 
