@@ -10,7 +10,7 @@ import warnings
 from collections.abc import Callable, Mapping
 from contextvars import ContextVar, Token
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any, TypeVar, Union
 
 from opentelemetry import context as otel_context
@@ -1847,12 +1847,21 @@ class SplunkAOLogger(TracesLogger):
 
         return span
 
+    def _can_attach_to_active_otel_span(self) -> bool:
+        return not self._ingestion_hook and otel_trace.get_current_span().get_span_context().is_valid
+
+    def _parentable_span_timestamp(self) -> datetime:
+        if self.current_parent() is None and self._can_attach_to_active_otel_span():
+            return datetime.now(UTC)
+        return self._get_child_span_timestamp()
+
     def _attach_parentable_span(
         self, span: StepWithChildSpans, status_code: int | None = None, *, display_name: str | None = None
     ) -> StepWithChildSpans:
         parent = self.current_parent()
         span._parent = parent
-        self.add_child_span_to_parent(span)
+        if parent is not None or not self._can_attach_to_active_otel_span():
+            self.add_child_span_to_parent(span)
         self._record_otel_ids(span, parent_step=parent, display_name=display_name)
         self._set_current_parent(span)
         if status_code is not None:
@@ -1929,7 +1938,7 @@ class SplunkAOLogger(TracesLogger):
             output=output,
             redacted_output=redacted_output,
             name=name,
-            created_at=self._get_child_span_timestamp() if created_at is None else created_at,
+            created_at=self._parentable_span_timestamp() if created_at is None else created_at,
             user_metadata=metadata,
             tags=tags,
             metrics=Metrics(duration_ns=duration_ns),
@@ -2012,7 +2021,7 @@ class SplunkAOLogger(TracesLogger):
             output=output,
             redacted_output=redacted_output,
             name=name,
-            created_at=self._get_child_span_timestamp() if created_at is None else created_at,
+            created_at=self._parentable_span_timestamp() if created_at is None else created_at,
             user_metadata=metadata,
             tags=tags,
             metrics=Metrics(duration_ns=duration_ns),

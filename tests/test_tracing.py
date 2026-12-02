@@ -248,10 +248,8 @@ def test_inbound_conversation_overrides_compatibility_logger_field_for_path1() -
     logger, sink = make_logger()
     logger.session_id = "stale-logger-session"
     try:
-        logger.start_trace(input="request")
         logger.add_workflow_span(input="work", name="operation")
         logger.conclude(output="work")
-        logger.conclude(output="done")
 
         [operation] = sink.spans
         assert operation.attributes[GEN_AI_CONVERSATION_ID] == "inbound-session"
@@ -271,11 +269,9 @@ def test_clear_session_masks_inbound_conversation_for_later_spans_and_propagatio
     logger, sink = make_logger()
     try:
         logger.clear_session()
-        logger.start_trace(input="request")
         logger.add_workflow_span(input="work", name="operation")
         headers = get_tracing_headers()
         logger.conclude(output="work")
-        logger.conclude(output="done")
 
         [operation] = sink.spans
         assert GEN_AI_CONVERSATION_ID not in (operation.attributes or {})

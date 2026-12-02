@@ -303,8 +303,9 @@ When the SDK already owns an open root, `start_trace()` sets its fields and
 returns `None`. The code that opened the root still owns its lifecycle.
 
 When the active trace has no open SDK-owned root, `start_trace()` logs a
-warning and returns `None`. Downstream spans can still join the existing trace
-through normal OTel context propagation. Only the SDK root exports the declaration.
+warning and returns `None`. Use `add_workflow_span()` or `add_agent_span()`
+to join the existing trace and `conclude()` to finish the local span. Only the
+SDK root exports the declaration.
 
 Supply actual input, output, and any redacted versions on operation spans.
 The backend derives the trace's operation I/O from its real spans. For OTLP,

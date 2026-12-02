@@ -10,10 +10,11 @@ Splunk AO logger and trace lifecycle::
     async def process_request(data: dict):
         logger = get_request_logger()
         try:
-            logger.start_trace(input=str(data), name="request")
+            logger.start_trace(name="request")
             logger.add_workflow_span(input=str(data), name="process")
             result = await process(data)
-            logger.conclude(output=str(result), conclude_all=True)
+            logger.conclude(output=str(result))
+            logger.conclude(conclude_all=True)
             return {"result": result}
         finally:
             logger.terminate()
@@ -76,9 +77,8 @@ class TracingMiddleware(BaseHTTPMiddleware):
 def get_request_logger() -> SplunkAOLogger:
     """Create a request-scoped logger under the middleware's active context.
 
-    The caller must explicitly call ``start_trace()`` before adding spans and
-    should call ``terminate()`` in ``finally``. With an extracted W3C parent,
-    the first real local operation becomes its descendant; without one, it
-    starts a new trace.
+    With an extracted W3C parent, a workflow or agent span can join that trace
+    directly. Without one, call ``start_trace()`` before adding spans.
+    Call ``terminate()`` in ``finally``.
     """
     return SplunkAOLogger()
