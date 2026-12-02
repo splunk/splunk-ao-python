@@ -50,14 +50,14 @@ def app_factory(monkeypatch: pytest.MonkeyPatch):
         async def endpoint() -> dict[str, Any]:
             logger = get_request_logger()
             try:
-                logger.start_trace(input="request", name="request")
+                logger.start_trace(name="request")
                 operation = logger.add_workflow_span(input="work", name="operation")
                 ids = logger._otel_ids[operation.id]
                 outbound = get_tracing_headers()
                 if fail:
                     raise RuntimeError("request failed")
                 logger.conclude(output="done")
-                logger.conclude(output="complete")
+                logger.conclude(conclude_all=True)
                 return {
                     "trace_id": format(ids.span_context.trace_id, "032x"),
                     "span_id": format(ids.span_context.span_id, "016x"),

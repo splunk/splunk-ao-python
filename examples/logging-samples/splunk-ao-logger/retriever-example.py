@@ -1,8 +1,8 @@
-from splunk_ao import splunk_ao_context  # The Splunk AO context manager
-from splunk_ao.config import SplunkAOConfig  # For displaying the log stream URL
-
 # Load environment variables from .env file
 from dotenv import load_dotenv
+
+from splunk_ao import splunk_ao_context  # The Splunk AO context manager
+from splunk_ao.config import SplunkAOConfig  # For displaying the log stream URL
 
 load_dotenv()
 
@@ -21,17 +21,22 @@ prompt_output_data = [
 logger = splunk_ao_context.get_logger_instance()
 
 for i in range(len(prompt_input_data)):
-
     prompt_output = prompt_output_data[0]
 
     # Start a session
     session_id = logger.start_session(name="Test session with retriever span")
 
     # Start a new trace
-    trace = logger.start_trace("This is a trace start")
+    logger.start_trace(name="Retrieval and response")
+    logger.add_workflow_span(input="Who's a good bot?", name="Answer with retrieval")
 
     # Add a retriever span for document retrieval
-    logger.add_retriever_span(input="Who's a good bot?", output=["Research shows that I am a good bot."], name="Document Retrieval", duration_ns=1000000)
+    logger.add_retriever_span(
+        input="Who's a good bot?",
+        output=["Research shows that I am a good bot."],
+        name="Document Retrieval",
+        duration_ns=1000000,
+    )
 
     # Add an LLM span for generating a response
     logger.add_llm_span(
@@ -45,15 +50,16 @@ for i in range(len(prompt_input_data)):
         duration_ns=1000000,
     )
 
-    # Conclude the trace with the final output
-    logger.conclude(output="This is a trace conclude", duration_ns=1000)
+    # Set the workflow result and close the trace.
+    logger.conclude(output="I am!")
+    logger.conclude()
 
     # Add another trace and span
-    logger.start_trace("This is another trace start")
+    logger.start_trace(name="Response only")
 
     logger.add_llm_span(input=prompt_input_data[i], output=prompt_output_data[i], model="gpt-5-mini")
 
-    logger.conclude(output="This is another trace conclude", duration_ns=1000)
+    logger.conclude()
 
 
 # Show link to Splunk AO log stream

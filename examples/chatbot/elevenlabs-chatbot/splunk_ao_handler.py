@@ -10,9 +10,8 @@ analyze patterns in your AI application.
 """
 
 import os
-from typing import Optional
 
-from splunk_ao import SplunkAOLogger, Message, MessageRole
+from splunk_ao import Message, MessageRole, SplunkAOLogger
 
 
 class SplunkAOHandler:
@@ -23,8 +22,8 @@ class SplunkAOHandler:
     """
 
     def __init__(self):
-        self._logger: Optional[SplunkAOLogger] = None
-        self._session_id: Optional[str] = None
+        self._logger: SplunkAOLogger | None = None
+        self._session_id: str | None = None
         self._turn_count = 0
 
         # Load Splunk AO config from environment
@@ -33,7 +32,7 @@ class SplunkAOHandler:
 
         self._init_logger()
 
-    def _init_logger(self):
+    def _init_logger(self) -> None:
         """Initialize the Splunk AO Logger.
 
         The logger connects to a specific project and log stream in Splunk AO.
@@ -41,15 +40,12 @@ class SplunkAOHandler:
         or by feature area.
         """
         try:
-            self._logger = SplunkAOLogger(
-                project=self._project_name,
-                agent_stream=self._log_stream,
-            )
+            self._logger = SplunkAOLogger(project=self._project_name, agent_stream=self._log_stream)
             print(f"[SPLUNK_AO] Logger initialized for project: {self._project_name}")
         except Exception as e:
             print(f"[SPLUNK_AO] Logger init failed: {e}")
 
-    def start_conversation(self, session_id: str):
+    def start_conversation(self, session_id: str) -> None:
         """Start a new conversation session in Splunk AO.
 
         A session groups all the turns of a single conversation together,
@@ -64,30 +60,16 @@ class SplunkAOHandler:
             print(f"[SPLUNK_AO] Started session: {session_id[:8]}")
 
     def log_user_turn(self, transcript: str) -> None:
-        """Log when the user speaks.
-
-        This starts a new trace for this conversation turn.
-        The trace captures the full request-response cycle.
-        """
+        """Remember the transcript for the next agent response."""
         self._turn_count += 1
         self._last_user_input = transcript
 
-        if self._logger:
-            try:
-                # Each turn gets its own trace for clear organization
-                self._logger.start_trace(input=transcript, name=f"Turn-{self._turn_count}")
-            except Exception as e:
-                print(f"[SPLUNK_AO] Trace start error: {e}")
-
     def log_agent_turn(self, response: str) -> None:
-        """Log when the agent responds.
-
-        This adds an LLM span to capture the model interaction,
-        then concludes the trace with the final output.
-        """
+        """Record the completed turn on the response callback."""
         if self._logger:
             try:
                 user_input = getattr(self, "_last_user_input", "")
+                self._logger.start_trace(name=f"Turn-{self._turn_count}")
 
                 # Log the LLM interaction as a span
                 # Even though ElevenLabs handles the actual LLM call,
@@ -98,15 +80,15 @@ class SplunkAOHandler:
                     model="elevenlabs-agent",
                 )
 
-                # Conclude the trace with the final response
-                self._logger.conclude(output=response)
+                # Close the trace after recording the LLM span.
+                self._logger.conclude()
 
                 # Flush to send logs to Splunk AO immediately
                 self._logger.flush()
             except Exception as e:
                 print(f"[SPLUNK_AO] Logging error: {e}")
 
-    def end_conversation(self):
+    def end_conversation(self) -> None:
         """End the conversation session and cleanup.
 
         Ensures all logs are flushed and the session is properly closed.
@@ -124,7 +106,7 @@ class SplunkAOHandler:
 
 
 # Singleton instance for the Splunk AO handler
-_splunk_ao_handler: Optional[SplunkAOHandler] = None
+_splunk_ao_handler: SplunkAOHandler | None = None
 
 
 def get_splunk_ao_handler() -> SplunkAOHandler:

@@ -511,7 +511,6 @@ def test_caller_owned_otel_and_path1_logger_interoperate_bidirectionally() -> No
     logger = SplunkAOLogger(project_id="project-id", agent_stream_id="stream-id", _sink=sink)
     try:
         with tracer.start_as_current_span("otel-upstream") as upstream:
-            logger.start_trace(input="request")
             operation = logger.add_workflow_span(input="agent work", name="path1-operation")
             operation_context = logger._otel_ids[operation.id].span_context
 
@@ -519,7 +518,6 @@ def test_caller_owned_otel_and_path1_logger_interoperate_bidirectionally() -> No
                 headers = get_tracing_headers()
 
             logger.conclude(output="done")
-            logger.conclude(output="complete")
 
         [path1_span] = [call.args[0] for call in sink.emit.call_args_list]
         assert path1_span.parent == upstream.get_span_context()

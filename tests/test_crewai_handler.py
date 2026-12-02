@@ -820,7 +820,6 @@ def test_crewai_review_inherits_context_across_loop_thread(crewai_bus, caller_ow
         with trace.use_span(trace.NonRecordingSpan(remote)):
             if caller_owned:
                 listener._handler._start_new_trace = False
-                logger.start_trace(input="caller")
                 logger.add_workflow_span(input="caller", name="caller")
             caller = logger.current_parent()
             expected = trace.get_current_span().get_span_context()

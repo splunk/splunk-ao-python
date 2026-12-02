@@ -1,16 +1,14 @@
-import os
-import json
-from splunk_ao.openai import (
-    openai,
-)  # 🔍 Splunk AO-wrapped OpenAI client for automatic logging
-from agent_framework.tools.base import BaseTool
-from agent_framework.models import ToolMetadata
-from agent_framework.utils.logging import (
-    get_splunk_ao_logger,
-)  # 🔍 Splunk AO helper import - gets centralized logger
 import asyncio
-from dotenv import load_dotenv
+import json
+import os
 from datetime import datetime
+
+from agent_framework.models import ToolMetadata
+from agent_framework.tools.base import BaseTool
+from agent_framework.utils.logging import get_splunk_ao_logger  # 🔍 Splunk AO helper import - gets centralized logger
+from dotenv import load_dotenv
+
+from splunk_ao.openai import openai  # 🔍 Splunk AO-wrapped OpenAI client for automatic logging
 
 # Load environment variables
 load_dotenv()
@@ -40,19 +38,10 @@ class StartupSimulatorTool(BaseTool):
             input_schema={
                 "type": "object",
                 "properties": {
-                    "industry": {
-                        "type": "string",
-                        "description": "Industry for the startup",
-                    },
+                    "industry": {"type": "string", "description": "Industry for the startup"},
                     "audience": {"type": "string", "description": "Target audience"},
-                    "random_word": {
-                        "type": "string",
-                        "description": "A random word to include",
-                    },
-                    "hn_context": {
-                        "type": "string",
-                        "description": "Recent HackerNews context for inspiration",
-                    },
+                    "random_word": {"type": "string", "description": "A random word to include"},
+                    "hn_context": {"type": "string", "description": "Recent HackerNews context for inspiration"},
                 },
                 "required": ["industry", "audience", "random_word"],
             },
@@ -63,7 +52,7 @@ class StartupSimulatorTool(BaseTool):
         )
 
     async def execute(self, industry: str, audience: str, random_word: str, hn_context: str = "") -> str:
-        """Execute the startup simulator tool with individual Splunk AO trace"""
+        """Execute the startup simulator tool with a Splunk AO workflow span"""
 
         # Log inputs as JSON
         inputs = {
@@ -80,13 +69,13 @@ class StartupSimulatorTool(BaseTool):
         logger = self.splunk_ao_logger
         if not logger:
             print("⚠️  Warning: Splunk AO logger not available, proceeding without logging")
-            # ℹ️ FALLBACK: If Splunk AO is not available, use the non-logging version
+            # FALLBACK: If Splunk AO is not available, use the non-logging version
             return await self._execute_without_splunk_ao(industry, audience, random_word, hn_context)
 
-        # 👀 SPLUNK AO TRACE START: Create a new trace for this tool execution
-        # A trace represents the entire lifecycle of this tool call
-        # This will appear as a top-level trace in your Splunk AO dashboard
-        logger.start_trace(f"Startup Simulator - {industry} targeting {audience}")
+        owns_trace = logger.current_parent() is None
+        if owns_trace:
+            logger.start_trace(name="Startup Simulator")
+        logger.add_workflow_span(input=json.dumps(inputs), name="Startup Simulator")
 
         try:
             # 👀 SPLUNK AO SPAN START: Add an LLM span to mark the beginning of tool execution
@@ -133,7 +122,9 @@ class StartupSimulatorTool(BaseTool):
                 "timestamp": datetime.now().isoformat(),
                 "model": "gpt-4",
                 "input_tokens": (response.usage.prompt_tokens if hasattr(response.usage, "prompt_tokens") else 0),
-                "output_tokens": (response.usage.completion_tokens if hasattr(response.usage, "completion_tokens") else 0),
+                "output_tokens": (
+                    response.usage.completion_tokens if hasattr(response.usage, "completion_tokens") else 0
+                ),
                 "total_tokens": (response.usage.total_tokens if hasattr(response.usage, "total_tokens") else 0),
             }
 
@@ -164,10 +155,9 @@ class StartupSimulatorTool(BaseTool):
                 duration_ns=0,
             )
 
-            # 👀 SPLUNK AO TRACE CONCLUSION: Successfully conclude the trace
-            # This marks the trace as completed successfully in Splunk AO
-            # The trace will show as "success" in your dashboard
-            logger.conclude(output=pitch, duration_ns=0)
+            logger.conclude(output=pitch)
+            if owns_trace:
+                logger.conclude()
             logger.flush()
 
             # Return JSON string for proper Splunk AO logging display
@@ -182,18 +172,19 @@ class StartupSimulatorTool(BaseTool):
             return json.dumps(splunk_ao_output, indent=2)
 
         except Exception as e:
-            # 👀 SPLUNK AO ERROR HANDLING: Conclude the trace with error status
-            # This marks the trace as failed in Splunk AO and includes the error message
-            # The trace will show as "error" in your dashboard with error details
             if logger:
-                logger.conclude(output=str(e), duration_ns=0, error=True)
+                logger.conclude(output=str(e), status_code=500)
+                if owns_trace:
+                    logger.conclude()
                 logger.flush()
 
             raise e
 
-    async def _execute_without_splunk_ao(self, industry: str, audience: str, random_word: str, hn_context: str = "") -> str:
+    async def _execute_without_splunk_ao(
+        self, industry: str, audience: str, random_word: str, hn_context: str = ""
+    ) -> str:
         """Fallback execution without Splunk AO logging"""
-        # ℹ️ FALLBACK METHOD: This method runs when Splunk AO is not available
+        # FALLBACK METHOD: This method runs when Splunk AO is not available
         # It performs the same functionality but without any observability logging
         # Create the prompt with HackerNews context
         hn_context_prompt = ""
@@ -240,15 +231,12 @@ class StartupSimulatorTool(BaseTool):
         return json.dumps(splunk_ao_output, indent=2)
 
 
-# ℹ️ TEST FUNCTION: This function can be used to test the tool independently
-async def main():
+# TEST FUNCTION: This function can be used to test the tool independently
+async def main() -> None:
     """Test the Startup Simulator tool"""
     tool = StartupSimulatorTool()
     result = await tool.execute(
-        industry="Tech",
-        audience="Developers",
-        random_word="blockchain",
-        hn_context="Sample HN context for testing",
+        industry="Tech", audience="Developers", random_word="blockchain", hn_context="Sample HN context for testing"
     )
     print(f"Result: {result}")
 

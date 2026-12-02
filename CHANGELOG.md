@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- OTLP `start_trace()` declares optional name, metadata, tags, and dataset context on the SDK-owned root. It
+  returns a local envelope when starting a trace. On an existing trace it returns `None`, and warns if the SDK
+  has no open root to declare on. A duplicate declaration on an open SDK trace warns and raises `ValueError`.
+
+### Deprecated
+
+- On the OTLP path, passing `input` or `redacted_input` to `start_trace()`, or passing `output` or `redacted_output`
+  to `conclude()` when closing a manually started trace, emits `DeprecationWarning`. Supply these values on operation
+  spans. Hook-backed loggers continue to accept them on the envelope.
+- Public `start_trace(created_at=..., duration_ns=..., external_id=...)` accepts but ignores these values and emits
+  `DeprecationWarning`, including for hook-backed callers. Use metadata for business identifiers.
+
+### Fixed
+
+- Workflow and agent decorators preserve mapped metadata and tags on their operation spans, including continuations.
+- `add_retriever_span()` omits the redacted output attribute when `redacted_output` is omitted or `None`.
+  Explicit redacted results, including an empty list, are still exported.
+
 ## [0.8.1]
 
 ### Added
