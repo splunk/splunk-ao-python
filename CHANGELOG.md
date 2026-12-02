@@ -9,10 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- `start_trace()` can be called without input. Direct operation spans carry frozen trace name, metadata, and tags
-  as `splunk_ao.trace.*` attributes for compatible Go OTel ingestion. Dataset context uses existing span dataset
-  attributes. Top-level decorators include mapped metadata and tags. Known local same-trace redeclarations are rejected.
-  Automatic integration and decorator continuation envelopes remain unmarked.
+- OTLP `start_trace()` declares optional name, metadata, tags, and dataset context on the SDK-owned root. It
+  returns a local envelope when starting a trace. On an existing trace it returns `None`, and warns if the SDK
+  has no open root to declare on. A duplicate declaration on an open SDK trace warns and raises `ValueError`.
 
 ### Deprecated
 
@@ -25,6 +24,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - Workflow and agent decorators preserve mapped metadata and tags on their operation spans, including continuations.
+- `add_retriever_span()` omits the redacted output attribute when `redacted_output` is omitted or `None`.
+  Explicit redacted results, including an empty list, are still exported.
 
 ## [0.8.1]
 

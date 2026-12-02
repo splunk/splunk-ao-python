@@ -26,7 +26,6 @@ from galileo_core.schemas.logging.step import BaseStep
 from galileo_core.schemas.logging.trace import Trace
 from galileo_core.schemas.shared.document import Document
 from splunk_ao.logger.control import ControlSpan
-from splunk_ao.logger.trace_metadata import TraceAttributes
 from splunk_ao.schema.content_blocks import IngestContentBlock, IngestMessageContent
 from splunk_ao.schema.message import LoggedMessage
 
@@ -52,7 +51,6 @@ class LoggedTrace(Trace):
     output: TextOrContentBlocks | None = _OUTPUT_FIELD
     redacted_output: TextOrContentBlocks | None = _REDACTED_OUTPUT_FIELD
     spans: list["LoggedSpan"] = Field(default_factory=list)
-    _trace_attributes: TraceAttributes = PrivateAttr(default=())
     _warn_trace_io: bool = PrivateAttr(default=False)
 
 

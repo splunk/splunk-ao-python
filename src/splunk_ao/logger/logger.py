@@ -51,7 +51,7 @@ from splunk_ao.exporter import (
 )
 from splunk_ao.exporter.diagnostics import get_export_health
 from splunk_ao.logger.control import ControlAppliesTo, ControlCheckStage, ControlResult
-from splunk_ao.logger.trace_metadata import capture_trace_attributes, claim_trace, has_trace_declaration
+from splunk_ao.logger.trace_metadata import TraceAttributes, capture_trace_attributes
 from splunk_ao.projects import Projects
 from splunk_ao.schema.content_blocks import (
     DataContentBlock,
@@ -113,6 +113,9 @@ class OtelIds:
     session_id: str | None
     completed: bool = False
     display_name: str | None = None
+    emits_otlp: bool = True
+    trace_attributes: TraceAttributes = ()
+    first_operation: "OtelIds | None" = None
 
 
 class _ActiveSpan(otel_trace.Span):
@@ -206,6 +209,32 @@ class OtelContextState:
 
 
 _otel_context_state: ContextVar[OtelContextState | None] = ContextVar("_otel_context_state", default=None)
+
+
+def _active_otlp_steps() -> tuple[OtelIds, ...]:
+    """Find open SDK steps in the current trace, including callback-owned operations."""
+    span = otel_trace.get_current_span()
+    current = span.get_span_context()
+    if not current.is_valid or current.is_remote:
+        return ()
+
+    state = _otel_context_state.get()
+    steps: dict[tuple[int, int], OtelIds] = {}
+    if state is not None:
+        for active in state.active_contexts:
+            steps[(active.span_context.trace_id, active.span_context.span_id)] = active.ids
+    activations = []
+    while isinstance(span, _ActiveSpan):
+        activations.append(span._ids)
+        span = span._previous
+    for ids in reversed(activations):
+        steps[(ids.span_context.trace_id, ids.span_context.span_id)] = ids
+
+    return tuple(
+        ids
+        for ids in steps.values()
+        if ids.emits_otlp and not ids.completed and ids.span_context.trace_id == current.trace_id
+    )
 
 
 def _has_active_exportable_span_context() -> bool:
@@ -487,6 +516,7 @@ class SplunkAOLogger(TracesLogger):
     ) -> OtelIds | None:
         """Assign stable OTel identity without disrupting proprietary logging."""
         try:
+            parent_ids = None
             if parent_step is not None:
                 parent_ids = self._otel_ids.get(parent_step.id)
                 if parent_ids is None:
@@ -511,8 +541,18 @@ class SplunkAOLogger(TracesLogger):
                 exportable=not isinstance(step, Trace),
                 session_id=get_effective_session_id(self.session_id),
                 display_name=display_name,
+                emits_otlp=not self._ingestion_hook,
             )
             self._otel_ids[step.id] = ids
+            if (
+                ids.emits_otlp
+                and ids.exportable
+                and parent_ids is not None
+                and not parent_ids.exportable
+                and parent_ids.parent_span_context is None
+                and parent_ids.first_operation is None
+            ):
+                parent_ids.first_operation = ids
             return ids
         except Exception:
             self._logger.warning(
@@ -619,6 +659,7 @@ class SplunkAOLogger(TracesLogger):
             return
 
         ids.completed = True
+        ids.trace_attributes = ()
 
         child_ids = tuple(
             child_id
@@ -647,6 +688,9 @@ class SplunkAOLogger(TracesLogger):
 
         trace_ids = self._otel_ids.get(parent.id)
         if trace_ids is not None:
+            operation = trace_ids.first_operation
+            if trace_ids.trace_attributes and operation is not None and operation is not ids:
+                return operation.span_context
             return trace_ids.parent_span_context
 
         self._logger.warning(
@@ -667,9 +711,11 @@ class SplunkAOLogger(TracesLogger):
             if not bool(ids.span_context.trace_flags & TraceFlags.SAMPLED):
                 return
 
-            trace_attributes = None
-            if isinstance(finished_step._parent, LoggedTrace) and finished_step._parent._trace_attributes:
-                trace_attributes = dict(finished_step._parent._trace_attributes)
+            attributes = ids.trace_attributes
+            if not attributes and isinstance(finished_step._parent, LoggedTrace):
+                parent_ids = self._otel_ids.get(finished_step._parent.id)
+                if parent_ids is not None and parent_ids.first_operation is ids:
+                    attributes = parent_ids.trace_attributes
 
             self._sink.emit(
                 self._converter.convert_span(
@@ -678,7 +724,7 @@ class SplunkAOLogger(TracesLogger):
                     parent_span_context=self._export_parent_context(finished_step, ids),
                     session_id=ids.session_id,
                     resource=self._resource,
-                    trace_attributes=trace_attributes,
+                    trace_attributes=dict(attributes) if attributes else None,
                     display_name=ids.display_name,
                 )
             )
@@ -686,6 +732,7 @@ class SplunkAOLogger(TracesLogger):
             self._logger.warning("Failed to emit completed step %s.", finished_step.id, exc_info=True)
         finally:
             ids.completed = True
+            ids.trace_attributes = ()
             self._pending_otel_steps.discard(finished_step.id)
             self._otel_ids.pop(finished_step.id, None)
 
@@ -703,15 +750,11 @@ class SplunkAOLogger(TracesLogger):
         """Coordinate completion for hook or OTLP egress without double dispatch."""
         if self._ingestion_hook:
             self._release_otel_context(finished_step)
-            if isinstance(finished_step, LoggedTrace):
-                finished_step._trace_attributes = ()
             return
 
         self._emit_pending_descendants(finished_step)
         self._emit_and_release(finished_step)
         if isinstance(finished_step, Trace):
-            if isinstance(finished_step, LoggedTrace):
-                finished_step._trace_attributes = ()
             self.traces = [trace for trace in getattr(self, "traces", []) if trace is not finished_step]
 
     def _add_completed_leaf(
@@ -1113,15 +1156,16 @@ class SplunkAOLogger(TracesLogger):
         dataset_output: str | None = None,
         dataset_metadata: dict[str, MetadataValue] | None = None,
         external_id: str | None = None,
-    ) -> LoggedTrace:
+    ) -> LoggedTrace | None:
         """
-        Declare trace fields and open an internal instrumentation envelope.
+        Declare fields for the current OTel trace.
 
-        No span or backend resource is created by this call alone. Completed real
-        operations directly below this envelope carry a frozen name, metadata,
-        and tags declaration. Dataset fields are inherited by operation spans.
-        Call once at the originating application, then close the local envelope
-        with ``conclude()``. Distributed continuations must not redeclare fields.
+        The first explicit call freezes the supplied fields for export on the
+        SDK-owned root operation. With an open SDK root, the call leaves its
+        lifecycle to the code that opened it. With no active trace, the call
+        opens a local envelope for the caller to close with ``conclude()``.
+        If an active trace has no open SDK-owned root, the call logs a warning
+        and returns without changing it. Hook-backed loggers retain their lifecycle.
 
         Parameters
         ----------
@@ -1160,8 +1204,15 @@ class SplunkAOLogger(TracesLogger):
 
         Returns
         -------
-        LoggedTrace
-            The created trace.
+        LoggedTrace or None
+            The new envelope when one was opened, or None for an existing trace.
+            Only conclude an envelope opened by this call.
+
+        Raises
+        ------
+        ValueError
+            The trace was already declared in the local execution context, or a
+            hook-backed logger already has an active envelope.
         """
         for argument, value in (("created_at", created_at), ("duration_ns", duration_ns), ("external_id", external_id)):
             if value is not None:
@@ -1174,7 +1225,41 @@ class SplunkAOLogger(TracesLogger):
                         DeprecationWarning,
                         stacklevel=4,
                     )
-        return self._start_trace_envelope(
+        # Reconcile completed SDK activations before inspecting this execution's trace.
+        current_parent = self.current_parent()
+        if self._ingestion_hook and current_parent is not None:
+            message = "You must conclude the existing trace before adding a new one."
+            self._logger.warning(message)
+            raise ValueError(message)
+
+        root = None
+        if not self._ingestion_hook:
+            root = next((ids for ids in _active_otlp_steps() if ids.parent_span_context is None), None)
+        if root is not None and root.trace_attributes:
+            message = "Trace fields have already been declared in this execution context."
+            self._logger.warning(message)
+            raise ValueError(message)
+
+        if not self._ingestion_hook and otel_trace.get_current_span().get_span_context().is_valid:
+            if root is None or (root.first_operation is not None and root.first_operation.completed):
+                self._logger.warning("start_trace() skipped because the active trace has no open SDK-owned root span.")
+                return None
+
+        attributes: TraceAttributes = ()
+        if not self._ingestion_hook:
+            attributes = capture_trace_attributes(
+                name=name,
+                metadata=metadata,
+                tags=tags,
+                dataset_input=dataset_input,
+                dataset_output=dataset_output,
+                dataset_metadata=dataset_metadata,
+            )
+            if root is not None:
+                root.trace_attributes = attributes
+                return None
+
+        envelope = self._start_trace_envelope(
             input=input,
             redacted_input=redacted_input,
             name=name,
@@ -1183,9 +1268,11 @@ class SplunkAOLogger(TracesLogger):
             dataset_input=dataset_input,
             dataset_output=dataset_output,
             dataset_metadata=dataset_metadata,
-            _declare=True,
-            _warn_trace_io=not self._ingestion_hook,
         )
+        envelope._warn_trace_io = not self._ingestion_hook
+        if (ids := self._otel_ids.get(envelope.id)) is not None:
+            ids.trace_attributes = attributes
+        return envelope
 
     @nop_sync
     @warn_catch_exception()
@@ -1201,15 +1288,10 @@ class SplunkAOLogger(TracesLogger):
         dataset_input: str | None = None,
         dataset_output: str | None = None,
         dataset_metadata: dict[str, MetadataValue] | None = None,
-        *,
-        _declare: bool = False,
-        _warn_trace_io: bool = False,
     ) -> LoggedTrace:
-        """Open bookkeeping state; only public manual/decorator calls declare fields."""
+        """Open an unmarked bookkeeping envelope for the local logger."""
         if self.current_parent() is not None:
             raise ValueError("You must conclude the existing trace before adding a new one.")
-        if _declare and has_trace_declaration():
-            raise ValueError("Trace fields have already been declared in this execution context.")
         input = SplunkAOLogger._coerce_trace_input("input", input)
         redacted_input = SplunkAOLogger._coerce_trace_input("redacted_input", redacted_input)
 
@@ -1220,7 +1302,6 @@ class SplunkAOLogger(TracesLogger):
         if dataset_metadata is not None:
             dataset_metadata = {k: SplunkAOLogger._convert_metadata_value(v) for k, v in dataset_metadata.items()}
 
-        attributes = capture_trace_attributes(name, metadata, tags) if _declare else ()
         kwargs = {
             "input": input if input is not None else "",
             "redacted_input": redacted_input,
@@ -1234,13 +1315,7 @@ class SplunkAOLogger(TracesLogger):
             "dataset_metadata": dataset_metadata,
             "id": uuid.uuid4(),
         }
-        trace = self.add_trace(**kwargs)
-        trace._trace_attributes = attributes
-        trace._warn_trace_io = _warn_trace_io
-        ids = self._otel_ids.get(trace.id)
-        if _declare and ids is not None:
-            claim_trace(ids.span_context.trace_id)
-        return trace
+        return self.add_trace(**kwargs)
 
     @nop_sync
     @warn_catch_exception(exceptions=(Exception,))
@@ -1650,7 +1725,9 @@ class SplunkAOLogger(TracesLogger):
             The created span.
         """
         documents = convert_to_documents(output, "output")
-        redacted_documents = convert_to_documents(redacted_output, "redacted_output")
+        redacted_documents = (
+            convert_to_documents(redacted_output, "redacted_output") if redacted_output is not None else None
+        )
 
         # Auto-convert non-string metadata values to strings
         if metadata:
@@ -2287,11 +2364,11 @@ class SplunkAOLogger(TracesLogger):
                         self._logger.warning("SplunkAOLogger.terminate: sink shutdown failed: %s", exc)
         finally:
             self._set_current_parent(None)
+            for ids in self._otel_ids.values():
+                ids.completed = True
+                ids.trace_attributes = ()
             self._otel_ids.clear()
             self._pending_otel_steps.clear()
-            for trace in self.traces:
-                if isinstance(trace, LoggedTrace):
-                    trace._trace_attributes = ()
             self.traces = []
 
             try:

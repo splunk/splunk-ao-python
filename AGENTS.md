@@ -133,14 +133,14 @@ CI supports Python 3.11–3.14; root CI also spans Linux, macOS, and Windows.
 
 - Handler/decorator/OpenAI/ADK telemetry uses the internal logged-step path and converts completed steps to immutable
   OTel spans. The internal trace envelope is never exported as a span.
-- Manual `start_trace()` freezes trace name, metadata, and tags privately. Only direct real operation children carry
-  `splunk_ao.trace.*`. Actual and redacted I/O stays on the operation. Dataset context uses ordinary span attributes.
+- The first explicit OTLP `start_trace()` freezes name, metadata, tags, and all three dataset fields privately.
+  Carry the declaration only on the SDK-owned root. The first operation under a declared envelope is the OTel root.
+  Preserve ordinary span dataset inheritance and keep actual and redacted I/O on operation spans.
 - Public trace-envelope I/O is deprecated for OTLP. Hook-backed loggers retain envelope I/O. Internal integrations use
   unmarked `_start_trace_envelope()` bookkeeping. Low-level `add_trace()` remains unmarked. Public `created_at`,
   `duration_ns`, and `external_id` are deprecated and ignored.
-- Preserve bounded content-free execution-local trace claims across logger conclusion/termination. Reject known local
-  redeclarations; automatic decorator continuations must neither redeclare nor replay content. Do not add ownership
-  propagation or a global trace registry. Tests must isolate the claim ContextVar together with OTel/session context.
+- Warn and return `None` when an upstream or completed root leaves no open SDK-owned root. Reject duplicate
+  declarations on an open SDK trace. Automatic integrations and decorators can declare while their SDK root is open.
 - `start_splunk_ao_span()` is SDK-native OTel. `add_splunk_ao_span_processor()` and A2A instrument caller-owned OTel.
   `configure_distributed_tracing()` is the combined automatic HTTP setup: it creates or accepts an application-owned
   provider, registers Splunk AO export once per provider, configures supported upstream instrumentors, and returns the

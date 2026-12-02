@@ -234,6 +234,11 @@ def retrieve_documents(query: str) -> list[str]:
 retrieve_documents(query="history")
 ```
 
+When logging a retriever manually with `add_retriever_span()`, pass
+`redacted_output` to include a redacted document list alongside the retrieved
+documents. Omitting it or passing `None` leaves the redacted output unset.
+An explicit empty list records an empty redacted result.
+
 Create a tool span:
 
 ```python
@@ -286,30 +291,34 @@ for normal scheduled export. `terminate()` drains completed spans and shuts
 down resources owned by `SplunkAOLogger`; it does not turn unfinished manual
 spans into completed spans.
 
-`start_trace()` opens an internal envelope and accepts an optional `name`,
-`metadata`, and `tags`. Real operations directly below the envelope carry a
-frozen copy as `splunk_ao.trace.*` attributes. Explicit empty values are
-preserved. Backend trace-field projection requires compatible Go OTel ingestion.
+On the OTLP path, `start_trace()` declares optional `name`, `metadata`, `tags`,
+`dataset_input`, `dataset_output`, and `dataset_metadata` for the current OTel
+trace. The first explicit call freezes supplied values, including explicit
+empty values, as version 1 `splunk_ao.trace.*` attributes. Backend trace-field
+projection requires compatible Go OTel ingestion.
+
+With no active trace, `start_trace()` opens a local envelope and the first
+operation becomes the OTel root. Call `conclude()` to close that envelope.
+When the SDK already owns an open root, `start_trace()` sets its fields and
+returns `None`. The code that opened the root still owns its lifecycle.
+
+When the active trace has no open SDK-owned root, `start_trace()` logs a
+warning and returns `None`. Downstream spans can still join the existing trace
+through normal OTel context propagation. Only the SDK root exports the declaration.
 
 Supply actual input, output, and any redacted versions on operation spans.
 The backend derives the trace's operation I/O from its real spans. For OTLP,
 `start_trace(input=..., redacted_input=...)` and passing `output` or
 `redacted_output` to `conclude()` when closing a manually started trace are
-deprecated. They are still accepted for callers using an `ingestion_hook`.
-Pass `dataset_input`, `dataset_output`, and `dataset_metadata` to
-`start_trace()` for dataset context. The SDK carries these values on the
-ordinary span dataset attributes, and the backend takes the trace's dataset
-fields from its root operation.
+deprecated. Loggers using an `ingestion_hook` still open and return an
+envelope that accepts those I/O arguments.
+Dataset context supplied when opening an envelope also uses the ordinary
+span dataset attributes inherited by operations.
 
-Declare fields once in the originating application. A duplicate active call,
-or a redeclaration of the same OTel trace known to the local execution context,
-raises `ValueError`. `conclude()` ends local bookkeeping, not a distributed
-trace. Downstream services should continue operations without redeclaring trace
-fields. Automatic integration envelopes do not declare fields; independent
-top-level decorators declare once, then use unmarked envelopes for known local
-continuations. No ownership marker is propagated, so the SDK cannot detect
-redeclarations in independent services or execution contexts. Propagated worker
-contexts can share a trace ID even across threads.
+Declare trace fields once while the SDK root is open. A call with every field
+omitted still creates a declaration. A duplicate on that open trace logs a
+warning and raises `ValueError`. This also applies when `@log` or an integration
+opened the SDK root.
 
 The `start_trace()` arguments `created_at`, `duration_ns`, and `external_id`
 are deprecated and ignored, including with an `ingestion_hook`. Actual operation

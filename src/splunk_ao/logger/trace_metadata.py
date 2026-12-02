@@ -1,36 +1,33 @@
-"""Private immutable trace declarations; never propagated as OTel context content."""
+"""Private immutable SDK trace declarations."""
 
 import json
-from contextvars import ContextVar
-
-from opentelemetry import trace
 
 TraceAttributes = tuple[tuple[str, str | int | tuple[str, ...]], ...]
 
-# One content-free claim per execution context, not a process-wide trace registry.
-_declared_trace_id: ContextVar[int | None] = ContextVar("splunk_ao_declared_trace_id", default=None)
-
-
-def has_trace_declaration() -> bool:
-    """Whether the active OTel trace was declared in this execution context."""
-    current = trace.get_current_span().get_span_context()
-    return current.is_valid and current.trace_id == _declared_trace_id.get()
-
-
-def claim_trace(trace_id: int) -> None:
-    """Remember only the current local declaration's identity."""
-    _declared_trace_id.set(trace_id)
-
 
 def capture_trace_attributes(
-    name: str | None, metadata: dict[str, str] | None, tags: list[str] | None
+    *,
+    name: str | None,
+    metadata: dict[str, str | bool | int | float | None] | None,
+    tags: list[str] | None,
+    dataset_input: str | None,
+    dataset_output: str | None,
+    dataset_metadata: dict[str, str | bool | int | float | None] | None,
 ) -> TraceAttributes:
-    """Freeze the declared trace name, metadata, and tags."""
+    """Freeze the supplied trace fields, including explicitly empty values."""
     attributes: list[tuple[str, str | int | tuple[str, ...]]] = [("splunk_ao.trace.schema_version", 1)]
     if name is not None:
         attributes.append(("splunk_ao.trace.name", name))
     if metadata is not None:
-        attributes.append(("splunk_ao.trace.metadata", json.dumps(metadata)))
+        encoded = json.dumps({key: str(value) for key, value in metadata.items()})
+        attributes.append(("splunk_ao.trace.metadata", encoded))
     if tags is not None:
         attributes.append(("splunk_ao.trace.tags", tuple(tags)))
+    if dataset_input is not None:
+        attributes.append(("splunk_ao.trace.dataset.input", dataset_input))
+    if dataset_output is not None:
+        attributes.append(("splunk_ao.trace.dataset.output", dataset_output))
+    if dataset_metadata is not None:
+        encoded = json.dumps({key: str(value) for key, value in dataset_metadata.items()})
+        attributes.append(("splunk_ao.trace.dataset.metadata", encoded))
     return tuple(attributes)
