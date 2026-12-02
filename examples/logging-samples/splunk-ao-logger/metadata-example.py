@@ -1,6 +1,7 @@
+from dotenv import load_dotenv
+
 from splunk_ao import SplunkAOLogger
 from splunk_ao.config import SplunkAOConfig  # For displaying the log stream URL
-from dotenv import load_dotenv
 
 # Load environment variables from the .env file
 load_dotenv()
@@ -19,13 +20,15 @@ metadata = {"experimentNumber": "1", "promptVersion": "0.0.1", "field": "physics
 session_id = logger.start_session(name="Test session", metadata=metadata)
 
 # Initialize a new Trace with optional metadata
-trace = logger.start_trace(input=input_prompt, metadata=metadata)
+logger.start_trace(name="Metadata example", metadata=metadata)
 
 # Add an LLM span to the trace with optional metadata
-logger.add_llm_span(input=[{"role": "system", "content": input_prompt}], output=output_answer, model="gpt-5-mini", metadata=metadata)
+logger.add_llm_span(
+    input=[{"role": "system", "content": input_prompt}], output=output_answer, model="gpt-5-mini", metadata=metadata
+)
 
-# Conclude the trace with the final output
-logger.conclude(output_answer)
+# Close the trace after recording the LLM span.
+logger.conclude()
 
 # Show link to Splunk AO log stream
 config = SplunkAOConfig.get()

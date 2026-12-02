@@ -2,7 +2,6 @@
 
 import json
 from contextvars import ContextVar
-from typing import Any
 
 from opentelemetry import trace
 
@@ -23,17 +22,15 @@ def claim_trace(trace_id: int) -> None:
     _declared_trace_id.set(trace_id)
 
 
-def capture_trace_attributes(**values: Any) -> TraceAttributes:
-    """Freeze supplied normalized values without leaking mutable model references."""
+def capture_trace_attributes(
+    name: str | None, metadata: dict[str, str] | None, tags: list[str] | None
+) -> TraceAttributes:
+    """Freeze the declared trace name, metadata, and tags."""
     attributes: list[tuple[str, str | int | tuple[str, ...]]] = [("splunk_ao.trace.schema_version", 1)]
-    for field, value in values.items():
-        if value is None:
-            continue
-        if field in ("input", "redacted_input", "output", "redacted_output", "metadata", "dataset.metadata"):
-            if isinstance(value, list):
-                value = [block.model_dump(mode="json", exclude_none=True) for block in value]
-            value = json.dumps(value)
-        elif field == "tags":
-            value = tuple(value)
-        attributes.append((f"splunk_ao.trace.{field}", value))
+    if name is not None:
+        attributes.append(("splunk_ao.trace.name", name))
+    if metadata is not None:
+        attributes.append(("splunk_ao.trace.metadata", json.dumps(metadata)))
+    if tags is not None:
+        attributes.append(("splunk_ao.trace.tags", tuple(tags)))
     return tuple(attributes)

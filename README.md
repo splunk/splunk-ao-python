@@ -265,7 +265,7 @@ from splunk_ao.logger import SplunkAOLogger
 
 logger = SplunkAOLogger(project="gen-ai-project", agent_stream="production")
 try:
-    logger.start_trace("Say this is a test")
+    logger.start_trace(name="Test conversation")
     logger.add_llm_span(
         input="Say this is a test",
         output="Hello, this is a test",
@@ -275,7 +275,7 @@ try:
         total_tokens=13,
         duration_ns=1000,
     )
-    logger.conclude(output="Hello, this is a test", duration_ns=1000)
+    logger.conclude()
 finally:
     logger.terminate()
 ```
@@ -286,20 +286,20 @@ for normal scheduled export. `terminate()` drains completed spans and shuts
 down resources owned by `SplunkAOLogger`; it does not turn unfinished manual
 spans into completed spans.
 
-`start_trace()` opens an internal envelope, not an artificial root span or a
-backend CRUD resource. It freezes supplied trace `name`, `input`,
-`redacted_input`, `metadata`, `tags`, `dataset_input`, `dataset_output`, and
-`dataset_metadata`. Real operations directly below the envelope carry these
-values as `splunk_ao.trace.*` attributes; nested operations retain only their
-own fields. Trace input never replaces an operation's input. Explicit empty
-values are preserved; later edits to supplied collections do not change the
-declaration. Backend trace-field projection requires compatible new Go-based
-OTel ingestion support; older ingestion routes are not supported for this feature.
+`start_trace()` opens an internal envelope and accepts an optional `name`,
+`metadata`, and `tags`. Real operations directly below the envelope carry a
+frozen copy as `splunk_ao.trace.*` attributes. Explicit empty values are
+preserved. Backend trace-field projection requires compatible Go OTel ingestion.
 
-When `conclude(output=..., redacted_output=...)` ends a real operation directly below a declared envelope, explicitly
-supplied outputs also travel as `splunk_ao.trace.output` and `splunk_ao.trace.redacted_output` on that operation.
-Nested operations and inherited child outputs do not declare trace output. Concluding only the envelope cannot deliver
-new output fields after its operation spans have been exported. These attributes require compatible backend ingestion.
+Supply actual input, output, and any redacted versions on operation spans.
+The backend derives the trace's operation I/O from its real spans. For OTLP,
+`start_trace(input=..., redacted_input=...)` and passing `output` or
+`redacted_output` to `conclude()` when closing a manually started trace are
+deprecated. They are still accepted for callers using an `ingestion_hook`.
+Pass `dataset_input`, `dataset_output`, and `dataset_metadata` to
+`start_trace()` for dataset context. The SDK carries these values on the
+ordinary span dataset attributes, and the backend takes the trace's dataset
+fields from its root operation.
 
 Declare fields once in the originating application. A duplicate active call,
 or a redeclaration of the same OTel trace known to the local execution context,

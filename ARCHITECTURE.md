@@ -68,20 +68,20 @@ internal trace/step model. Stable OTel context is associated with actual operati
 OTel spans; the `LoggedTrace` envelope remains an internal lifecycle container and must not become a wire span.
 An explicit display name is carried as `splunk_ao.span.name`. The converter keeps the existing GenAI `Span.name`.
 
-Manual `start_trace()` and independent top-level decorators freeze supplied trace fields into a private immutable
-snapshot, excluded from legacy hook model dumps. Actual operations directly parented by that envelope carry identical
-`splunk_ao.trace.*` attributes; descendants do not. Conversion adds them before constructing `ReadableSpan`, without
-changing operation input, IDs, timing, parentage, or sampling. Snapshots are released with their envelope.
-Backend trace projection requires compatible new Go OTel ingestion; no trace CRUD request is added.
+Manual `start_trace()` and independent top-level decorators freeze supplied trace name, metadata, and tags into a private
+immutable snapshot excluded from legacy hook model dumps. Actual operations directly parented by that envelope carry
+identical `splunk_ao.trace.*` attributes. Conversion adds them before constructing `ReadableSpan`. Snapshots are released
+with their envelope. Backend trace projection requires compatible Go OTel ingestion.
 
-Explicit `conclude()` output and redacted output are serialized as a span-local `splunk_ao.trace.*` overlay when the
-finishing operation is directly parented by a declared envelope. They do not change the frozen start declaration,
-later siblings, or operation content. Nested operations and implicit child-output fallback do not declare trace output.
-Envelope-only conclusion cannot update already exported spans, and no span is replayed or delayed for that purpose.
+The backend derives trace timing and operation I/O from real spans. Explicit input and redacted input to
+`start_trace()`, and explicit output and redacted output to `conclude()` when closing a manually started trace, are
+deprecated on the OTLP path. Hook-backed loggers still accept envelope I/O. Operation I/O, including redacted content,
+uses the span's existing attributes. Dataset fields specified on the envelope are inherited as ordinary
+`splunk_ao.dataset.*` span attributes. The backend takes the trace's dataset fields from the root operation.
 
 Internal integration envelopes use `_start_trace_envelope()` without a declaration. The low-level `add_trace()` and
 single-LLM convenience path remain unmarked. Deprecated public `start_trace()` timing and external-ID arguments are
-ignored; private integration timing and actual operation timing remain supported.
+ignored. Private integration timing and actual operation timing remain supported.
 
 One content-free trace-ID claim per execution context detects known local redeclarations across logger instances and
 local conclusion. Automatic decorator continuations open unmarked envelopes, without replaying the original snapshot.

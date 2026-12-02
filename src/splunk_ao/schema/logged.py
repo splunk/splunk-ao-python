@@ -53,6 +53,7 @@ class LoggedTrace(Trace):
     redacted_output: TextOrContentBlocks | None = _REDACTED_OUTPUT_FIELD
     spans: list["LoggedSpan"] = Field(default_factory=list)
     _trace_attributes: TraceAttributes = PrivateAttr(default=())
+    _warn_trace_io: bool = PrivateAttr(default=False)
 
 
 class LoggedWorkflowSpan(WorkflowSpan):

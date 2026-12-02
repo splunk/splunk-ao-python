@@ -829,10 +829,8 @@ class SplunkAODecorator:
             else:
                 # Independent calls declare once; known distributed continuations
                 # need only local bookkeeping, never a second trace declaration.
-                start_trace = (
-                    client_instance._start_trace_envelope if has_trace_declaration() else client_instance.start_trace
-                )
-                trace = start_trace(
+                trace = client_instance._start_trace_envelope(
+                    _declare=not has_trace_declaration(),
                     input=input_,
                     name=name,
                     metadata=span_params.get("metadata"),
