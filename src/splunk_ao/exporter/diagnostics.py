@@ -169,7 +169,7 @@ class DiagnosticOTLPSpanExporter(OTLPSpanExporter):
         # OTel constructs the transport so it retains its TLS, proxy, and credential configuration.
         client = getattr(self, "_client", None)
         transport = getattr(client, "_transport", None)
-        if isinstance(transport, BaseHTTPTransport):
+        if client is not None and isinstance(transport, BaseHTTPTransport):
             client._transport = _ResponseCapturingTransport(transport, self._attempt_local)
         else:
             _logger.debug("OTLP HTTP transport unavailable for acknowledgement diagnostics.")
