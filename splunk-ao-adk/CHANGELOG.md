@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### Changed
+
+- Require Google ADK 2.14 or later within the 2.x series and OpenTelemetry OTLP HTTP exporter 1.45.2 or later.
+- Update runner examples to register plugins on an ADK app and configure a session service.
+
+### Fixed
+
+- Preserve trace delivery through the legacy ingestion hook when using the updated root SDK.
+
 ## 0.2.0
 
 ### Added

@@ -8,16 +8,17 @@ import re
 import threading
 import time
 from collections.abc import Callable, Sequence
+from contextlib import suppress
 from dataclasses import dataclass
 from typing import Any, Literal
 from urllib.parse import urlsplit
 
 from google.protobuf.message import DecodeError
+from opentelemetry.exporter.http.transport._base import BaseHTTPResult, BaseHTTPTransport
 from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
 from opentelemetry.proto.collector.trace.v1.trace_service_pb2 import ExportTraceServiceResponse
 from opentelemetry.sdk.trace import ReadableSpan
 from opentelemetry.sdk.trace.export import SpanExportResult
-from requests import Response
 
 from splunk_ao.deployment import DeploymentMode
 
@@ -165,6 +166,13 @@ class DiagnosticOTLPSpanExporter(OTLPSpanExporter):
         super().__init__(*args, **kwargs)
         self._attempt_local = threading.local()
         self._health_tracker = _ExportHealthTracker(deployment, getattr(self, "_endpoint", configured_endpoint))
+        # OTel constructs the transport so it retains its TLS, proxy, and credential configuration.
+        client = getattr(self, "_client", None)
+        transport = getattr(client, "_transport", None)
+        if isinstance(transport, BaseHTTPTransport):
+            client._transport = _ResponseCapturingTransport(transport, self._attempt_local)
+        else:
+            _logger.debug("OTLP HTTP transport unavailable for acknowledgement diagnostics.")
 
     @property
     def export_health(self) -> ExportHealth:
@@ -183,7 +191,11 @@ class DiagnosticOTLPSpanExporter(OTLPSpanExporter):
                 return result
 
             response = getattr(self._attempt_local, "response", None)
-            rejection = _classify_successful_response(response) if response is not None else None
+            if response is None:
+                self._health_tracker.record_unknown()
+                return result
+
+            rejection = _classify_successful_response(response)
             if rejection is not None:
                 self._health_tracker.record_rejection(rejection)
                 return SpanExportResult.FAILURE
@@ -193,10 +205,37 @@ class DiagnosticOTLPSpanExporter(OTLPSpanExporter):
         finally:
             self._attempt_local.response = None
 
-    def _export(self, serialized_data: bytes, timeout_sec: float | None = None) -> Response:
-        response = super()._export(serialized_data, timeout_sec)
-        self._attempt_local.response = _snapshot_response(response) if 200 <= response.status_code < 300 else None
-        return response
+
+class _ResponseCapturingTransport(BaseHTTPTransport):
+    """Observe successful requests without changing upstream transport behavior."""
+
+    def __init__(self, transport: BaseHTTPTransport, attempt_local: threading.local) -> None:
+        self._transport = transport
+        self._attempt_local = attempt_local
+
+    def request(
+        self,
+        method: str,
+        url: str,
+        *,
+        headers: dict[str, str] | None = None,
+        timeout: float | None = None,
+        data: bytes | None = None,
+    ) -> BaseHTTPResult:
+        self._attempt_local.response = None
+        result = self._transport.request(method, url, headers=headers, timeout=timeout, data=data)
+        status_code = result.status_code
+        if status_code is not None and 200 <= status_code < 300:
+            # Response inspection is best effort for all transport implementations.
+            with suppress(Exception):
+                self._attempt_local.response = _snapshot_response(result, status_code)
+        return result
+
+    def close(self) -> None:
+        self._transport.close()
+
+    def is_connection_error(self, exception: Exception | None) -> bool:
+        return self._transport.is_connection_error(exception)
 
 
 def get_export_health(owner: object) -> ExportHealth:
@@ -205,10 +244,12 @@ def get_export_health(owner: object) -> ExportHealth:
     return health if isinstance(health, ExportHealth) else UNKNOWN_EXPORT_HEALTH
 
 
-def _snapshot_response(response: Response) -> _ResponseSnapshot:
-    content_type = response.headers.get("Content-Type", "").partition(";")[0].strip().lower()
+def _snapshot_response(response: BaseHTTPResult, status_code: int) -> _ResponseSnapshot:
+    content_type = next((value for name, value in response.headers().items() if name.lower() == "content-type"), "")
     return _ResponseSnapshot(
-        status_code=response.status_code, content_type=content_type, body=bytes(response.content[:_MAX_RESPONSE_BYTES])
+        status_code=status_code,
+        content_type=content_type.partition(";")[0].strip().lower(),
+        body=bytes(response.content()[:_MAX_RESPONSE_BYTES]),
     )
 
 
@@ -225,7 +266,7 @@ def _classify_successful_response(response: _ResponseSnapshot) -> _RejectionDeta
 def _classify_json_acknowledgement(body: bytes, status_code: int) -> _RejectionDetail | None:
     try:
         payload = json.loads(body)
-    except (UnicodeDecodeError, json.JSONDecodeError):
+    except (ValueError, RecursionError):
         return None
     if not isinstance(payload, dict):
         return None
@@ -247,7 +288,7 @@ def _positive_json_integer(value: object) -> int | None:
         return None
     if isinstance(value, int):
         return value if value > 0 else None
-    if isinstance(value, str) and value.isdecimal():
+    if isinstance(value, str) and len(value) <= 19 and value.isdecimal():
         parsed = int(value)
         return parsed if parsed > 0 else None
     return None
