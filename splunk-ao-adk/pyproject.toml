@@ -16,7 +16,9 @@ classifiers = [
 ]
 dependencies = [
     "splunk-ao>=0.1.0,<1.0.0",
-    "google-adk>=1.28.1,<2.0.0",
+    "google-adk>=2.14.0,<3.0.0",
+    # Keep the secure exporter floor even when upgrading alongside an older root SDK.
+    "opentelemetry-exporter-otlp-proto-http>=1.45.2,<2.0.0",
 ]
 
 [project.urls]

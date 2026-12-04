@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- Require OpenTelemetry 1.45.2 or later for OTLP HTTP certificate validation and W3C trace-context parsing fixes.
+- Preserve OTLP rejection diagnostics with the HTTP transport introduced in OpenTelemetry 1.45.
+
 ## [0.8.1]
 
 ### Added

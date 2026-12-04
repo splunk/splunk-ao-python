@@ -37,6 +37,9 @@ pip install "splunk-ao[distributed-tracing]"
 
 Other available extras include `crewai`, `middleware`, and `all`.
 
+The SDK requires OpenTelemetry 1.45.2 or later. The native Google ADK integration
+requires Google ADK 2.14 or later within the 2.x series.
+
 ### Setup
 
 Environment variables differ based on your Agent Observability deployment:

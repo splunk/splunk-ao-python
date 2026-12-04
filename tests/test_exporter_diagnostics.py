@@ -6,9 +6,10 @@ import json
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import FrozenInstanceError
 from typing import Any
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 import pytest
+from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
 from opentelemetry.proto.collector.trace.v1.trace_service_pb2 import ExportTraceServiceResponse
 from opentelemetry.sdk.resources import Resource
 from opentelemetry.sdk.trace import TracerProvider
@@ -35,7 +36,7 @@ class FakeSession:
         self.responses = list(responses)
         self.post_calls = 0
 
-    def post(self, **_: Any) -> Response:
+    def request(self, **_: Any) -> Response:
         outcome = self.responses[min(self.post_calls, len(self.responses) - 1)]
         self.post_calls += 1
         if isinstance(outcome, Exception):
@@ -169,11 +170,19 @@ def test_transport_exception_is_unchanged_and_clears_response_snapshot() -> None
     exporter = diagnostic_exporter(FakeSession(Timeout("standard exporter failure")))
     exporter._attempt_local.response = object()
 
-    with pytest.raises(Timeout, match="standard exporter failure"):
-        exporter.export(())
+    assert exporter.export(()) == SpanExportResult.FAILURE
 
     assert exporter.export_health.healthy is None
     assert exporter._attempt_local.response is None
+
+
+def test_success_without_an_acknowledgement_keeps_health_unknown() -> None:
+    exporter = diagnostic_exporter(FakeSession(response()))
+
+    with patch.object(OTLPSpanExporter, "export", return_value=SpanExportResult.SUCCESS):
+        assert exporter.export(()) == SpanExportResult.SUCCESS
+
+    assert exporter.export_health.healthy is None
 
 
 def test_repeated_rejections_are_rate_limited_and_recovery_logs_once() -> None:
