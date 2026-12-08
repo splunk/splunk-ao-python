@@ -82,6 +82,8 @@ class ExtendedTraceRecord:
         dataset_generated_output (None | str | Unset): Generated output from the dataset associated with this trace
         is_complete (bool | Unset): Whether the trace is complete or not Default: True.
         num_spans (int | None | Unset):
+        is_synthetic (bool | Unset): Whether ingest created this trace row because the trace's root span was missing
+            Default: False.
     """
 
     id: str
@@ -126,6 +128,7 @@ class ExtendedTraceRecord:
     dataset_generated_output: None | str | Unset = UNSET
     is_complete: bool | Unset = True
     num_spans: int | None | Unset = UNSET
+    is_synthetic: bool | Unset = False
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
@@ -379,6 +382,8 @@ class ExtendedTraceRecord:
         else:
             num_spans = self.num_spans
 
+        is_synthetic = self.is_synthetic
+
         field_dict: dict[str, Any] = {}
         field_dict.update(self.additional_properties)
         field_dict.update(
@@ -458,6 +463,8 @@ class ExtendedTraceRecord:
             field_dict["is_complete"] = is_complete
         if num_spans is not UNSET:
             field_dict["num_spans"] = num_spans
+        if is_synthetic is not UNSET:
+            field_dict["is_synthetic"] = is_synthetic
 
         return field_dict
 
@@ -1015,6 +1022,8 @@ class ExtendedTraceRecord:
 
         num_spans = _parse_num_spans(d.pop("num_spans", UNSET))
 
+        is_synthetic = d.pop("is_synthetic", UNSET)
+
         extended_trace_record = cls(
             id=id,
             session_id=session_id,
@@ -1058,6 +1067,7 @@ class ExtendedTraceRecord:
             dataset_generated_output=dataset_generated_output,
             is_complete=is_complete,
             num_spans=num_spans,
+            is_synthetic=is_synthetic,
         )
 
         extended_trace_record.additional_properties = d

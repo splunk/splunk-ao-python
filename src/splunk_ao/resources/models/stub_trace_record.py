@@ -40,9 +40,9 @@ class StubTraceRecord:
                 ExtendedWorkflowSpanRecordWithChildren] | Unset):
             type_ (Literal['stub_trace'] | Unset): Discriminator; identifies this as a synthesized placeholder, not a real
                 trace. Default: 'stub_trace'.
-            project_id (None | str | Unset): Project ID inferred from child spans, if all agree; otherwise None.
-            run_id (None | str | Unset): Run ID inferred from child spans, if all agree; otherwise None.
-            session_id (None | str | Unset): Session ID inferred from child spans, if all agree; otherwise None.
+            project_id (None | str | Unset): Project ID of the trace's earliest span.
+            run_id (None | str | Unset): Run ID of the trace's earliest span.
+            session_id (None | str | Unset): Session ID of the trace's earliest span.
     """
 
     id: str
