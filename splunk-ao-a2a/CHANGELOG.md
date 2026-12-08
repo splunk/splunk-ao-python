@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Fixed
+
+- Install `opentelemetry-instrumentation` as a runtime dependency so `A2AInstrumentor` imports on a clean install.
+
+### Security
+
+- Require OpenTelemetry API and SDK 1.45.2 or later for the W3C trace-context parsing fix.
+
 ## 0.2.0
 
 ### Changed
