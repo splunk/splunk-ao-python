@@ -10,17 +10,21 @@ import time
 from collections.abc import Callable, Sequence
 from contextlib import suppress
 from dataclasses import dataclass
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal, cast
 from urllib.parse import urlsplit
 
 from google.protobuf.message import DecodeError
 from opentelemetry.exporter.http.transport._base import BaseHTTPResult, BaseHTTPTransport
+from opentelemetry.exporter.http.transport._requests import RequestsHTTPTransport
 from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
 from opentelemetry.proto.collector.trace.v1.trace_service_pb2 import ExportTraceServiceResponse
 from opentelemetry.sdk.trace import ReadableSpan
 from opentelemetry.sdk.trace.export import SpanExportResult
 
 from splunk_ao.deployment import DeploymentMode
+
+if TYPE_CHECKING:
+    from requests import Response, Session
 
 _logger = logging.getLogger("splunk_ao.exporter")
 
@@ -72,8 +76,8 @@ class _RejectionDetail:
 @dataclass(frozen=True)
 class _ResponseSnapshot:
     status_code: int
-    content_type: str
-    body: bytes
+    content_type: str = ""
+    body: bytes = b""
 
 
 class _ExportHealthTracker:
@@ -96,6 +100,7 @@ class _ExportHealthTracker:
         self._last_logged_rejection: tuple[int, str | None] | None = None
         self._last_logged_at = 0.0
         self._suppressed_rejections = 0
+        self._last_logged_redirect_at: float | None = None
 
     @property
     def health(self) -> ExportHealth:
@@ -141,13 +146,28 @@ class _ExportHealthTracker:
                 "Splunk AO OTLP export recovered for %s endpoint %s.", self._deployment.value, self._endpoint_host
             )
 
-    def record_unknown(self) -> None:
-        """Clear acknowledgement health when the standard exporter reports another failure."""
+    def record_unknown(self, *, redirect_status: int | None = None) -> None:
+        """Clear acknowledgement health and rate-limit unfollowed redirect diagnostics."""
+        log_redirect = False
         with self._lock:
             self._health = UNKNOWN_EXPORT_HEALTH
             self._last_logged_rejection = None
             self._last_logged_at = 0.0
             self._suppressed_rejections = 0
+            if redirect_status is not None:
+                now = self._clock()
+                last_logged_at = self._last_logged_redirect_at
+                if last_logged_at is None or now - last_logged_at >= self._log_interval_seconds:
+                    self._last_logged_redirect_at = now
+                    log_redirect = True
+        if log_redirect:
+            self._logger.error(
+                "Splunk AO OTLP export to %s endpoint %s returned HTTP %d. "
+                "Redirects are disabled. Configure the final OTLP endpoint.",
+                self._deployment.value,
+                self._endpoint_host,
+                redirect_status,
+            )
 
     def _rejection_message(self, rejection: _RejectionDetail) -> str:
         detail = f" {rejection.detail}" if rejection.detail else ""
@@ -166,7 +186,7 @@ class DiagnosticOTLPSpanExporter(OTLPSpanExporter):
         super().__init__(*args, **kwargs)
         self._attempt_local = threading.local()
         self._health_tracker = _ExportHealthTracker(deployment, getattr(self, "_endpoint", configured_endpoint))
-        # OTel constructs the transport so it retains its TLS, proxy, and credential configuration.
+        # Reuse OTel's transport and its resolved TLS, proxy, and credential configuration.
         client = getattr(self, "_client", None)
         transport = getattr(client, "_transport", None)
         if client is not None and isinstance(transport, BaseHTTPTransport):
@@ -194,6 +214,9 @@ class DiagnosticOTLPSpanExporter(OTLPSpanExporter):
             if response is None:
                 self._health_tracker.record_unknown()
                 return result
+            if 300 <= response.status_code < 400:
+                self._health_tracker.record_unknown(redirect_status=response.status_code)
+                return SpanExportResult.FAILURE
 
             rejection = _classify_successful_response(response)
             if rejection is not None:
@@ -206,12 +229,33 @@ class DiagnosticOTLPSpanExporter(OTLPSpanExporter):
             self._attempt_local.response = None
 
 
+class _RequestsSessionWithExplicitCA:
+    """Keep the original session and set the OTLP trust bundle per request."""
+
+    def __init__(self, session: Session, certificate_file: str) -> None:
+        self._session = session
+        self._certificate_file = certificate_file
+
+    def request(self, **kwargs: Any) -> Response:
+        kwargs.setdefault("verify", self._certificate_file)
+        return self._session.request(**kwargs)
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._session, name)
+
+
 class _ResponseCapturingTransport(BaseHTTPTransport):
-    """Observe successful requests without changing upstream transport behavior."""
+    """Observe acknowledgements and redirects from the upstream transport."""
 
     def __init__(self, transport: BaseHTTPTransport, attempt_local: threading.local) -> None:
         self._transport = transport
         self._attempt_local = attempt_local
+        if isinstance(transport, RequestsHTTPTransport):
+            session = transport._session
+            verify = session.verify
+            if isinstance(verify, str) and verify:
+                # Requests gives the environment CA bundle precedence over Session.verify.
+                transport._session = cast("Session", _RequestsSessionWithExplicitCA(session, verify))
 
     def request(
         self,
@@ -225,7 +269,11 @@ class _ResponseCapturingTransport(BaseHTTPTransport):
         self._attempt_local.response = None
         result = self._transport.request(method, url, headers=headers, timeout=timeout, data=data)
         status_code = result.status_code
-        if status_code is not None and 200 <= status_code < 300:
+        if status_code is None:
+            return result
+        if 300 <= status_code < 400:
+            self._attempt_local.response = _ResponseSnapshot(status_code)
+        elif 200 <= status_code < 300:
             # Response inspection is best effort for all transport implementations.
             with suppress(Exception):
                 self._attempt_local.response = _snapshot_response(result, status_code)

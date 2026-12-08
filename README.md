@@ -466,6 +466,10 @@ rejected. The SDK emits a sanitized, rate-limited error for those
 acknowledgements and one informational message after recovery. Export failures
 never fail the instrumented application or business request.
 
+The SDK treats HTTP redirects as export failures. Configure the final OTLP
+endpoint URL for collectors behind a proxy. An explicit OTLP CA bundle takes
+precedence over `REQUESTS_CA_BUNDLE` and `CURL_CA_BUNDLE`.
+
 The processor returned by `add_splunk_ao_span_processor()` exposes the latest
 receiver acknowledgement as `processor.export_health`. Its `healthy` value is:
 

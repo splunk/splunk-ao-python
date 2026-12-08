@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Preserve precedence for an explicit OTLP CA bundle when Requests also has an environment CA bundle.
+- Report unfollowed OTLP HTTP redirects as export failures with a rate-limited diagnostic.
+
 ### Security
 
 - Require OpenTelemetry 1.45.2 or later for OTLP HTTP certificate validation and W3C trace-context parsing fixes.

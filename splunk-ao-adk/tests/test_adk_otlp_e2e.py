@@ -62,6 +62,8 @@ def collector(
         monkeypatch.setenv("SPLUNK_AO_PROJECT", "test-project")
         monkeypatch.setenv("SPLUNK_AO_AGENT_STREAM", "test-log-stream")
         monkeypatch.setenv("OTEL_EXPORTER_OTLP_TRACES_COMPRESSION", "none")
+        monkeypatch.setenv("NO_PROXY", "127.0.0.1")
+        monkeypatch.setenv("no_proxy", "127.0.0.1")
         thread = Thread(target=server.serve_forever, daemon=True)
         thread.start()
         try:

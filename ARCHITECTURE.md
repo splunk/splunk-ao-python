@@ -88,8 +88,10 @@ client/server wrapping and message-context propagation.
 The SDK may add processors, but it must never silently replace the global tracer provider. The application owns the
 provider and calls `shutdown()`; SDK-owned logger/export resources use their own termination path.
 
-The OTLP HTTP exporter requires OpenTelemetry 1.45.2 or later. Rejection acknowledgement diagnostics observe responses
-through the upstream transport and leave TLS, request construction, retry, and shutdown to OpenTelemetry.
+The OTLP HTTP exporter requires OpenTelemetry 1.45.2 or later. The SDK observes acknowledgements through the upstream
+transport and reports unfollowed redirects as failures. For Requests, the SDK passes a configured OTLP CA bundle per
+request so it takes precedence over the Requests CA environment variables. The upstream session handles proxy and
+client certificate configuration, and OpenTelemetry handles retries and shutdown.
 
 ### Distributed context and HTTP transports
 
