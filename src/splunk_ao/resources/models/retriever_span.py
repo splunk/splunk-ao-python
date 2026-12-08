@@ -12,7 +12,7 @@ from ..types import UNSET, Unset
 if TYPE_CHECKING:
     from ..models.agent_span import AgentSpan
     from ..models.control_span import ControlSpan
-    from ..models.document import Document
+    from ..models.document_input import DocumentInput
     from ..models.http_span import HttpSpan
     from ..models.llm_span import LlmSpan
     from ..models.metrics import Metrics
@@ -32,8 +32,8 @@ class RetrieverSpan:
         type_ (Literal['retriever'] | Unset): Type of the trace, span or session. Default: 'retriever'.
         input_ (str | Unset): Input to the trace or span. Default: ''.
         redacted_input (None | str | Unset): Redacted input of the trace or span.
-        output (list[Document] | Unset): Output of the trace or span.
-        redacted_output (list[Document] | None | Unset): Redacted output of the trace or span.
+        output (list[DocumentInput] | Unset): Output of the trace or span.
+        redacted_output (list[DocumentInput] | None | Unset): Redacted output of the trace or span.
         name (str | Unset): Name of the trace, span or session. Default: ''.
         created_at (datetime.datetime | Unset): Timestamp of the trace or span's creation.
         user_metadata (RetrieverSpanUserMetadata | Unset): Metadata associated with this trace or span.
@@ -56,8 +56,8 @@ class RetrieverSpan:
     type_: Literal["retriever"] | Unset = "retriever"
     input_: str | Unset = ""
     redacted_input: None | str | Unset = UNSET
-    output: list[Document] | Unset = UNSET
-    redacted_output: list[Document] | None | Unset = UNSET
+    output: list[DocumentInput] | Unset = UNSET
+    redacted_output: list[DocumentInput] | None | Unset = UNSET
     name: str | Unset = ""
     created_at: datetime.datetime | Unset = UNSET
     user_metadata: RetrieverSpanUserMetadata | Unset = UNSET
@@ -262,7 +262,7 @@ class RetrieverSpan:
     def from_dict(cls: type[T], src_dict: Mapping[str, Any]) -> T:
         from ..models.agent_span import AgentSpan
         from ..models.control_span import ControlSpan
-        from ..models.document import Document
+        from ..models.document_input import DocumentInput
         from ..models.http_span import HttpSpan
         from ..models.llm_span import LlmSpan
         from ..models.metrics import Metrics
@@ -288,15 +288,15 @@ class RetrieverSpan:
         redacted_input = _parse_redacted_input(d.pop("redacted_input", UNSET))
 
         _output = d.pop("output", UNSET)
-        output: list[Document] | Unset = UNSET
+        output: list[DocumentInput] | Unset = UNSET
         if _output is not UNSET:
             output = []
             for output_item_data in _output:
-                output_item = Document.from_dict(output_item_data)
+                output_item = DocumentInput.from_dict(output_item_data)
 
                 output.append(output_item)
 
-        def _parse_redacted_output(data: object) -> list[Document] | None | Unset:
+        def _parse_redacted_output(data: object) -> list[DocumentInput] | None | Unset:
             if data is None:
                 return data
             if isinstance(data, Unset):
@@ -307,14 +307,14 @@ class RetrieverSpan:
                 redacted_output_type_0 = []
                 _redacted_output_type_0 = data
                 for redacted_output_type_0_item_data in _redacted_output_type_0:
-                    redacted_output_type_0_item = Document.from_dict(redacted_output_type_0_item_data)
+                    redacted_output_type_0_item = DocumentInput.from_dict(redacted_output_type_0_item_data)
 
                     redacted_output_type_0.append(redacted_output_type_0_item)
 
                 return redacted_output_type_0
             except:  # noqa: E722
                 pass
-            return cast(list[Document] | None | Unset, data)
+            return cast(list[DocumentInput] | None | Unset, data)
 
         redacted_output = _parse_redacted_output(d.pop("redacted_output", UNSET))
 

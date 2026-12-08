@@ -9,13 +9,14 @@ from attrs import field as _attrs_field
 
 from ..models.annotation_status import AnnotationStatus
 from ..models.content_modality import ContentModality
+from ..models.left_out_reason import LeftOutReason
 from ..types import UNSET, Unset
 
 if TYPE_CHECKING:
     from ..models.extended_agent_span_record_with_children import ExtendedAgentSpanRecordWithChildren
-    from ..models.extended_control_span_record import ExtendedControlSpanRecord
+    from ..models.extended_control_span_record_input import ExtendedControlSpanRecordInput
     from ..models.extended_http_span_record_with_children import ExtendedHttpSpanRecordWithChildren
-    from ..models.extended_llm_span_record import ExtendedLlmSpanRecord
+    from ..models.extended_llm_span_record_input import ExtendedLlmSpanRecordInput
     from ..models.extended_retriever_span_record_with_children import ExtendedRetrieverSpanRecordWithChildren
     from ..models.extended_tool_span_record_with_children_annotation_aggregates import (
         ExtendedToolSpanRecordWithChildrenAnnotationAggregates,
@@ -57,9 +58,9 @@ class ExtendedToolSpanRecordWithChildren:
         project_id (str): Galileo ID of the project associated with this trace or span
         run_id (str): Galileo ID of the run (log stream or experiment) associated with this trace or span
         parent_id (str): Galileo ID of the parent of this span
-        spans (list[ExtendedAgentSpanRecordWithChildren | ExtendedControlSpanRecord | ExtendedHttpSpanRecordWithChildren
-            | ExtendedLlmSpanRecord | ExtendedRetrieverSpanRecordWithChildren | ExtendedToolSpanRecordWithChildren |
-            ExtendedWorkflowSpanRecordWithChildren] | Unset):
+        spans (list[ExtendedAgentSpanRecordWithChildren | ExtendedControlSpanRecordInput |
+            ExtendedHttpSpanRecordWithChildren | ExtendedLlmSpanRecordInput | ExtendedRetrieverSpanRecordWithChildren |
+            ExtendedToolSpanRecordWithChildren | ExtendedWorkflowSpanRecordWithChildren] | Unset):
         type_ (Literal['tool'] | Unset): Type of the trace, span or session. Default: 'tool'.
         input_ (str | Unset): Input to the trace or span. Default: ''.
         redacted_input (None | str | Unset): Redacted input of the trace or span.
@@ -104,6 +105,12 @@ class ExtendedToolSpanRecordWithChildren:
             metrics associated with this trace or span
         files (ExtendedToolSpanRecordWithChildrenFilesType0 | None | Unset): File metadata keyed by file ID for files
             associated with this record
+        is_placeholder (bool | Unset): Whether this span is not stored but stands in for a parent span missing from its
+            trace Default: False.
+        left_out_reason (LeftOutReason | None | Unset): Set when the tree cannot place this span under its parent, so it
+            sits at the trace root instead. child_of_leaf_span: an ancestor is an llm or control span. unreachable: its
+            chain of parents never reaches the trace. Detail trees never set no_trace_row: a stub_trace root shows that
+            case.
         is_complete (bool | Unset): Whether the parent trace is complete or not Default: True.
         step_number (int | None | Unset): Topological step number of the span.
         tool_call_id (None | str | Unset): ID of the tool call.
@@ -117,9 +124,9 @@ class ExtendedToolSpanRecordWithChildren:
     spans: (
         list[
             ExtendedAgentSpanRecordWithChildren
-            | ExtendedControlSpanRecord
+            | ExtendedControlSpanRecordInput
             | ExtendedHttpSpanRecordWithChildren
-            | ExtendedLlmSpanRecord
+            | ExtendedLlmSpanRecordInput
             | ExtendedRetrieverSpanRecordWithChildren
             | ExtendedToolSpanRecordWithChildren
             | ExtendedWorkflowSpanRecordWithChildren
@@ -161,6 +168,8 @@ class ExtendedToolSpanRecordWithChildren:
     error_message: str | Unset = ""
     metric_info: ExtendedToolSpanRecordWithChildrenMetricInfoType0 | None | Unset = UNSET
     files: ExtendedToolSpanRecordWithChildrenFilesType0 | None | Unset = UNSET
+    is_placeholder: bool | Unset = False
+    left_out_reason: LeftOutReason | None | Unset = UNSET
     is_complete: bool | Unset = True
     step_number: int | None | Unset = UNSET
     tool_call_id: None | str | Unset = UNSET
@@ -168,8 +177,8 @@ class ExtendedToolSpanRecordWithChildren:
 
     def to_dict(self) -> dict[str, Any]:
         from ..models.extended_agent_span_record_with_children import ExtendedAgentSpanRecordWithChildren
-        from ..models.extended_control_span_record import ExtendedControlSpanRecord
-        from ..models.extended_llm_span_record import ExtendedLlmSpanRecord
+        from ..models.extended_control_span_record_input import ExtendedControlSpanRecordInput
+        from ..models.extended_llm_span_record_input import ExtendedLlmSpanRecordInput
         from ..models.extended_retriever_span_record_with_children import ExtendedRetrieverSpanRecordWithChildren
         from ..models.extended_tool_span_record_with_children_files_type_0 import (
             ExtendedToolSpanRecordWithChildrenFilesType0,
@@ -198,13 +207,13 @@ class ExtendedToolSpanRecordWithChildren:
                     spans_item = spans_item_data.to_dict()
                 elif isinstance(spans_item_data, ExtendedWorkflowSpanRecordWithChildren):
                     spans_item = spans_item_data.to_dict()
-                elif isinstance(spans_item_data, ExtendedLlmSpanRecord):
+                elif isinstance(spans_item_data, ExtendedLlmSpanRecordInput):
                     spans_item = spans_item_data.to_dict()
                 elif isinstance(spans_item_data, ExtendedToolSpanRecordWithChildren):
                     spans_item = spans_item_data.to_dict()
                 elif isinstance(spans_item_data, ExtendedRetrieverSpanRecordWithChildren):
                     spans_item = spans_item_data.to_dict()
-                elif isinstance(spans_item_data, ExtendedControlSpanRecord):
+                elif isinstance(spans_item_data, ExtendedControlSpanRecordInput):
                     spans_item = spans_item_data.to_dict()
                 else:
                     spans_item = spans_item_data.to_dict()
@@ -391,6 +400,16 @@ class ExtendedToolSpanRecordWithChildren:
         else:
             files = self.files
 
+        is_placeholder = self.is_placeholder
+
+        left_out_reason: None | str | Unset
+        if isinstance(self.left_out_reason, Unset):
+            left_out_reason = UNSET
+        elif isinstance(self.left_out_reason, LeftOutReason):
+            left_out_reason = self.left_out_reason.value
+        else:
+            left_out_reason = self.left_out_reason
+
         is_complete = self.is_complete
 
         step_number: int | None | Unset
@@ -482,6 +501,10 @@ class ExtendedToolSpanRecordWithChildren:
             field_dict["metric_info"] = metric_info
         if files is not UNSET:
             field_dict["files"] = files
+        if is_placeholder is not UNSET:
+            field_dict["is_placeholder"] = is_placeholder
+        if left_out_reason is not UNSET:
+            field_dict["left_out_reason"] = left_out_reason
         if is_complete is not UNSET:
             field_dict["is_complete"] = is_complete
         if step_number is not UNSET:
@@ -494,8 +517,9 @@ class ExtendedToolSpanRecordWithChildren:
     @classmethod
     def from_dict(cls: type[T], src_dict: Mapping[str, Any]) -> T:
         from ..models.extended_agent_span_record_with_children import ExtendedAgentSpanRecordWithChildren
-        from ..models.extended_control_span_record import ExtendedControlSpanRecord
+        from ..models.extended_control_span_record_input import ExtendedControlSpanRecordInput
         from ..models.extended_http_span_record_with_children import ExtendedHttpSpanRecordWithChildren
+        from ..models.extended_llm_span_record_input import ExtendedLlmSpanRecordInput
         from ..models.extended_retriever_span_record_with_children import ExtendedRetrieverSpanRecordWithChildren
         from ..models.extended_tool_span_record_with_children_annotation_aggregates import (
             ExtendedToolSpanRecordWithChildrenAnnotationAggregates,
@@ -539,9 +563,9 @@ class ExtendedToolSpanRecordWithChildren:
         spans: (
             list[
                 ExtendedAgentSpanRecordWithChildren
-                | ExtendedControlSpanRecord
+                | ExtendedControlSpanRecordInput
                 | ExtendedHttpSpanRecordWithChildren
-                | ExtendedLlmSpanRecord
+                | ExtendedLlmSpanRecordInput
                 | ExtendedRetrieverSpanRecordWithChildren
                 | ExtendedToolSpanRecordWithChildren
                 | ExtendedWorkflowSpanRecordWithChildren
@@ -556,9 +580,9 @@ class ExtendedToolSpanRecordWithChildren:
                     data: object,
                 ) -> (
                     ExtendedAgentSpanRecordWithChildren
-                    | ExtendedControlSpanRecord
+                    | ExtendedControlSpanRecordInput
                     | ExtendedHttpSpanRecordWithChildren
-                    | ExtendedLlmSpanRecord
+                    | ExtendedLlmSpanRecordInput
                     | ExtendedRetrieverSpanRecordWithChildren
                     | ExtendedToolSpanRecordWithChildren
                     | ExtendedWorkflowSpanRecordWithChildren
@@ -638,7 +662,7 @@ class ExtendedToolSpanRecordWithChildren:
                     try:
                         if not isinstance(data, dict):
                             raise TypeError()
-                        spans_item_type_2 = ExtendedLlmSpanRecord.from_dict(data)
+                        spans_item_type_2 = ExtendedLlmSpanRecordInput.from_dict(data)
 
                         return spans_item_type_2
                     except:  # noqa: E722
@@ -662,7 +686,7 @@ class ExtendedToolSpanRecordWithChildren:
                     try:
                         if not isinstance(data, dict):
                             raise TypeError()
-                        spans_item_type_5 = ExtendedControlSpanRecord.from_dict(data)
+                        spans_item_type_5 = ExtendedControlSpanRecordInput.from_dict(data)
 
                         return spans_item_type_5
                     except:  # noqa: E722
@@ -974,6 +998,25 @@ class ExtendedToolSpanRecordWithChildren:
 
         files = _parse_files(d.pop("files", UNSET))
 
+        is_placeholder = d.pop("is_placeholder", UNSET)
+
+        def _parse_left_out_reason(data: object) -> LeftOutReason | None | Unset:
+            if data is None:
+                return data
+            if isinstance(data, Unset):
+                return data
+            try:
+                if not isinstance(data, str):
+                    raise TypeError()
+                left_out_reason_type_0 = LeftOutReason(data)
+
+                return left_out_reason_type_0
+            except:  # noqa: E722
+                pass
+            return cast(LeftOutReason | None | Unset, data)
+
+        left_out_reason = _parse_left_out_reason(d.pop("left_out_reason", UNSET))
+
         is_complete = d.pop("is_complete", UNSET)
 
         def _parse_step_number(data: object) -> int | None | Unset:
@@ -1036,6 +1079,8 @@ class ExtendedToolSpanRecordWithChildren:
             error_message=error_message,
             metric_info=metric_info,
             files=files,
+            is_placeholder=is_placeholder,
+            left_out_reason=left_out_reason,
             is_complete=is_complete,
             step_number=step_number,
             tool_call_id=tool_call_id,

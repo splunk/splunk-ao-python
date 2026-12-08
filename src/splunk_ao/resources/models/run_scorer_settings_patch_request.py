@@ -21,17 +21,28 @@ class RunScorerSettingsPatchRequest:
     """
     Attributes:
         run_id (str): ID of the run.
+        expected_settings_revision (None | str | Unset): Revision read before replacing settings. A stale revision
+            returns 409.
         scorers (list[RuntimeScorerConfig] | None | Unset): List of Galileo scorers to enable.
         segment_filters (list[SegmentFilter] | None | Unset): List of segment filters to apply to the run.
+        signals_novelty_enabled (bool | Unset): Enable online Signals scoring for this run. Default: False.
     """
 
     run_id: str
+    expected_settings_revision: None | str | Unset = UNSET
     scorers: list[RuntimeScorerConfig] | None | Unset = UNSET
     segment_filters: list[SegmentFilter] | None | Unset = UNSET
+    signals_novelty_enabled: bool | Unset = False
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
         run_id = self.run_id
+
+        expected_settings_revision: None | str | Unset
+        if isinstance(self.expected_settings_revision, Unset):
+            expected_settings_revision = UNSET
+        else:
+            expected_settings_revision = self.expected_settings_revision
 
         scorers: list[dict[str, Any]] | None | Unset
         if isinstance(self.scorers, Unset):
@@ -57,13 +68,19 @@ class RunScorerSettingsPatchRequest:
         else:
             segment_filters = self.segment_filters
 
+        signals_novelty_enabled = self.signals_novelty_enabled
+
         field_dict: dict[str, Any] = {}
         field_dict.update(self.additional_properties)
         field_dict.update({"run_id": run_id})
+        if expected_settings_revision is not UNSET:
+            field_dict["expected_settings_revision"] = expected_settings_revision
         if scorers is not UNSET:
             field_dict["scorers"] = scorers
         if segment_filters is not UNSET:
             field_dict["segment_filters"] = segment_filters
+        if signals_novelty_enabled is not UNSET:
+            field_dict["signals_novelty_enabled"] = signals_novelty_enabled
 
         return field_dict
 
@@ -74,6 +91,15 @@ class RunScorerSettingsPatchRequest:
 
         d = dict(src_dict)
         run_id = d.pop("run_id")
+
+        def _parse_expected_settings_revision(data: object) -> None | str | Unset:
+            if data is None:
+                return data
+            if isinstance(data, Unset):
+                return data
+            return cast(None | str | Unset, data)
+
+        expected_settings_revision = _parse_expected_settings_revision(d.pop("expected_settings_revision", UNSET))
 
         def _parse_scorers(data: object) -> list[RuntimeScorerConfig] | None | Unset:
             if data is None:
@@ -119,7 +145,15 @@ class RunScorerSettingsPatchRequest:
 
         segment_filters = _parse_segment_filters(d.pop("segment_filters", UNSET))
 
-        run_scorer_settings_patch_request = cls(run_id=run_id, scorers=scorers, segment_filters=segment_filters)
+        signals_novelty_enabled = d.pop("signals_novelty_enabled", UNSET)
+
+        run_scorer_settings_patch_request = cls(
+            run_id=run_id,
+            expected_settings_revision=expected_settings_revision,
+            scorers=scorers,
+            segment_filters=segment_filters,
+            signals_novelty_enabled=signals_novelty_enabled,
+        )
 
         run_scorer_settings_patch_request.additional_properties = d
         return run_scorer_settings_patch_request

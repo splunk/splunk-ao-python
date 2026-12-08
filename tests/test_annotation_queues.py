@@ -65,6 +65,7 @@ def make_annotation_field_response() -> AnnotationTemplateDB:
         id="field-123",
         name="quality",
         include_explanation=True,
+        required=False,
         constraints=LikeDislikeConstraints(annotation_type="like_dislike"),
         created_at=datetime(2026, 1, 1, tzinfo=timezone.utc),
         created_by=None,
@@ -452,7 +453,7 @@ def test_get_annotation_queue_records_uses_partial_search(
 ):
     # Given: a successful partial search response
     mock_get_config.return_value = mock_config
-    response = LogRecordsPartialQueryResponse(starting_token=50, limit=25, records=[])
+    response = LogRecordsPartialQueryResponse(num_records=0, starting_token=50, limit=25, records=[])
     mock_partial_search.return_value = response
     filter_tree = AndNodeLogRecordsFilter(and_=[])
 

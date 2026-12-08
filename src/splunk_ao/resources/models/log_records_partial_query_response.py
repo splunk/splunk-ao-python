@@ -27,6 +27,7 @@ T = TypeVar("T", bound="LogRecordsPartialQueryResponse")
 class LogRecordsPartialQueryResponse:
     """
     Attributes:
+        num_records (int): number of records
         starting_token (int | Unset):  Default: 0.
         limit (int | Unset):  Default: 100.
         paginated (bool | Unset):  Default: False.
@@ -38,6 +39,7 @@ class LogRecordsPartialQueryResponse:
             records matching the query
     """
 
+    num_records: int
     starting_token: int | Unset = 0
     limit: int | Unset = 100
     paginated: bool | Unset = False
@@ -68,6 +70,8 @@ class LogRecordsPartialQueryResponse:
         from ..models.partial_extended_tool_span_record import PartialExtendedToolSpanRecord
         from ..models.partial_extended_trace_record import PartialExtendedTraceRecord
         from ..models.partial_extended_workflow_span_record import PartialExtendedWorkflowSpanRecord
+
+        num_records = self.num_records
 
         starting_token = self.starting_token
 
@@ -115,7 +119,7 @@ class LogRecordsPartialQueryResponse:
 
         field_dict: dict[str, Any] = {}
         field_dict.update(self.additional_properties)
-        field_dict.update({})
+        field_dict.update({"num_records": num_records})
         if starting_token is not UNSET:
             field_dict["starting_token"] = starting_token
         if limit is not UNSET:
@@ -144,6 +148,8 @@ class LogRecordsPartialQueryResponse:
         from ..models.partial_extended_workflow_span_record import PartialExtendedWorkflowSpanRecord
 
         d = dict(src_dict)
+        num_records = d.pop("num_records")
+
         starting_token = d.pop("starting_token", UNSET)
 
         limit = d.pop("limit", UNSET)
@@ -339,6 +345,7 @@ class LogRecordsPartialQueryResponse:
                 records.append(records_item)
 
         log_records_partial_query_response = cls(
+            num_records=num_records,
             starting_token=starting_token,
             limit=limit,
             paginated=paginated,
