@@ -115,7 +115,7 @@ class OtelIds:
     display_name: str | None = None
     emits_otlp: bool = True
     trace_attributes: TraceAttributes = ()
-    first_operation: "OtelIds | None" = None
+    has_exported_operation: bool = False
 
 
 class _ActiveSpan(otel_trace.Span):
@@ -544,15 +544,6 @@ class SplunkAOLogger(TracesLogger):
                 emits_otlp=not self._ingestion_hook,
             )
             self._otel_ids[step.id] = ids
-            if (
-                ids.emits_otlp
-                and ids.exportable
-                and parent_ids is not None
-                and not parent_ids.exportable
-                and parent_ids.parent_span_context is None
-                and parent_ids.first_operation is None
-            ):
-                parent_ids.first_operation = ids
             return ids
         except Exception:
             self._logger.warning(
@@ -688,9 +679,6 @@ class SplunkAOLogger(TracesLogger):
 
         trace_ids = self._otel_ids.get(parent.id)
         if trace_ids is not None:
-            operation = trace_ids.first_operation
-            if trace_ids.trace_attributes and operation is not None and operation is not ids:
-                return operation.span_context
             return trace_ids.parent_span_context
 
         self._logger.warning(
@@ -712,9 +700,10 @@ class SplunkAOLogger(TracesLogger):
                 return
 
             attributes = ids.trace_attributes
-            if not attributes and isinstance(finished_step._parent, LoggedTrace):
+            if isinstance(finished_step._parent, LoggedTrace):
                 parent_ids = self._otel_ids.get(finished_step._parent.id)
-                if parent_ids is not None and parent_ids.first_operation is ids:
+                if parent_ids is not None and parent_ids.parent_span_context is None:
+                    parent_ids.has_exported_operation = True
                     attributes = parent_ids.trace_attributes
 
             self._sink.emit(
@@ -1160,12 +1149,14 @@ class SplunkAOLogger(TracesLogger):
         """
         Declare fields for the current OTel trace.
 
-        The first explicit call freezes the supplied fields for export on the
-        SDK-owned root operation. With an open SDK root, the call leaves its
-        lifecycle to the code that opened it. With no active trace, the call
-        opens a local envelope for the caller to close with ``conclude()``.
-        If an active trace has no open SDK-owned root, the call logs a warning
-        and returns without changing it. Hook-backed loggers retain their lifecycle.
+        The first explicit call freezes the supplied fields for export on
+        parentless operations owned by the logger. With an open SDK root, the
+        call leaves its lifecycle to the code that opened it. With no active
+        trace, the call opens a local envelope for the caller to close with
+        ``conclude()``.
+        If this logger does not own an open root for the active trace, the call
+        warns and skips the declaration. It opens a local envelope if this logger
+        has no current parent. Hook-backed loggers retain their lifecycle.
 
         Parameters
         ----------
@@ -1205,14 +1196,13 @@ class SplunkAOLogger(TracesLogger):
         Returns
         -------
         LoggedTrace or None
-            The new envelope when one was opened, or None for an existing trace.
+            The new envelope when one was opened, or None when reusing a local scope.
             Only conclude an envelope opened by this call.
 
         Raises
         ------
         ValueError
-            The trace was already declared in the local execution context, or a
-            hook-backed logger already has an active envelope.
+            A hook-backed logger already has an active envelope.
         """
         for argument, value in (("created_at", created_at), ("duration_ns", duration_ns), ("external_id", external_id)):
             if value is not None:
@@ -1235,18 +1225,24 @@ class SplunkAOLogger(TracesLogger):
         root = None
         if not self._ingestion_hook:
             root = next((ids for ids in _active_otlp_steps() if ids.parent_span_context is None), None)
-        if root is not None and root.trace_attributes:
-            message = "Trace fields have already been declared in this execution context."
-            self._logger.warning(message)
-            raise ValueError(message)
-
-        if not self._ingestion_hook and otel_trace.get_current_span().get_span_context().is_valid:
-            if root is None or (root.first_operation is not None and root.first_operation.completed):
-                self._logger.warning("start_trace() skipped because the active trace has no open SDK-owned root span.")
-                return None
+            if root is not None and all(root is not ids for ids in self._otel_ids.values()):
+                root = None
+            if root is not None:
+                if root.trace_attributes:
+                    self._logger.warning("Trace fields have already been declared in this execution context.")
+                    return None
+                if root.has_exported_operation:
+                    self._logger.warning(
+                        "start_trace() declaration skipped because a root operation has already exported."
+                    )
+                    return None
 
         attributes: TraceAttributes = ()
-        if not self._ingestion_hook:
+        if not self._ingestion_hook and root is None and otel_trace.get_current_span().get_span_context().is_valid:
+            self._logger.warning("start_trace() declaration skipped because this logger has no open root span.")
+            if current_parent is not None:
+                return None
+        elif not self._ingestion_hook:
             attributes = capture_trace_attributes(
                 name=name,
                 metadata=metadata,
@@ -2137,7 +2133,7 @@ class SplunkAOLogger(TracesLogger):
                     warnings.warn(
                         f"conclude() {argument} is deprecated for OTLP traces. Set it on the operation span.",
                         DeprecationWarning,
-                        stacklevel=5,
+                        stacklevel=6,
                     )
 
         # If no output provided, get the last child span's output

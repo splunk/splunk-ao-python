@@ -9,9 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- OTLP `start_trace()` declares optional name, metadata, tags, and dataset context on the SDK-owned root. It
-  returns a local envelope when starting a trace. On an existing trace it returns `None`, and warns if the SDK
-  has no open root to declare on. A duplicate declaration on an open SDK trace warns and raises `ValueError`.
+- OTLP `start_trace()` declares optional name, metadata, tags, and dataset context. Parentless SDK operations
+  export the same frozen declaration and retain their sibling relationships.
+
+### Changed
+
+- Use the return value of OTLP `start_trace()` to tell whether it opened a local envelope. Call `conclude()`
+  to close the envelope when one is returned. With an existing SDK-owned scope, `start_trace()` returns
+  `None`. It warns when a declaration already exists or the logger has no open root to declare on. Manual
+  operations under an upstream root still have a local envelope to close.
 
 ### Deprecated
 

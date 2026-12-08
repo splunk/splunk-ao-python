@@ -151,10 +151,11 @@ def test_retained_mode_values_use_identical_w3c_otlp_behavior(mode: str) -> None
     token = context.attach(extract_tracing_context({"traceparent": f"00-{trace_id}-{parent_id}-01"}))
     logger = SplunkAOLogger(project_id="project-id", agent_stream_id="log-stream-id", mode=mode, _sink=sink)
     try:
-        assert logger.start_trace(name="request") is None
+        assert logger.start_trace(name="request") is not None
         operation = logger.add_workflow_span(input="work", name="operation")
         operation_context = logger._otel_ids[operation.id]
         logger.conclude(output="done")
+        logger.conclude()
 
         assert operation_context.span_context.trace_id == int(trace_id, 16)
         assert operation_context.parent_span_context is not None

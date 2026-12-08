@@ -184,16 +184,17 @@ def gateway_example(marker: str, project: str, stream: str, _declare_trace: bool
             token = context.attach(extract(headers))
             try:
                 upstream = trace.get_current_span().get_span_context()
-                assert logger.start_trace(name="Ignored gateway declaration") is None
-                assert trace.get_current_span().get_span_context() == upstream
-                assert logger.current_parent() is None
-                logger.add_single_llm_span_trace(
+                envelope = logger.start_trace(name="Ignored gateway declaration")
+                assert envelope is not None
+                logger.add_llm_span(
                     input="Look up TEST-500.",
                     output="TEST-500 is ready.",
                     name="Gateway order lookup",
                     model="synthetic-order-model",
                     metadata={"smoke_case": marker},
                 )
+                logger.conclude()
+                assert trace.get_current_span().get_span_context() == upstream
                 logger.flush()
             finally:
                 context.detach(token)

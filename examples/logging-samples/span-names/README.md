@@ -21,7 +21,7 @@ the `smoke_case` metadata on the trace declaration or operation span.
 | `logger` | The LLM span shows its supplied display name and its original `chat synthetic-order-model` name. Params show flattened `smoke_case`, `attempt` and `cache_hit` metadata, plus the span tags and usage metrics. |
 | `langchain` | The workflow takes the root display name. Its two child steps are the named `Normalize order ID` runnable and the `lookup_order` tool. |
 | `otel` | The workflow's display and original OTel names differ. Metadata preserves `ordinary_attribute`, `legacy_only` and `generic_only`. The SDK JSON value wins for `precedence`. The workflow contains a tool call with no display-name override. The child tool shows its original name and its own arguments and result. |
-| `gateway` | A non-GenAI HTTP server span owns the root. The downstream `start_trace()` warns and returns `None`. The lookup still exports before the gateway ends, and both spans share one trace ID. |
+| `gateway` | A non-GenAI HTTP server span owns the root. The downstream `start_trace()` warns and opens a local scope without a declaration. The lookup exports before the gateway ends, and both spans share one trace ID. |
 | `automatic` | An instrumented workflow starts the trace. The first explicit `start_trace()` supplies the trace fields and the decorator closes its own workflow. |
 
 To check the original name, select the named operation span and open **Params**.

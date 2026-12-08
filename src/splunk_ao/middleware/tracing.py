@@ -4,13 +4,16 @@
 configured OpenTelemetry propagator. Applications explicitly own the local
 Splunk AO logger and trace lifecycle::
 
+    from opentelemetry import trace as otel_trace
+
     app.add_middleware(TracingMiddleware)
 
     @app.post("/process")
     async def process_request(data: dict):
         logger = get_request_logger()
         try:
-            logger.start_trace(name="request")
+            if not otel_trace.get_current_span().get_span_context().is_valid:
+                logger.start_trace(name="request")
             logger.add_workflow_span(input=str(data), name="process")
             result = await process(data)
             logger.conclude(output=str(result))

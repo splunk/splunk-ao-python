@@ -207,11 +207,11 @@ async def test_reconciling_completed_parent_preserves_new_caller_span() -> None:
 
         # Then: it leaves that application-owned span active and inherits it on the next invocation.
         assert trace.get_current_span().get_span_context() == caller
-        assert logger.start_trace(name="next") is None
-        assert trace.get_current_span().get_span_context() == caller
+        assert logger.start_trace(name="next") is not None
         operation = logger.add_agent_span(input="next")
-        assert logger._otel_ids[operation.id].parent_span_context == caller
+        assert logger._export_parent_context(operation, logger._otel_ids[operation.id]) == caller
         logger.conclude(output="done")
+        logger.conclude()
         assert trace.get_current_span().get_span_context() == caller
     finally:
         logger.terminate()

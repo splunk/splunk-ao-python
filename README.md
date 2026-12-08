@@ -297,15 +297,19 @@ trace. The first explicit call freezes supplied values, including explicit
 empty values, as version 1 `splunk_ao.trace.*` attributes. Backend trace-field
 projection requires compatible Go OTel ingestion.
 
-With no active trace, `start_trace()` opens a local envelope and the first
-operation becomes the OTel root. Call `conclude()` to close that envelope.
+With no active trace, `start_trace()` opens a local envelope. Call
+`conclude()` to close it. Top-level operations in that envelope share a trace
+ID and have no OTel parent. Each exports the same frozen declaration, so
+either can supply the trace fields when ingested separately. Nested operations
+keep their parent and export their own operation attributes.
+
 When the SDK already owns an open root, `start_trace()` sets its fields and
 returns `None`. The code that opened the root still owns its lifecycle.
 
-When the active trace has no open SDK-owned root, `start_trace()` logs a
-warning and returns `None`. Use `add_workflow_span()` or `add_agent_span()`
-to join the existing trace and `conclude()` to finish the local span. Only the
-SDK root exports the declaration.
+When the logger has no open root in the active trace, `start_trace()` logs a
+warning and skips the declaration. If the logger has no local scope, it opens
+one for operations such as `add_llm_span()` and returns it for the caller to
+close with `conclude()`. Those operations join the existing trace.
 
 Supply actual input, output, and any redacted versions on operation spans.
 The backend derives the trace's operation I/O from its real spans. For OTLP,
@@ -314,11 +318,13 @@ The backend derives the trace's operation I/O from its real spans. For OTLP,
 deprecated. Loggers using an `ingestion_hook` still open and return an
 envelope that accepts those I/O arguments.
 Dataset context supplied when opening an envelope also uses the ordinary
-span dataset attributes inherited by operations.
+span dataset attributes inherited by operations. A declaration on an already
+open root sets dataset fields only on the trace. Give span-level evaluators
+ground truth through the ordinary span dataset attributes.
 
-Declare trace fields once while the SDK root is open. A call with every field
+Declare trace fields before any parentless operation exports. A call with every field
 omitted still creates a declaration. A duplicate on that open trace logs a
-warning and raises `ValueError`. This also applies when `@log` or an integration
+warning and returns `None`. This also applies when `@log` or an integration
 opened the SDK root.
 
 The `start_trace()` arguments `created_at`, `duration_ns`, and `external_id`
