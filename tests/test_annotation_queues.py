@@ -71,6 +71,7 @@ def make_annotation_field_response() -> AnnotationTemplateDB:
         position=1,
         usage_count=0,
         criteria="Check quality",
+        required=True,
     )
 
 

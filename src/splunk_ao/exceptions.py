@@ -1,5 +1,6 @@
 """Splunk AO SDK exceptions."""
 
+from collections.abc import Sequence
 from typing import Any, overload
 
 __all__ = [
@@ -7,6 +8,7 @@ __all__ = [
     "BadRequestError",
     "ConflictError",
     "ForbiddenError",
+    "InvalidResponseError",
     "NotFoundError",
     "RateLimitError",
     "ServerError",
@@ -172,3 +174,36 @@ class ServerError(SplunkAOAPIError):
             "Server error. The Splunk AO API encountered an internal error. "
             "Please try again later or contact support if the issue persists.",
         )
+
+
+class InvalidResponseError(SplunkAOAPIError):
+    """A successful response did not match the documented API contract.
+
+    The error never holds the response body, because the body can hold prompts or other user content.
+
+    Parameters
+    ----------
+    path : str
+        The route template of the request, for example ``/projects/{project_id}/scenarios/query``.
+    status_code : int
+        The HTTP status code of the response.
+    errors : Sequence[tuple[str, str]], optional
+        One ``(location, error_type)`` pair per contract violation, for example ``("simulation_run_id", "uuid_version")``.
+    reason : str, optional
+        A short description of a violation that has no location.
+    """
+
+    def __init__(
+        self, path: str, status_code: int, errors: Sequence[tuple[str, str]] = (), reason: str | None = None
+    ) -> None:
+        self.path = path
+        self.status_code = status_code
+        self.content = b""
+        self.errors = tuple(errors)
+        details = [f"{location or '<root>'}: {error_type}" for location, error_type in self.errors]
+        if reason:
+            details.insert(0, reason)
+        self.message = f"The Splunk AO API returned a response that does not match the API contract for {path}"
+        if details:
+            self.message = f"{self.message} ({'; '.join(details)})"
+        Exception.__init__(self, f"{self.message} (HTTP {status_code})")

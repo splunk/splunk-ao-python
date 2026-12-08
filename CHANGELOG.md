@@ -7,6 +7,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Add `splunk_ao.simulations`, a client for scenario simulations. It has one function per endpoint: `start_run()`,
+  `start_session()`, `generate_message()` and `simulate_tool_call()`. Each function has an `async_` variant.
+- Resolve project and scenario names to IDs in `simulations.start_run()`. An in-memory cache keeps each resolved name
+  for `simulations.NAME_CACHE_TTL_SECONDS` (default 300 seconds).
+- Add `InvalidResponseError`. The simulations client raises it when a successful response does not match the API
+  contract. The error holds the locations and types of the violations, never the response body.
+
+### Changed
+
+- Regenerate the low-level API client from the current Client API contract. The regeneration adds the simulation
+  endpoints. It also changes these generated types and endpoints:
+  - `CreateScorerRequest.defaults` and `UpdateScorerRequest.defaults` now take a `ScorerDefaultsRequest`.
+  - `ScorerResponse.latest_version` and `ScorerResponse.default_version` are now `ScorerCatalogVersionResponse`.
+  - `BillingUsageResponse` is removed.
+  - `AnnotationTemplateDB.required` is a required field. Parsing an annotation template from a server that does not
+    send it raises `KeyError`.
+  - `RunScorerSettingsPatchRequest` has a new `signals_novelty_enabled` field with the default `False`. A request that
+    does not set it to `UNSET` turns online Signals scoring off. `update_scorer_settings()` and
+    `ScorerSettings.create()` set it to `UNSET`, so they keep the current Signals setting.
+  - On HTTP 409, the generated scorer-settings and metric-settings endpoints return a `MetricSettingsConflictResponse`
+    and no longer raise `ConflictError`. `update_scorer_settings()` and `ScorerSettings.create()` still raise
+    `ConflictError`.
+
 ## [0.8.1]
 
 ### Added

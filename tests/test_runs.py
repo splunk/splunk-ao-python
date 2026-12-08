@@ -4,8 +4,10 @@ from uuid import uuid4
 
 import pytest
 
+from splunk_ao.exceptions import ConflictError
 from splunk_ao.resources.models import (
     HTTPValidationError,
+    MetricSettingsConflictResponse,
     RunScorerSettingsResponse,
     RuntimeScorerConfig,
     ValidationError,
@@ -52,3 +54,24 @@ class TestUpdateScorerSettings:
 
         with pytest.raises(ValueError, match=re.escape(str(detail))):
             update_scorer_settings(project_id=FIXED_PROJECT_ID, run_id=FIXED_RUN_ID, scorers=mock_scorers)
+
+    @patch("splunk_ao.runs.upsert_scorers_config_projects_project_id_runs_run_id_scorer_settings_patch.sync")
+    def test_request_keeps_signals_setting(self, mock_api_call: Mock) -> None:
+        # Given: an API that saves the scorer settings
+        mock_api_call.return_value = Mock(spec=RunScorerSettingsResponse)
+
+        # When: the scorer settings are updated
+        update_scorer_settings(project_id=FIXED_PROJECT_ID, run_id=FIXED_RUN_ID, scorers=[])
+
+        # Then: the request omits the Signals flag, so the API keeps the current Signals setting
+        assert "signals_novelty_enabled" not in mock_api_call.call_args[1]["body"].to_dict()
+
+    @patch("splunk_ao.runs.upsert_scorers_config_projects_project_id_runs_run_id_scorer_settings_patch.sync")
+    def test_conflict_raises_conflict_error(self, mock_api_call: Mock) -> None:
+        # Given: an API that rejects the settings with HTTP 409
+        mock_api_call.return_value = MetricSettingsConflictResponse(detail="Finish saving the executable version.")
+
+        # When / Then: the conflict raises ConflictError, with the API detail
+        with pytest.raises(ConflictError, match="Finish saving the executable version") as raised:
+            update_scorer_settings(project_id=FIXED_PROJECT_ID, run_id=FIXED_RUN_ID, scorers=[])
+        assert raised.value.status_code == 409

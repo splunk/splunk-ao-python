@@ -1,7 +1,9 @@
 import builtins
+import json
 from uuid import UUID
 
 from splunk_ao.config import SplunkAOConfig
+from splunk_ao.exceptions import ConflictError
 from splunk_ao.resources.api.data import (
     get_scorer_version_or_latest_scorers_scorer_id_version_get,
     list_scorers_with_filters_scorers_list_post,
@@ -26,9 +28,10 @@ from splunk_ao.resources.models import (
     ScorerTypes,
 )
 from splunk_ao.resources.models.base_scorer_version_response import BaseScorerVersionResponse
+from splunk_ao.resources.models.metric_settings_conflict_response import MetricSettingsConflictResponse
 from splunk_ao.resources.models.run_scorer_settings_patch_request import RunScorerSettingsPatchRequest
 from splunk_ao.resources.models.run_scorer_settings_response import RunScorerSettingsResponse
-from splunk_ao.resources.types import Unset
+from splunk_ao.resources.types import UNSET, Unset
 
 
 class Scorers:
@@ -177,10 +180,20 @@ class ScorerSettings:
         Returns
         -------
         Upserted scorer settings.
+
+        Raises
+        ------
+        ConflictError
+            If the API rejects the settings with HTTP 409.
         """
-        return upsert_scorers_config_projects_project_id_runs_run_id_scorer_settings_post.sync(
+        response = upsert_scorers_config_projects_project_id_runs_run_id_scorer_settings_post.sync(
             project_id=project_id,
             run_id=run_id,
             client=self.config.api_client,
-            body=RunScorerSettingsPatchRequest(run_id=run_id, scorers=scorers),
+            # UNSET omits signals_novelty_enabled, so the API keeps the current Signals setting. The generated
+            # default (False) would turn online Signals scoring off at each update.
+            body=RunScorerSettingsPatchRequest(run_id=run_id, scorers=scorers, signals_novelty_enabled=UNSET),
         )
+        if isinstance(response, MetricSettingsConflictResponse):
+            raise ConflictError(409, json.dumps(response.to_dict()).encode())
+        return response

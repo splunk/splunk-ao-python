@@ -70,6 +70,8 @@ from .annotation_queue_records_by_record_i_ds import AnnotationQueueRecordsByRec
 from .annotation_queue_response import AnnotationQueueResponse
 from .annotation_queue_response_num_logs_annotated_type_0 import AnnotationQueueResponseNumLogsAnnotatedType0
 from .annotation_queue_response_progress_type_0 import AnnotationQueueResponseProgressType0
+from .annotation_queue_settings import AnnotationQueueSettings
+from .annotation_queue_settings_response import AnnotationQueueSettingsResponse
 from .annotation_queue_updated_at_filter import AnnotationQueueUpdatedAtFilter
 from .annotation_queue_updated_at_filter_operator import AnnotationQueueUpdatedAtFilterOperator
 from .annotation_queue_updated_at_sort import AnnotationQueueUpdatedAtSort
@@ -92,6 +94,7 @@ from .annotation_text_aggregate import AnnotationTextAggregate
 from .annotation_tree_choice_aggregate import AnnotationTreeChoiceAggregate
 from .annotation_tree_choice_aggregate_counts import AnnotationTreeChoiceAggregateCounts
 from .annotation_type import AnnotationType
+from .annotator_view_span_type import AnnotatorViewSpanType
 from .anthropic_authentication_type import AnthropicAuthenticationType
 from .anthropic_integration import AnthropicIntegration
 from .anthropic_integration_create import AnthropicIntegrationCreate
@@ -150,7 +153,6 @@ from .base_scorer_version_response_luna_validation_contract_type_0 import (
 )
 from .billing_usage_data_point import BillingUsageDataPoint
 from .billing_usage_metric import BillingUsageMetric
-from .billing_usage_response import BillingUsageResponse
 from .body_create_code_scorer_version_scorers_scorer_id_version_code_post import (
     BodyCreateCodeScorerVersionScorersScorerIdVersionCodePost,
 )
@@ -194,6 +196,11 @@ from .choice_constraints import ChoiceConstraints
 from .choice_rating import ChoiceRating
 from .code_metric_generation_status import CodeMetricGenerationStatus
 from .code_metric_generation_status_response import CodeMetricGenerationStatusResponse
+from .code_metric_policy_notices_response import CodeMetricPolicyNoticesResponse
+from .code_metric_policy_state import CodeMetricPolicyState
+from .code_metric_policy_status import CodeMetricPolicyStatus
+from .code_metric_policy_status_request import CodeMetricPolicyStatusRequest
+from .code_metric_policy_status_response import CodeMetricPolicyStatusResponse
 from .collaborator_role import CollaboratorRole
 from .collaborator_role_info import CollaboratorRoleInfo
 from .collaborator_update import CollaboratorUpdate
@@ -240,7 +247,9 @@ from .create_queue_template_request import CreateQueueTemplateRequest
 from .create_scorer_request import CreateScorerRequest
 from .create_scorer_version_request import CreateScorerVersionRequest
 from .create_update_registered_scorer_response import CreateUpdateRegisteredScorerResponse
+from .credit_balance import CreditBalance
 from .custom_authentication_type import CustomAuthenticationType
+from .custom_dashboard_action import CustomDashboardAction
 from .custom_llm_config import CustomLLMConfig
 from .custom_llm_config_init_kwargs_type_0 import CustomLLMConfigInitKwargsType0
 from .data_type import DataType
@@ -297,6 +306,7 @@ from .dataset_version_index_sort import DatasetVersionIndexSort
 from .decision_boolean_criteria import DecisionBooleanCriteria
 from .decision_choice import DecisionChoice
 from .decision_level import DecisionLevel
+from .decision_model_properties import DecisionModelProperties
 from .decision_scorer_db import DecisionScorerDB
 from .decision_scorer_test_configuration import DecisionScorerTestConfiguration
 from .delete_prompt_response import DeletePromptResponse
@@ -667,6 +677,7 @@ from .invoke_response_headers_type_0 import InvokeResponseHeadersType0
 from .invoke_response_metadata_type_0 import InvokeResponseMetadataType0
 from .invoke_response_metric_results import InvokeResponseMetricResults
 from .job_progress import JobProgress
+from .left_out_reason import LeftOutReason
 from .like_dislike_aggregate import LikeDislikeAggregate
 from .like_dislike_constraints import LikeDislikeConstraints
 from .like_dislike_rating import LikeDislikeRating
@@ -687,6 +698,8 @@ from .list_prompt_template_params import ListPromptTemplateParams
 from .list_prompt_template_response import ListPromptTemplateResponse
 from .list_prompt_template_version_params import ListPromptTemplateVersionParams
 from .list_prompt_template_version_response import ListPromptTemplateVersionResponse
+from .list_scenario_params import ListScenarioParams
+from .list_scenario_response import ListScenarioResponse
 from .list_scorer_versions_response import ListScorerVersionsResponse
 from .list_scorers_request import ListScorersRequest
 from .list_scorers_response import ListScorersResponse
@@ -695,6 +708,7 @@ from .list_user_collaborators_response import ListUserCollaboratorsResponse
 from .llm_export_format import LLMExportFormat
 from .llm_integration import LLMIntegration
 from .llm_metrics import LlmMetrics
+from .llm_scorer_log_record_configuration import LLMScorerLogRecordConfiguration
 from .llm_span import LlmSpan
 from .llm_span_dataset_metadata import LlmSpanDatasetMetadata
 from .llm_span_tools_type_0_item import LlmSpanToolsType0Item
@@ -751,6 +765,7 @@ from .log_traces_ingest_response import LogTracesIngestResponse
 from .logging_method import LoggingMethod
 from .luna_3_scorer_response import Luna3ScorerResponse
 from .luna_3_scorer_response_class_name_to_vocab_ix import Luna3ScorerResponseClassNameToVocabIx
+from .luna_billing_usage_response import LunaBillingUsageResponse
 from .luna_dataset_mappings import LunaDatasetMappings
 from .luna_dataset_mappings_mgt import LunaDatasetMappingsMgt
 from .luna_dataset_preview import LunaDatasetPreview
@@ -811,6 +826,7 @@ from .metric_roll_up import MetricRollUp
 from .metric_roll_up_metadata_type_0 import MetricRollUpMetadataType0
 from .metric_roll_up_roll_up_metrics import MetricRollUpRollUpMetrics
 from .metric_roll_up_roll_up_metrics_additional_property_type_1 import MetricRollUpRollUpMetricsAdditionalPropertyType1
+from .metric_settings_conflict_response import MetricSettingsConflictResponse
 from .metric_settings_request import MetricSettingsRequest
 from .metric_settings_response import MetricSettingsResponse
 from .metric_success import MetricSuccess
@@ -834,6 +850,8 @@ from .name import Name
 from .node_name_filter import NodeNameFilter
 from .node_name_filter_operator import NodeNameFilterOperator
 from .node_type import NodeType
+from .non_luna_billing_usage_response import NonLunaBillingUsageResponse
+from .non_luna_billing_usage_response_metric import NonLunaBillingUsageResponseMetric
 from .not_node_log_records_filter import NotNodeLogRecordsFilter
 from .numeric_color_constraint import NumericColorConstraint
 from .numeric_color_constraint_operator import NumericColorConstraintOperator
@@ -987,6 +1005,7 @@ from .partial_extended_workflow_span_record_user_metadata import PartialExtended
 from .passthrough_action import PassthroughAction
 from .payload import Payload
 from .permission import Permission
+from .policy_package_notice import PolicyPackageNotice
 from .preview_dataset_request import PreviewDatasetRequest
 from .project_action import ProjectAction
 from .project_billing_usage import ProjectBillingUsage
@@ -1068,6 +1087,7 @@ from .recommended_models_response_supported_additional_property import (
 from .recompute_log_records_metrics_request import RecomputeLogRecordsMetricsRequest
 from .registered_scorer_action import RegisteredScorerAction
 from .registered_scorer_task_result_response import RegisteredScorerTaskResultResponse
+from .registered_scorer_validation_stage import RegisteredScorerValidationStage
 from .remove_records_from_queue_request import RemoveRecordsFromQueueRequest
 from .remove_records_from_queue_response import RemoveRecordsFromQueueResponse
 from .render_template_request import RenderTemplateRequest
@@ -1093,6 +1113,11 @@ from .run_created_by_filter import RunCreatedByFilter
 from .run_created_by_filter_operator import RunCreatedByFilterOperator
 from .run_db import RunDB
 from .run_db_thin import RunDBThin
+from .run_enabled_evaluator import RunEnabledEvaluator
+from .run_evaluator_binding import RunEvaluatorBinding
+from .run_evaluators_enabled import RunEvaluatorsEnabled
+from .run_evaluators_inspection import RunEvaluatorsInspection
+from .run_evaluators_request import RunEvaluatorsRequest
 from .run_id_filter import RunIDFilter
 from .run_id_filter_operator import RunIDFilterOperator
 from .run_name_filter import RunNameFilter
@@ -1109,16 +1134,50 @@ from .run_updated_at_sort import RunUpdatedAtSort
 from .runtime_scorer_config import RuntimeScorerConfig
 from .runtime_scorer_config_class_name_to_vocab_ix_type_0 import RuntimeScorerConfigClassNameToVocabIxType0
 from .runtime_scorer_config_class_name_to_vocab_ix_type_1 import RuntimeScorerConfigClassNameToVocabIxType1
+from .saved_evaluator_reference import SavedEvaluatorReference
+from .scenario_actor_mix_entry import ScenarioActorMixEntry
+from .scenario_agent_name_filter import ScenarioAgentNameFilter
+from .scenario_agent_name_filter_operator import ScenarioAgentNameFilterOperator
+from .scenario_created_at_sort import ScenarioCreatedAtSort
+from .scenario_evaluation_item import ScenarioEvaluationItem
+from .scenario_fact import ScenarioFact
+from .scenario_fact_type import ScenarioFactType
+from .scenario_goal import ScenarioGoal
+from .scenario_goal_behavior import ScenarioGoalBehavior
+from .scenario_limits import ScenarioLimits
+from .scenario_model_config import ScenarioModelConfig
+from .scenario_name_filter import ScenarioNameFilter
+from .scenario_name_filter_operator import ScenarioNameFilterOperator
+from .scenario_name_sort import ScenarioNameSort
+from .scenario_origin import ScenarioOrigin
+from .scenario_origin_filter import ScenarioOriginFilter
+from .scenario_origin_filter_operator import ScenarioOriginFilterOperator
+from .scenario_pass_threshold import ScenarioPassThreshold
+from .scenario_response import ScenarioResponse
+from .scenario_run_start_request import ScenarioRunStartRequest
+from .scenario_run_start_response import ScenarioRunStartResponse
+from .scenario_run_started_via import ScenarioRunStartedVia
+from .scenario_simulated_tool import ScenarioSimulatedTool
+from .scenario_simulated_tool_arguments_schema import ScenarioSimulatedToolArgumentsSchema
+from .scenario_simulated_tool_response_format import ScenarioSimulatedToolResponseFormat
+from .scenario_tool_condition import ScenarioToolCondition
+from .scenario_tool_condition_rate import ScenarioToolConditionRate
+from .scenario_updated_at_sort import ScenarioUpdatedAtSort
 from .score_aggregate import ScoreAggregate
 from .score_bucket import ScoreBucket
 from .score_constraints import ScoreConstraints
 from .score_rating import ScoreRating
 from .scorer_action import ScorerAction
+from .scorer_catalog_version_response import ScorerCatalogVersionResponse
+from .scorer_catalog_version_response_luna_validation_contract_type_0 import (
+    ScorerCatalogVersionResponseLunaValidationContractType0,
+)
 from .scorer_created_at_filter import ScorerCreatedAtFilter
 from .scorer_created_at_filter_operator import ScorerCreatedAtFilterOperator
 from .scorer_creator_filter import ScorerCreatorFilter
 from .scorer_creator_filter_operator import ScorerCreatorFilterOperator
 from .scorer_defaults import ScorerDefaults
+from .scorer_defaults_request import ScorerDefaultsRequest
 from .scorer_enabled_in_playground_sort import ScorerEnabledInPlaygroundSort
 from .scorer_enabled_in_run_sort import ScorerEnabledInRunSort
 from .scorer_environment import ScorerEnvironment
@@ -1135,6 +1194,7 @@ from .scorer_is_global_filter import ScorerIsGlobalFilter
 from .scorer_is_global_filter_operator import ScorerIsGlobalFilterOperator
 from .scorer_label_filter import ScorerLabelFilter
 from .scorer_label_filter_operator import ScorerLabelFilterOperator
+from .scorer_metadata_selection import ScorerMetadataSelection
 from .scorer_model_type_filter import ScorerModelTypeFilter
 from .scorer_model_type_filter_operator import ScorerModelTypeFilterOperator
 from .scorer_multimodal_capabilities_filter import ScorerMultimodalCapabilitiesFilter
@@ -1143,6 +1203,12 @@ from .scorer_name import ScorerName
 from .scorer_name_filter import ScorerNameFilter
 from .scorer_name_filter_operator import ScorerNameFilterOperator
 from .scorer_name_sort import ScorerNameSort
+from .scorer_prompt_message import ScorerPromptMessage
+from .scorer_prompt_message_content_type_1_item import ScorerPromptMessageContentType1Item
+from .scorer_prompt_preview_response import ScorerPromptPreviewResponse
+from .scorer_prompt_preview_response_normalized_input_item import ScorerPromptPreviewResponseNormalizedInputItem
+from .scorer_prompt_preview_unavailable_reason import ScorerPromptPreviewUnavailableReason
+from .scorer_prompt_preview_unavailable_response import ScorerPromptPreviewUnavailableResponse
 from .scorer_response import ScorerResponse
 from .scorer_scope_project_ref import ScorerScopeProjectRef
 from .scorer_scope_projects_filter import ScorerScopeProjectsFilter
@@ -1165,6 +1231,20 @@ from .select_columns import SelectColumns
 from .session_create_request import SessionCreateRequest
 from .session_create_request_user_metadata_type_0 import SessionCreateRequestUserMetadataType0
 from .session_create_response import SessionCreateResponse
+from .simulation_message_generate_request import SimulationMessageGenerateRequest
+from .simulation_message_generate_response import SimulationMessageGenerateResponse
+from .simulation_session_start_response import SimulationSessionStartResponse
+from .simulation_tool_call_boolean_result import SimulationToolCallBooleanResult
+from .simulation_tool_call_number_result import SimulationToolCallNumberResult
+from .simulation_tool_call_object_result import SimulationToolCallObjectResult
+from .simulation_tool_call_object_result_return_value import SimulationToolCallObjectResultReturnValue
+from .simulation_tool_call_simulate_request import SimulationToolCallSimulateRequest
+from .simulation_tool_call_simulate_request_arguments import SimulationToolCallSimulateRequestArguments
+from .simulation_tool_call_string_result import SimulationToolCallStringResult
+from .span_input_selection import SpanInputSelection
+from .span_input_selection_fields_item import SpanInputSelectionFieldsItem
+from .span_input_selection_request import SpanInputSelectionRequest
+from .span_input_selection_request_fields_item import SpanInputSelectionRequestFieldsItem
 from .stage_db import StageDB
 from .stage_metadata import StageMetadata
 from .stage_rulesets_response import StageRulesetsResponse
@@ -1199,6 +1279,7 @@ from .text_constraints import TextConstraints
 from .text_content_part import TextContentPart
 from .text_rating import TextRating
 from .token import Token
+from .tokenomics_delegation_action import TokenomicsDelegationAction
 from .tool_call import ToolCall
 from .tool_call_function import ToolCallFunction
 from .tool_error_rate_scorer import ToolErrorRateScorer
@@ -1222,6 +1303,7 @@ from .type_safe_integration import TypeSafeIntegration
 from .type_safe_integration_create import TypeSafeIntegrationCreate
 from .type_safe_integration_extra_type_0 import TypeSafeIntegrationExtraType0
 from .update_annotation_queue_request import UpdateAnnotationQueueRequest
+from .update_annotation_queue_settings_request import UpdateAnnotationQueueSettingsRequest
 from .update_dataset_content_request import UpdateDatasetContentRequest
 from .update_dataset_request import UpdateDatasetRequest
 from .update_dataset_version_request import UpdateDatasetVersionRequest
@@ -1235,6 +1317,7 @@ from .user_collaborator import UserCollaborator
 from .user_collaborator_create import UserCollaboratorCreate
 from .user_db import UserDB
 from .user_info import UserInfo
+from .user_lifecycle_state import UserLifecycleState
 from .user_role import UserRole
 from .valid_result import ValidResult
 from .valid_result_score_type import ValidResultScoreType
@@ -1257,6 +1340,7 @@ from .vertex_ai_integration_create import VertexAIIntegrationCreate
 from .vertex_ai_integration_extra_type_0 import VertexAIIntegrationExtraType0
 from .vertex_aigcs_config import VertexAIGCSConfig
 from .vertex_aigcs_config_response import VertexAIGCSConfigResponse
+from .violation_reason import ViolationReason
 from .web_search_action import WebSearchAction
 from .web_search_call_event import WebSearchCallEvent
 from .web_search_call_event_metadata_type_0 import WebSearchCallEventMetadataType0
@@ -1334,6 +1418,8 @@ __all__ = (
     "AnnotationQueueResponse",
     "AnnotationQueueResponseNumLogsAnnotatedType0",
     "AnnotationQueueResponseProgressType0",
+    "AnnotationQueueSettings",
+    "AnnotationQueueSettingsResponse",
     "AnnotationQueueUpdatedAtFilter",
     "AnnotationQueueUpdatedAtFilterOperator",
     "AnnotationQueueUpdatedAtSort",
@@ -1356,6 +1442,7 @@ __all__ = (
     "AnnotationTreeChoiceAggregate",
     "AnnotationTreeChoiceAggregateCounts",
     "AnnotationType",
+    "AnnotatorViewSpanType",
     "AnthropicAuthenticationType",
     "AnthropicIntegration",
     "AnthropicIntegrationCreate",
@@ -1410,7 +1497,6 @@ __all__ = (
     "BaseScorerVersionResponseLunaValidationContractType0",
     "BillingUsageDataPoint",
     "BillingUsageMetric",
-    "BillingUsageResponse",
     "BodyCreateCodeScorerVersionScorersScorerIdVersionCodePost",
     "BodyCreateDatasetDatasetsPost",
     "BodyLoginEmailLoginPost",
@@ -1442,6 +1528,11 @@ __all__ = (
     "ChoiceRating",
     "CodeMetricGenerationStatus",
     "CodeMetricGenerationStatusResponse",
+    "CodeMetricPolicyNoticesResponse",
+    "CodeMetricPolicyState",
+    "CodeMetricPolicyStatus",
+    "CodeMetricPolicyStatusRequest",
+    "CodeMetricPolicyStatusResponse",
     "CollaboratorRole",
     "CollaboratorRoleInfo",
     "CollaboratorUpdate",
@@ -1486,7 +1577,9 @@ __all__ = (
     "CreateScorerRequest",
     "CreateScorerVersionRequest",
     "CreateUpdateRegisteredScorerResponse",
+    "CreditBalance",
     "CustomAuthenticationType",
+    "CustomDashboardAction",
     "CustomLLMConfig",
     "CustomLLMConfigInitKwargsType0",
     "DatabricksIntegration",
@@ -1543,6 +1636,7 @@ __all__ = (
     "DecisionBooleanCriteria",
     "DecisionChoice",
     "DecisionLevel",
+    "DecisionModelProperties",
     "DecisionScorerDB",
     "DecisionScorerTestConfiguration",
     "DeletePromptResponse",
@@ -1815,6 +1909,7 @@ __all__ = (
     "InvokeResponseMetadataType0",
     "InvokeResponseMetricResults",
     "JobProgress",
+    "LeftOutReason",
     "LikeDislikeAggregate",
     "LikeDislikeConstraints",
     "LikeDislikeRating",
@@ -1835,6 +1930,8 @@ __all__ = (
     "ListPromptTemplateResponse",
     "ListPromptTemplateVersionParams",
     "ListPromptTemplateVersionResponse",
+    "ListScenarioParams",
+    "ListScenarioResponse",
     "ListScorersRequest",
     "ListScorersResponse",
     "ListScorerVersionsResponse",
@@ -1843,6 +1940,7 @@ __all__ = (
     "LLMExportFormat",
     "LLMIntegration",
     "LlmMetrics",
+    "LLMScorerLogRecordConfiguration",
     "LlmSpan",
     "LlmSpanDatasetMetadata",
     "LlmSpanToolsType0Item",
@@ -1897,6 +1995,7 @@ __all__ = (
     "LogTraceUpdateResponse",
     "Luna3ScorerResponse",
     "Luna3ScorerResponseClassNameToVocabIx",
+    "LunaBillingUsageResponse",
     "LunaDatasetMappings",
     "LunaDatasetMappingsMgt",
     "LunaDatasetPreview",
@@ -1958,6 +2057,7 @@ __all__ = (
     "MetricRollUpRollUpMetrics",
     "MetricRollUpRollUpMetricsAdditionalPropertyType1",
     "Metrics",
+    "MetricSettingsConflictResponse",
     "MetricSettingsRequest",
     "MetricSettingsResponse",
     "MetricsTestingAvailableColumnsRequest",
@@ -1980,6 +2080,8 @@ __all__ = (
     "NodeNameFilter",
     "NodeNameFilterOperator",
     "NodeType",
+    "NonLunaBillingUsageResponse",
+    "NonLunaBillingUsageResponseMetric",
     "NotNodeLogRecordsFilter",
     "NumericColorConstraint",
     "NumericColorConstraintOperator",
@@ -2097,6 +2199,7 @@ __all__ = (
     "PassthroughAction",
     "Payload",
     "Permission",
+    "PolicyPackageNotice",
     "PreviewDatasetRequest",
     "ProjectAction",
     "ProjectBillingUsage",
@@ -2174,6 +2277,7 @@ __all__ = (
     "RecomputeLogRecordsMetricsRequest",
     "RegisteredScorerAction",
     "RegisteredScorerTaskResultResponse",
+    "RegisteredScorerValidationStage",
     "RemoveRecordsFromQueueRequest",
     "RemoveRecordsFromQueueResponse",
     "RenderedTemplate",
@@ -2199,6 +2303,11 @@ __all__ = (
     "RunCreatedByFilterOperator",
     "RunDB",
     "RunDBThin",
+    "RunEnabledEvaluator",
+    "RunEvaluatorBinding",
+    "RunEvaluatorsEnabled",
+    "RunEvaluatorsInspection",
+    "RunEvaluatorsRequest",
     "RunIDFilter",
     "RunIDFilterOperator",
     "RunNameFilter",
@@ -2215,16 +2324,48 @@ __all__ = (
     "RunUpdatedAtFilter",
     "RunUpdatedAtFilterOperator",
     "RunUpdatedAtSort",
+    "SavedEvaluatorReference",
+    "ScenarioActorMixEntry",
+    "ScenarioAgentNameFilter",
+    "ScenarioAgentNameFilterOperator",
+    "ScenarioCreatedAtSort",
+    "ScenarioEvaluationItem",
+    "ScenarioFact",
+    "ScenarioFactType",
+    "ScenarioGoal",
+    "ScenarioGoalBehavior",
+    "ScenarioLimits",
+    "ScenarioModelConfig",
+    "ScenarioNameFilter",
+    "ScenarioNameFilterOperator",
+    "ScenarioNameSort",
+    "ScenarioOrigin",
+    "ScenarioOriginFilter",
+    "ScenarioOriginFilterOperator",
+    "ScenarioPassThreshold",
+    "ScenarioResponse",
+    "ScenarioRunStartedVia",
+    "ScenarioRunStartRequest",
+    "ScenarioRunStartResponse",
+    "ScenarioSimulatedTool",
+    "ScenarioSimulatedToolArgumentsSchema",
+    "ScenarioSimulatedToolResponseFormat",
+    "ScenarioToolCondition",
+    "ScenarioToolConditionRate",
+    "ScenarioUpdatedAtSort",
     "ScoreAggregate",
     "ScoreBucket",
     "ScoreConstraints",
     "ScorerAction",
     "ScoreRating",
+    "ScorerCatalogVersionResponse",
+    "ScorerCatalogVersionResponseLunaValidationContractType0",
     "ScorerCreatedAtFilter",
     "ScorerCreatedAtFilterOperator",
     "ScorerCreatorFilter",
     "ScorerCreatorFilterOperator",
     "ScorerDefaults",
+    "ScorerDefaultsRequest",
     "ScorerEnabledInPlaygroundSort",
     "ScorerEnabledInRunSort",
     "ScorerEnvironment",
@@ -2241,6 +2382,7 @@ __all__ = (
     "ScorerIsGlobalFilterOperator",
     "ScorerLabelFilter",
     "ScorerLabelFilterOperator",
+    "ScorerMetadataSelection",
     "ScorerModelTypeFilter",
     "ScorerModelTypeFilterOperator",
     "ScorerMultimodalCapabilitiesFilter",
@@ -2249,6 +2391,12 @@ __all__ = (
     "ScorerNameFilter",
     "ScorerNameFilterOperator",
     "ScorerNameSort",
+    "ScorerPromptMessage",
+    "ScorerPromptMessageContentType1Item",
+    "ScorerPromptPreviewResponse",
+    "ScorerPromptPreviewResponseNormalizedInputItem",
+    "ScorerPromptPreviewUnavailableReason",
+    "ScorerPromptPreviewUnavailableResponse",
     "ScorerResponse",
     "ScorerScopeProjectRef",
     "ScorerScopeProjectsFilter",
@@ -2271,6 +2419,20 @@ __all__ = (
     "SessionCreateRequest",
     "SessionCreateRequestUserMetadataType0",
     "SessionCreateResponse",
+    "SimulationMessageGenerateRequest",
+    "SimulationMessageGenerateResponse",
+    "SimulationSessionStartResponse",
+    "SimulationToolCallBooleanResult",
+    "SimulationToolCallNumberResult",
+    "SimulationToolCallObjectResult",
+    "SimulationToolCallObjectResultReturnValue",
+    "SimulationToolCallSimulateRequest",
+    "SimulationToolCallSimulateRequestArguments",
+    "SimulationToolCallStringResult",
+    "SpanInputSelection",
+    "SpanInputSelectionFieldsItem",
+    "SpanInputSelectionRequest",
+    "SpanInputSelectionRequestFieldsItem",
     "StageDB",
     "StageMetadata",
     "StageRulesetsResponse",
@@ -2305,6 +2467,7 @@ __all__ = (
     "TextContentPart",
     "TextRating",
     "Token",
+    "TokenomicsDelegationAction",
     "ToolCall",
     "ToolCallFunction",
     "ToolErrorRateScorer",
@@ -2328,6 +2491,7 @@ __all__ = (
     "TypeSafeIntegrationCreate",
     "TypeSafeIntegrationExtraType0",
     "UpdateAnnotationQueueRequest",
+    "UpdateAnnotationQueueSettingsRequest",
     "UpdateDatasetContentRequest",
     "UpdateDatasetRequest",
     "UpdateDatasetVersionRequest",
@@ -2341,6 +2505,7 @@ __all__ = (
     "UserCollaboratorCreate",
     "UserDB",
     "UserInfo",
+    "UserLifecycleState",
     "UserRole",
     "ValidateCodeScorerDatasetResponse",
     "ValidateCodeScorerResponse",
@@ -2363,6 +2528,7 @@ __all__ = (
     "VertexAIIntegration",
     "VertexAIIntegrationCreate",
     "VertexAIIntegrationExtraType0",
+    "ViolationReason",
     "WebSearchAction",
     "WebSearchCallEvent",
     "WebSearchCallEventMetadataType0",

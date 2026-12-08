@@ -665,11 +665,11 @@ paths:
       tags:
         - prompts
       summary: Create Global Prompt Template
-      description: "Create a global prompt template.\n\nParameters\n----------\ncreate_request\
-        \ : CreatePromptTemplateWithVersionRequestBody\n    Request body containing\
-        \ template name and content.\nprincipal : Principal\n    Principal object.\n\
-        \nReturns\n-------\nBasePromptTemplateResponse\n    Details about the created\
-        \ prompt template."
+      description: "Create a prompt template, optionally linked to a project.\n\n\
+        Parameters\n----------\ncreate_request : CreatePromptTemplateWithVersionRequestBody\n\
+        \    Request body containing template name and content.\nprincipal : Principal\n\
+        \    Principal object.\n\nReturns\n-------\nBasePromptTemplateResponse\n \
+        \   Details about the created prompt template."
       operationId: create_global_prompt_template_templates_post
       security:
         - APIKeyHeader: []
@@ -1377,7 +1377,7 @@ paths:
       tags:
         - datasets
       summary: Create Dataset
-      description: Creates a standalone dataset.
+      description: Create a dataset with an optional project link.
       operationId: create_dataset_datasets_post
       security:
         - APIKeyHeader: []
@@ -4871,6 +4871,17 @@ paths:
             description: Actions to include in the 'permissions' field of the scorers.
             title: Actions
           description: Actions to include in the 'permissions' field of the scorers.
+        - name: include_luna_validation_contract
+          in: query
+          required: false
+          schema:
+            type: boolean
+            description: Include exact training contracts on default and latest versions
+              for Luna eligibility.
+            default: false
+            title: Include Luna Validation Contract
+          description: Include exact training contracts on default and latest versions
+            for Luna eligibility.
         - name: starting_token
           in: query
           required: false
@@ -4922,6 +4933,62 @@ paths:
                   type: string
                 type: array
                 title: Response List Tags Scorers Tags Get
+      security:
+        - APIKeyHeader: []
+        - ClassicAPIKeyHeader: []
+        - OAuth2PasswordBearer: []
+        - HTTPBasic: []
+  /scorers/package-policy-status:
+    post:
+      tags:
+        - data
+        - prompts
+        - rows
+      summary: Get Package Policy Status
+      description: The code-metric package-policy state of each listed code metric
+        that has one and that the caller can read.
+      operationId: get_package_policy_status_scorers_package_policy_status_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CodeMetricPolicyStatusRequest'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CodeMetricPolicyStatusResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+        - APIKeyHeader: []
+        - ClassicAPIKeyHeader: []
+        - OAuth2PasswordBearer: []
+        - HTTPBasic: []
+  /scorers/package-policy-notices:
+    get:
+      tags:
+        - data
+        - prompts
+        - rows
+      summary: Get Package Policy Notices
+      description: The package-policy notices of the caller's code metrics, or of
+        the organization's for an org admin.
+      operationId: get_package_policy_notices_scorers_package_policy_notices_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CodeMetricPolicyNoticesResponse'
       security:
         - APIKeyHeader: []
         - ClassicAPIKeyHeader: []
@@ -5396,13 +5463,12 @@ paths:
         are at the
 
         top level, in place of the prompt fields. output_type, scoreable_node_types,
-        input_type and
+        input_type,
 
-        ground_truth are in scorer_configuration. scoreable_node_types holds exactly
-        one node type. The
+        ground_truth and metadata_selection are in scorer_configuration. scoreable_node_types
+        holds
 
-        fields that select the records (log_stream_id or experiment_id, and filters)
-        are at the top level.'
+        exactly one node type. The record source and filters are at the top level.'
       operationId: validate_decision_scorer_log_record_scorers_decision_validate_log_record_post
       requestBody:
         content:
@@ -5577,6 +5643,66 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HealthScoreResult'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /scorers/versions/{scorer_version_id}/prompt-preview:
+    get:
+      tags:
+        - data
+        - prompts
+        - rows
+      summary: Get Scorer Prompt Preview
+      description: Return this version's prompt using the run's effective scorer settings.
+      operationId: get_scorer_prompt_preview_scorers_versions__scorer_version_id__prompt_preview_get
+      security:
+        - APIKeyHeader: []
+        - ClassicAPIKeyHeader: []
+        - OAuth2PasswordBearer: []
+        - HTTPBasic: []
+      parameters:
+        - name: scorer_version_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid4
+            title: Scorer Version Id
+        - name: project_id
+          in: query
+          required: true
+          schema:
+            type: string
+            format: uuid4
+            title: Project Id
+        - name: run_id
+          in: query
+          required: true
+          schema:
+            type: string
+            format: uuid4
+            title: Run Id
+        - name: record_id
+          in: query
+          required: true
+          schema:
+            type: string
+            format: uuid4
+            title: Record Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                anyOf:
+                  - $ref: '#/components/schemas/ScorerPromptPreviewResponse'
+                  - $ref: '#/components/schemas/ScorerPromptPreviewUnavailableResponse'
+                title: Response Get Scorer Prompt Preview Scorers Versions  Scorer
+                  Version Id  Prompt Preview Get
         '422':
           description: Validation Error
           content:
@@ -5805,6 +5931,15 @@ paths:
                 format: uuid4
               - type: 'null'
             title: Access View Id
+        - name: run_id
+          in: query
+          required: false
+          schema:
+            anyOf:
+              - type: string
+                format: uuid4
+              - type: 'null'
+            title: Run Id
       responses:
         '200':
           description: Successful Response
@@ -7196,7 +7331,20 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/BillingUsageResponse'
+                oneOf:
+                  - $ref: '#/components/schemas/NonLunaBillingUsageResponse'
+                  - $ref: '#/components/schemas/LunaBillingUsageResponse'
+                discriminator:
+                  propertyName: metric
+                  mapping:
+                    traces: '#/components/schemas/NonLunaBillingUsageResponse'
+                    spans: '#/components/schemas/NonLunaBillingUsageResponse'
+                    luna_tokens: '#/components/schemas/NonLunaBillingUsageResponse'
+                    luna_fine_tuning_runs: '#/components/schemas/NonLunaBillingUsageResponse'
+                    total_users: '#/components/schemas/NonLunaBillingUsageResponse'
+                    monthly_active_users: '#/components/schemas/NonLunaBillingUsageResponse'
+                    luna_decision_input_tokens: '#/components/schemas/LunaBillingUsageResponse'
+                title: Response Get Billing Usage Billing Usage  Metric  Get
         '422':
           description: Validation Error
           content:
@@ -9414,6 +9562,8 @@ paths:
 
         - Template criteria
 
+        - Whether the template is required
+
 
         Note: Constraints and other fields cannot be updated.'
       operationId: update_queue_template_annotation_queues__queue_id__templates__template_id__patch
@@ -9495,6 +9645,86 @@ paths:
             type: string
             format: uuid4
             title: Queue Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /annotation_queues/{queue_id}/settings:
+    get:
+      tags:
+        - annotation_queue
+      summary: Get Settings
+      description: 'Get the settings for an annotation queue.
+
+
+        Returns the default settings if none have been saved yet. Any user who can
+        read the queue can fetch them.'
+      operationId: get_settings_annotation_queues__queue_id__settings_get
+      security:
+        - APIKeyHeader: []
+        - ClassicAPIKeyHeader: []
+        - OAuth2PasswordBearer: []
+        - HTTPBasic: []
+      parameters:
+        - name: queue_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid4
+            title: Queue Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnnotationQueueSettingsResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    put:
+      tags:
+        - annotation_queue
+      summary: Update Settings
+      description: 'Save the settings for an annotation queue.
+
+
+        Merges the fields in the body into the saved settings. Returns 403 unless
+        the user is an org admin or a queue
+
+        owner. Fetch the settings with the GET endpoint.'
+      operationId: update_settings_annotation_queues__queue_id__settings_put
+      security:
+        - APIKeyHeader: []
+        - ClassicAPIKeyHeader: []
+        - OAuth2PasswordBearer: []
+        - HTTPBasic: []
+      parameters:
+        - name: queue_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid4
+            title: Queue Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateAnnotationQueueSettingsRequest'
       responses:
         '200':
           description: Successful Response
@@ -10831,6 +11061,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/MetricSettingsResponse'
+        '409':
+          description: The evaluator settings revision is stale.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MetricSettingsConflictResponse'
         '422':
           description: Validation Error
           content:
@@ -10869,6 +11105,99 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/MetricSettingsResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /projects/{project_id}/runs/{run_id}/scorer-settings/evaluators/inspect:
+    post:
+      tags:
+        - run_scorer_settings
+      summary: Inspect Evaluators
+      description: Resolve exact visible Evaluators on the primary before approval.
+      operationId: inspect_evaluators_projects__project_id__runs__run_id__scorer_settings_evaluators_inspect_post
+      security:
+        - APIKeyHeader: []
+        - ClassicAPIKeyHeader: []
+        - OAuth2PasswordBearer: []
+        - HTTPBasic: []
+      parameters:
+        - name: project_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid4
+            title: Project Id
+        - name: run_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid4
+            title: Run Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RunEvaluatorsRequest'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RunEvaluatorsInspection'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /projects/{project_id}/runs/{run_id}/scorer-settings/evaluators/enable:
+    post:
+      tags:
+        - run_scorer_settings
+      summary: Enable Evaluators
+      description: Add exact saved Evaluators while preserving settings and historical
+        scores.
+      operationId: enable_evaluators_projects__project_id__runs__run_id__scorer_settings_evaluators_enable_post
+      security:
+        - APIKeyHeader: []
+        - ClassicAPIKeyHeader: []
+        - OAuth2PasswordBearer: []
+        - HTTPBasic: []
+      parameters:
+        - name: project_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid4
+            title: Project Id
+        - name: run_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid4
+            title: Run Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RunEvaluatorsRequest'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RunEvaluatorsEnabled'
         '422':
           description: Validation Error
           content:
@@ -10921,6 +11250,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/RunScorerSettingsResponse'
+        '409':
+          description: The evaluator settings revision is stale.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MetricSettingsConflictResponse'
         '422':
           description: Validation Error
           content:
@@ -10972,6 +11307,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/RunScorerSettingsResponse'
+        '409':
+          description: The evaluator settings revision is stale.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MetricSettingsConflictResponse'
         '422':
           description: Validation Error
           content:
@@ -11016,6 +11357,286 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/RunScorerSettingsResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /projects/{project_id}/scenarios/query:
+    post:
+      tags:
+        - scenarios
+      summary: Query Scenarios
+      description: List the project's scenarios, with filters, sort and pagination.
+      operationId: query_scenarios_projects__project_id__scenarios_query_post
+      security:
+        - APIKeyHeader: []
+        - ClassicAPIKeyHeader: []
+        - OAuth2PasswordBearer: []
+        - HTTPBasic: []
+      parameters:
+        - name: project_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid4
+            title: Project Id
+        - name: starting_token
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+            title: Starting Token
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            maximum: 1000
+            minimum: 1
+            default: 100
+            title: Limit
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ListScenarioParams'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListScenarioResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /projects/{project_id}/scenarios/{scenario_id}/runs:
+    post:
+      tags:
+        - scenario_runs
+      summary: Start Scenario Run
+      description: 'Start a simulation run of the scenario.
+
+
+        The run executes a snapshot of the scenario as it is now. The response gives
+        the number of actor briefs in that
+
+        snapshot.'
+      operationId: start_scenario_run_projects__project_id__scenarios__scenario_id__runs_post
+      security:
+        - APIKeyHeader: []
+        - ClassicAPIKeyHeader: []
+        - OAuth2PasswordBearer: []
+        - HTTPBasic: []
+      parameters:
+        - name: project_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid4
+            title: Project Id
+        - name: scenario_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid4
+            title: Scenario Id
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ScenarioRunStartRequest'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScenarioRunStartResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /projects/{project_id}/scenarios/{scenario_id}/runs/{run_id}/sessions:
+    post:
+      tags:
+        - simulation_sessions
+      summary: Start Simulation Session
+      description: 'Start a session of a simulation run.
+
+
+        The server picks the actor brief that the session plays: the run''s briefs
+        in turn, in snapshot order. So a client
+
+        that starts one session for each of the run''s N briefs plays each brief once.'
+      operationId: start_simulation_session_projects__project_id__scenarios__scenario_id__runs__run_id__sessions_post
+      security:
+        - APIKeyHeader: []
+        - ClassicAPIKeyHeader: []
+        - OAuth2PasswordBearer: []
+        - HTTPBasic: []
+      parameters:
+        - name: project_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid4
+            title: Project Id
+        - name: scenario_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid4
+            title: Scenario Id
+        - name: run_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+            title: Run Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SimulationSessionStartResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /projects/{project_id}/scenarios/{scenario_id}/runs/{run_id}/sessions/{session_id}/messages:
+    post:
+      tags:
+        - simulation_sessions
+      summary: Generate Simulation Message
+      description: Generate the actor's next message in a session, and say whether
+        the conversation has ended.
+      operationId: generate_simulation_message_projects__project_id__scenarios__scenario_id__runs__run_id__sessions__session_id__messages_post
+      security:
+        - APIKeyHeader: []
+        - ClassicAPIKeyHeader: []
+        - OAuth2PasswordBearer: []
+        - HTTPBasic: []
+      parameters:
+        - name: project_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid4
+            title: Project Id
+        - name: scenario_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid4
+            title: Scenario Id
+        - name: run_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+            title: Run Id
+        - name: session_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+            title: Session Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SimulationMessageGenerateRequest'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SimulationMessageGenerateResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /projects/{project_id}/scenarios/{scenario_id}/runs/{run_id}/sessions/{session_id}/tool_calls:
+    post:
+      tags:
+        - simulation_sessions
+      summary: Simulate Tool Call
+      description: Simulate the output of a tool call in a session.
+      operationId: simulate_tool_call_projects__project_id__scenarios__scenario_id__runs__run_id__sessions__session_id__tool_calls_post
+      security:
+        - APIKeyHeader: []
+        - ClassicAPIKeyHeader: []
+        - OAuth2PasswordBearer: []
+        - HTTPBasic: []
+      parameters:
+        - name: project_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid4
+            title: Project Id
+        - name: scenario_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid4
+            title: Scenario Id
+        - name: run_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+            title: Run Id
+        - name: session_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+            title: Session Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SimulationToolCallSimulateRequest'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SimulationToolCallSimulateResponse'
         '422':
           description: Validation Error
           content:
@@ -11949,6 +12570,7 @@ components:
             - eq
             - ne
             - contains
+            - regex
             - one_of
             - not_in
           title: Operator
@@ -12435,6 +13057,55 @@ components:
         - updated_at
         - created_by_user
       title: AnnotationQueueResponse
+    AnnotationQueueSettings:
+      properties:
+        show_full_session:
+          type: boolean
+          title: Show Full Session
+          default: true
+        show_conversation_history:
+          type: boolean
+          title: Show Conversation History
+          default: true
+        show_span_types:
+          type: boolean
+          title: Show Span Types
+          default: true
+        span_types:
+          items:
+            $ref: '#/components/schemas/AnnotatorViewSpanType'
+          type: array
+          maxItems: 7
+          title: Span Types
+        show_parameters:
+          type: boolean
+          title: Show Parameters
+          default: true
+        show_span_metadata:
+          type: boolean
+          title: Show Span Metadata
+          default: true
+        show_evaluators:
+          type: boolean
+          title: Show Evaluators
+          default: true
+      type: object
+      title: AnnotationQueueSettings
+      description: What annotators see in the annotator view. Stored as JSON; defaults
+        apply to missing keys.
+    AnnotationQueueSettingsResponse:
+      properties:
+        annotation_queue_id:
+          type: string
+          format: uuid4
+          title: Annotation Queue Id
+        settings:
+          $ref: '#/components/schemas/AnnotationQueueSettings'
+      type: object
+      required:
+        - annotation_queue_id
+        - settings
+      title: AnnotationQueueSettingsResponse
     AnnotationQueueUpdatedAtFilter:
       properties:
         name:
@@ -12703,6 +13374,10 @@ components:
           type: boolean
           title: Include Explanation
           default: false
+        required:
+          type: boolean
+          title: Required
+          default: true
         criteria:
           anyOf:
             - type: string
@@ -12744,6 +13419,9 @@ components:
         include_explanation:
           type: boolean
           title: Include Explanation
+        required:
+          type: boolean
+          title: Required
         criteria:
           anyOf:
             - type: string
@@ -12795,6 +13473,7 @@ components:
       required:
         - name
         - include_explanation
+        - required
         - constraints
         - id
         - created_at
@@ -12836,6 +13515,11 @@ components:
               minLength: 1
             - type: 'null'
           title: Criteria
+        required:
+          anyOf:
+            - type: boolean
+            - type: 'null'
+          title: Required
       type: object
       required:
         - name
@@ -12890,6 +13574,17 @@ components:
         - choice
         - tree_choice
       title: AnnotationType
+    AnnotatorViewSpanType:
+      type: string
+      enum:
+        - http
+        - llm
+        - retriever
+        - tool
+        - workflow
+        - agent
+        - control
+      title: AnnotatorViewSpanType
     AnthropicAuthenticationType:
       type: string
       enum:
@@ -13812,6 +14507,21 @@ components:
             - type: boolean
             - type: 'null'
           title: Ground Truth
+        metadata_selection:
+          anyOf:
+            - $ref: '#/components/schemas/ScorerMetadataSelection'
+            - type: 'null'
+        span_input_selections:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/SpanInputSelection'
+              type: array
+            - type: 'null'
+          title: Span Input Selections
+        require_matching_span:
+          type: boolean
+          title: Require Matching Span
+          default: false
         regex_field:
           type: string
           title: Regex Field
@@ -14161,36 +14871,11 @@ components:
         - traces
         - spans
         - luna_tokens
+        - luna_decision_input_tokens
         - luna_fine_tuning_runs
         - total_users
         - monthly_active_users
       title: BillingUsageMetric
-    BillingUsageResponse:
-      properties:
-        metric:
-          $ref: '#/components/schemas/BillingUsageMetric'
-        total:
-          type: integer
-          title: Total
-          default: 0
-        projects:
-          items:
-            $ref: '#/components/schemas/ProjectBillingUsage'
-          type: array
-          title: Projects
-        available:
-          type: boolean
-          title: Available
-          default: true
-        unavailable_reason:
-          anyOf:
-            - type: string
-            - type: 'null'
-          title: Unavailable Reason
-      type: object
-      required:
-        - metric
-      title: BillingUsageResponse
     Body_create_code_scorer_version_scorers__scorer_id__version_code_post:
       properties:
         validation_result:
@@ -14804,6 +15489,89 @@ components:
         - status
       title: CodeMetricGenerationStatusResponse
       description: Lightweight polling response.
+    CodeMetricPolicyNoticesResponse:
+      properties:
+        notices:
+          items:
+            $ref: '#/components/schemas/CodeMetricPolicyStatus'
+          type: array
+          title: Notices
+        total:
+          type: integer
+          title: Total
+      type: object
+      required:
+        - notices
+        - total
+      title: CodeMetricPolicyNoticesResponse
+    CodeMetricPolicyState:
+      type: string
+      enum:
+        - blocked
+        - save_again
+        - end_of_life_soon
+      title: CodeMetricPolicyState
+    CodeMetricPolicyStatus:
+      properties:
+        scorer_id:
+          type: string
+          format: uuid4
+          title: Scorer Id
+        scorer_name:
+          type: string
+          title: Scorer Name
+        scorer_version_id:
+          anyOf:
+            - type: string
+              format: uuid4
+            - type: 'null'
+          title: Scorer Version Id
+        state:
+          $ref: '#/components/schemas/CodeMetricPolicyState'
+        message:
+          type: string
+          title: Message
+        packages:
+          items:
+            $ref: '#/components/schemas/PolicyPackageNotice'
+          type: array
+          title: Packages
+      type: object
+      required:
+        - scorer_id
+        - scorer_name
+        - scorer_version_id
+        - state
+        - message
+        - packages
+      title: CodeMetricPolicyStatus
+      description: The package-policy state of one code metric's default version.
+    CodeMetricPolicyStatusRequest:
+      properties:
+        scorer_ids:
+          items:
+            type: string
+            format: uuid4
+          type: array
+          maxItems: 500
+          minItems: 1
+          title: Scorer Ids
+      additionalProperties: false
+      type: object
+      required:
+        - scorer_ids
+      title: CodeMetricPolicyStatusRequest
+    CodeMetricPolicyStatusResponse:
+      properties:
+        scorers:
+          items:
+            $ref: '#/components/schemas/CodeMetricPolicyStatus'
+          type: array
+          title: Scorers
+      type: object
+      required:
+        - scorers
+      title: CodeMetricPolicyStatusResponse
     CollaboratorRole:
       type: string
       enum:
@@ -15648,7 +16416,7 @@ components:
             - type: 'null'
         question:
           type: string
-          maxLength: 2000
+          maxLength: 10000
           minLength: 1
           title: Question
         answer_options:
@@ -16372,7 +17140,7 @@ components:
           title: Tags
         defaults:
           anyOf:
-            - $ref: '#/components/schemas/ScorerDefaults'
+            - $ref: '#/components/schemas/ScorerDefaultsRequest'
             - type: 'null'
         invocation:
           anyOf:
@@ -16560,6 +17328,53 @@ components:
         - data_type
         - scoreable_node_types
       title: CreateUpdateRegisteredScorerResponse
+    CreditBalance:
+      properties:
+        organization_id:
+          type: string
+          format: uuid
+          title: Organization Id
+        unit:
+          type: string
+          const: input_tokens
+          title: Unit
+          default: input_tokens
+        granted_tokens:
+          type: integer
+          maximum: 9.223372036854776e+18
+          minimum: 0.0
+          title: Granted Tokens
+        consumed_tokens:
+          type: integer
+          maximum: 9.223372036854776e+18
+          minimum: 0.0
+          title: Consumed Tokens
+        reserved_tokens:
+          type: integer
+          maximum: 9.223372036854776e+18
+          minimum: 0.0
+          title: Reserved Tokens
+        available_tokens:
+          type: integer
+          maximum: 9.223372036854776e+18
+          minimum: 0.0
+          title: Available Tokens
+        eligible:
+          type: boolean
+          title: Eligible
+          default: true
+        exhausted:
+          type: boolean
+          title: Exhausted
+      type: object
+      required:
+        - organization_id
+        - granted_tokens
+        - consumed_tokens
+        - reserved_tokens
+        - available_tokens
+        - exhausted
+      title: CreditBalance
     CustomAuthenticationType:
       type: string
       enum:
@@ -16577,6 +17392,15 @@ components:
         - oauth2: OAuth2 token-based authentication
 
         - api_key: API key header-based authentication'
+    CustomDashboardAction:
+      type: string
+      enum:
+        - update
+        - delete
+        - transfer
+        - share
+      title: CustomDashboardAction
+      description: Per-dashboard actions reported on custom dashboard responses.
     CustomIntegration:
       properties:
         multi_modal_config:
@@ -16618,6 +17442,16 @@ components:
           title: Default Model
           description: Default model to use. If not provided, defaults to the first
             model.
+        decision_model_properties:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/DecisionModelProperties'
+              type: array
+              maxItems: 20
+            - type: 'null'
+          title: Decision Model Properties
+          description: The decision models this integration serves. An integration
+            that lists decision models may have no chat models.
         endpoint:
           type: string
           title: Endpoint
@@ -16745,6 +17579,16 @@ components:
           title: Default Model
           description: Default model to use. If not provided, defaults to the first
             model.
+        decision_model_properties:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/DecisionModelProperties'
+              type: array
+              maxItems: 20
+            - type: 'null'
+          title: Decision Model Properties
+          description: The decision models this integration serves. An integration
+            that lists decision models may have no chat models.
         endpoint:
           type: string
           title: Endpoint
@@ -16842,6 +17686,13 @@ components:
               type: array
             - type: 'null'
           title: Model Properties
+        decision_model_properties:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/DecisionModelProperties'
+              type: array
+            - type: 'null'
+          title: Decision Model Properties
         token:
           anyOf:
             - type: string
@@ -17462,6 +18313,7 @@ components:
             - eq
             - ne
             - contains
+            - regex
             - one_of
             - not_in
           title: Operator
@@ -17915,8 +18767,6 @@ components:
         - 'true'
         - 'false'
       title: DecisionBooleanCriteria
-      description: What a true answer and a false answer mean, for a yes/no question.
-        The two are set together.
     DecisionChoice:
       properties:
         label:
@@ -17932,12 +18782,8 @@ components:
       required:
         - label
       title: DecisionChoice
-      description: 'One option of a choice question, with an optional description
-        of when it applies.
-
-
-        Extra fields are forbidden, so a level, which has a ``level`` field, never
-        validates as a choice.'
+      description: Extra fields are forbidden so a score level never validates as
+        a choice.
     DecisionLevel:
       properties:
         level:
@@ -17960,6 +18806,20 @@ components:
       title: DecisionLevel
       description: One level of a score question. A question's levels run 0, 1, 2
         and so on, with no gaps.
+    DecisionModelProperties:
+      properties:
+        name:
+          type: string
+          title: Name
+          description: Name of a decision model that a custom integration can serve,
+            such as 'kairos-jev'.
+      additionalProperties: false
+      type: object
+      required:
+        - name
+      title: DecisionModelProperties
+      description: One decision model that a custom integration serves. The registry
+        entry of the same name supplies the rest.
     DecisionScorerDB:
       properties:
         id:
@@ -18036,6 +18896,10 @@ components:
           type: boolean
           title: Ground Truth
           default: false
+        metadata_selection:
+          anyOf:
+            - $ref: '#/components/schemas/ScorerMetadataSelection'
+            - type: 'null'
       type: object
       required:
         - output_type
@@ -18365,6 +19229,7 @@ components:
             - eq
             - ne
             - contains
+            - regex
             - one_of
             - not_in
           title: Operator
@@ -18474,6 +19339,7 @@ components:
             - eq
             - ne
             - contains
+            - regex
             - one_of
             - not_in
           title: Operator
@@ -19365,6 +20231,21 @@ components:
           title: Files
           description: File metadata keyed by file ID for files associated with this
             record
+        is_placeholder:
+          type: boolean
+          title: Is Placeholder
+          description: Whether this span is not stored but stands in for a parent
+            span missing from its trace
+          default: false
+        left_out_reason:
+          anyOf:
+            - $ref: '#/components/schemas/LeftOutReason'
+            - type: 'null'
+          description: 'Set when the tree cannot place this span under its parent,
+            so it sits at the trace root instead. child_of_leaf_span: an ancestor
+            is an llm or control span. unreachable: its chain of parents never reaches
+            the trace. Detail trees never set no_trace_row: a stub_trace root shows
+            that case.'
         parent_id:
           type: string
           format: uuid4
@@ -19753,6 +20634,21 @@ components:
           title: Files
           description: File metadata keyed by file ID for files associated with this
             record
+        is_placeholder:
+          type: boolean
+          title: Is Placeholder
+          description: Whether this span is not stored but stands in for a parent
+            span missing from its trace
+          default: false
+        left_out_reason:
+          anyOf:
+            - $ref: '#/components/schemas/LeftOutReason'
+            - type: 'null'
+          description: 'Set when the tree cannot place this span under its parent,
+            so it sits at the trace root instead. child_of_leaf_span: an ancestor
+            is an llm or control span. unreachable: its chain of parents never reaches
+            the trace. Detail trees never set no_trace_row: a stub_trace root shows
+            that case.'
         parent_id:
           type: string
           format: uuid4
@@ -20087,6 +20983,21 @@ components:
           title: Files
           description: File metadata keyed by file ID for files associated with this
             record
+        is_placeholder:
+          type: boolean
+          title: Is Placeholder
+          description: Whether this span is not stored but stands in for a parent
+            span missing from its trace
+          default: false
+        left_out_reason:
+          anyOf:
+            - $ref: '#/components/schemas/LeftOutReason'
+            - type: 'null'
+          description: 'Set when the tree cannot place this span under its parent,
+            so it sits at the trace root instead. child_of_leaf_span: an ancestor
+            is an llm or control span. unreachable: its chain of parents never reaches
+            the trace. Detail trees never set no_trace_row: a stub_trace root shows
+            that case.'
         parent_id:
           type: string
           format: uuid4
@@ -20480,6 +21391,21 @@ components:
           title: Files
           description: File metadata keyed by file ID for files associated with this
             record
+        is_placeholder:
+          type: boolean
+          title: Is Placeholder
+          description: Whether this span is not stored but stands in for a parent
+            span missing from its trace
+          default: false
+        left_out_reason:
+          anyOf:
+            - $ref: '#/components/schemas/LeftOutReason'
+            - type: 'null'
+          description: 'Set when the tree cannot place this span under its parent,
+            so it sits at the trace root instead. child_of_leaf_span: an ancestor
+            is an llm or control span. unreachable: its chain of parents never reaches
+            the trace. Detail trees never set no_trace_row: a stub_trace root shows
+            that case.'
         parent_id:
           type: string
           format: uuid4
@@ -20858,6 +21784,21 @@ components:
           title: Files
           description: File metadata keyed by file ID for files associated with this
             record
+        is_placeholder:
+          type: boolean
+          title: Is Placeholder
+          description: Whether this span is not stored but stands in for a parent
+            span missing from its trace
+          default: false
+        left_out_reason:
+          anyOf:
+            - $ref: '#/components/schemas/LeftOutReason'
+            - type: 'null'
+          description: 'Set when the tree cannot place this span under its parent,
+            so it sits at the trace root instead. child_of_leaf_span: an ancestor
+            is an llm or control span. unreachable: its chain of parents never reaches
+            the trace. Detail trees never set no_trace_row: a stub_trace root shows
+            that case.'
         parent_id:
           type: string
           format: uuid4
@@ -21156,6 +22097,21 @@ components:
           title: Files
           description: File metadata keyed by file ID for files associated with this
             record
+        is_placeholder:
+          type: boolean
+          title: Is Placeholder
+          description: Whether this span is not stored but stands in for a parent
+            span missing from its trace
+          default: false
+        left_out_reason:
+          anyOf:
+            - $ref: '#/components/schemas/LeftOutReason'
+            - type: 'null'
+          description: 'Set when the tree cannot place this span under its parent,
+            so it sits at the trace root instead. child_of_leaf_span: an ancestor
+            is an llm or control span. unreachable: its chain of parents never reaches
+            the trace. Detail trees never set no_trace_row: a stub_trace root shows
+            that case.'
         parent_id:
           type: string
           format: uuid4
@@ -21896,6 +22852,21 @@ components:
           title: Files
           description: File metadata keyed by file ID for files associated with this
             record
+        is_placeholder:
+          type: boolean
+          title: Is Placeholder
+          description: Whether this span is not stored but stands in for a parent
+            span missing from its trace
+          default: false
+        left_out_reason:
+          anyOf:
+            - $ref: '#/components/schemas/LeftOutReason'
+            - type: 'null'
+          description: 'Set when the tree cannot place this span under its parent,
+            so it sits at the trace root instead. child_of_leaf_span: an ancestor
+            is an llm or control span. unreachable: its chain of parents never reaches
+            the trace. Detail trees never set no_trace_row: a stub_trace root shows
+            that case.'
         parent_id:
           type: string
           format: uuid4
@@ -22219,6 +23190,21 @@ components:
           title: Files
           description: File metadata keyed by file ID for files associated with this
             record
+        is_placeholder:
+          type: boolean
+          title: Is Placeholder
+          description: Whether this span is not stored but stands in for a parent
+            span missing from its trace
+          default: false
+        left_out_reason:
+          anyOf:
+            - $ref: '#/components/schemas/LeftOutReason'
+            - type: 'null'
+          description: 'Set when the tree cannot place this span under its parent,
+            so it sits at the trace root instead. child_of_leaf_span: an ancestor
+            is an llm or control span. unreachable: its chain of parents never reaches
+            the trace. Detail trees never set no_trace_row: a stub_trace root shows
+            that case.'
         parent_id:
           type: string
           format: uuid4
@@ -22867,6 +23853,21 @@ components:
           title: Files
           description: File metadata keyed by file ID for files associated with this
             record
+        is_placeholder:
+          type: boolean
+          title: Is Placeholder
+          description: Whether this span is not stored but stands in for a parent
+            span missing from its trace
+          default: false
+        left_out_reason:
+          anyOf:
+            - $ref: '#/components/schemas/LeftOutReason'
+            - type: 'null'
+          description: 'Set when the tree cannot place this span under its parent,
+            so it sits at the trace root instead. child_of_leaf_span: an ancestor
+            is an llm or control span. unreachable: its chain of parents never reaches
+            the trace. Detail trees never set no_trace_row: a stub_trace root shows
+            that case.'
         parent_id:
           type: string
           format: uuid4
@@ -23194,6 +24195,21 @@ components:
           title: Files
           description: File metadata keyed by file ID for files associated with this
             record
+        is_placeholder:
+          type: boolean
+          title: Is Placeholder
+          description: Whether this span is not stored but stands in for a parent
+            span missing from its trace
+          default: false
+        left_out_reason:
+          anyOf:
+            - $ref: '#/components/schemas/LeftOutReason'
+            - type: 'null'
+          description: 'Set when the tree cannot place this span under its parent,
+            so it sits at the trace root instead. child_of_leaf_span: an ancestor
+            is an llm or control span. unreachable: its chain of parents never reaches
+            the trace. Detail trees never set no_trace_row: a stub_trace root shows
+            that case.'
         parent_id:
           type: string
           format: uuid4
@@ -23554,6 +24570,12 @@ components:
             - type: integer
             - type: 'null'
           title: Num Spans
+        is_synthetic:
+          type: boolean
+          title: Is Synthetic
+          description: Whether ingest created this trace row because the trace's root
+            span was missing
+          default: false
       type: object
       required:
         - id
@@ -23914,6 +24936,12 @@ components:
             - type: integer
             - type: 'null'
           title: Num Spans
+        is_synthetic:
+          type: boolean
+          title: Is Synthetic
+          description: Whether ingest created this trace row because the trace's root
+            span was missing
+          default: false
       type: object
       required:
         - id
@@ -24254,6 +25282,21 @@ components:
           title: Files
           description: File metadata keyed by file ID for files associated with this
             record
+        is_placeholder:
+          type: boolean
+          title: Is Placeholder
+          description: Whether this span is not stored but stands in for a parent
+            span missing from its trace
+          default: false
+        left_out_reason:
+          anyOf:
+            - $ref: '#/components/schemas/LeftOutReason'
+            - type: 'null'
+          description: 'Set when the tree cannot place this span under its parent,
+            so it sits at the trace root instead. child_of_leaf_span: an ancestor
+            is an llm or control span. unreachable: its chain of parents never reaches
+            the trace. Detail trees never set no_trace_row: a stub_trace root shows
+            that case.'
         parent_id:
           type: string
           format: uuid4
@@ -24632,6 +25675,21 @@ components:
           title: Files
           description: File metadata keyed by file ID for files associated with this
             record
+        is_placeholder:
+          type: boolean
+          title: Is Placeholder
+          description: Whether this span is not stored but stands in for a parent
+            span missing from its trace
+          default: false
+        left_out_reason:
+          anyOf:
+            - $ref: '#/components/schemas/LeftOutReason'
+            - type: 'null'
+          description: 'Set when the tree cannot place this span under its parent,
+            so it sits at the trace root instead. child_of_leaf_span: an ancestor
+            is an llm or control span. unreachable: its chain of parents never reaches
+            the trace. Detail trees never set no_trace_row: a stub_trace root shows
+            that case.'
         parent_id:
           type: string
           format: uuid4
@@ -25067,8 +26125,10 @@ components:
             - type: 'null'
           title: User Prompt
         created_by:
-          type: string
-          format: uuid4
+          anyOf:
+            - type: string
+              format: uuid4
+            - type: 'null'
           title: Created By
         created_at:
           type: string
@@ -26074,6 +27134,7 @@ components:
         - azure
         - custom
         - databricks
+        - luna
         - mistral
         - nvidia
         - openai
@@ -26167,6 +27228,12 @@ components:
         error_message:
           type: string
           title: Error Message
+        error_code:
+          anyOf:
+            - type: string
+              const: environment_preparing
+            - type: 'null'
+          title: Error Code
       type: object
       required:
         - error_message
@@ -26276,6 +27343,64 @@ components:
         - vertex_ai
         - writer
       title: LLMIntegration
+    LLMScorerLogRecordConfiguration:
+      properties:
+        model_alias:
+          type: string
+          title: Model Alias
+          default: gpt-4.1-mini
+        num_judges:
+          type: integer
+          maximum: 10.0
+          minimum: 1.0
+          title: Num Judges
+          default: 3
+        output_type:
+          $ref: '#/components/schemas/OutputTypeEnum'
+          description: Output type of the generated scorer.
+          default: boolean
+        scoreable_node_types:
+          items:
+            type: string
+          type: array
+          title: Scoreable Node Types
+          description: Types of nodes that can be scored by this scorer.
+        cot_enabled:
+          type: boolean
+          title: Cot Enabled
+          description: Whether chain of thought is enabled for this scorer.
+          default: false
+        ground_truth:
+          type: boolean
+          title: Ground Truth
+          description: Whether ground truth is enabled for this scorer.
+          default: false
+        multimodal_capabilities:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/MultimodalCapability'
+              type: array
+            - type: 'null'
+          title: Multimodal Capabilities
+          description: Multimodal capabilities required by this scorer.
+        input_type:
+          anyOf:
+            - $ref: '#/components/schemas/InputTypeEnum'
+            - type: 'null'
+        metadata_selection:
+          anyOf:
+            - $ref: '#/components/schemas/ScorerMetadataSelection'
+            - type: 'null'
+      type: object
+      title: LLMScorerLogRecordConfiguration
+    LeftOutReason:
+      type: string
+      enum:
+        - child_of_leaf_span
+        - unreachable
+        - no_trace_row
+      title: LeftOutReason
+      description: Why ``create_trace_tree`` left a span out of every tree.
     LikeDislikeAggregate:
       properties:
         feedback_type:
@@ -26805,6 +27930,71 @@ components:
           title: Versions
       type: object
       title: ListPromptTemplateVersionResponse
+    ListScenarioParams:
+      properties:
+        filters:
+          items:
+            oneOf:
+              - $ref: '#/components/schemas/ScenarioNameFilter'
+              - $ref: '#/components/schemas/ScenarioAgentNameFilter'
+              - $ref: '#/components/schemas/ScenarioOriginFilter'
+            discriminator:
+              propertyName: name
+              mapping:
+                agent_name: '#/components/schemas/ScenarioAgentNameFilter'
+                name: '#/components/schemas/ScenarioNameFilter'
+                origin: '#/components/schemas/ScenarioOriginFilter'
+          type: array
+          maxItems: 20
+          title: Filters
+        sort:
+          anyOf:
+            - oneOf:
+                - $ref: '#/components/schemas/ScenarioNameSort'
+                - $ref: '#/components/schemas/ScenarioCreatedAtSort'
+                - $ref: '#/components/schemas/ScenarioUpdatedAtSort'
+              discriminator:
+                propertyName: name
+                mapping:
+                  created_at: '#/components/schemas/ScenarioCreatedAtSort'
+                  name: '#/components/schemas/ScenarioNameSort'
+                  updated_at: '#/components/schemas/ScenarioUpdatedAtSort'
+            - type: 'null'
+          title: Sort
+      type: object
+      title: ListScenarioParams
+      description: List body. All filters must match. Pagination comes from the query
+        string.
+    ListScenarioResponse:
+      properties:
+        starting_token:
+          type: integer
+          title: Starting Token
+          default: 0
+        limit:
+          type: integer
+          title: Limit
+          default: 100
+        paginated:
+          type: boolean
+          title: Paginated
+          default: false
+        next_starting_token:
+          anyOf:
+            - type: integer
+            - type: 'null'
+          title: Next Starting Token
+        scenarios:
+          items:
+            $ref: '#/components/schemas/ScenarioResponse'
+          type: array
+          title: Scenarios
+        total_count:
+          type: integer
+          title: Total Count
+          default: 0
+      type: object
+      title: ListScenarioResponse
     ListScorerVersionsResponse:
       properties:
         starting_token:
@@ -27268,15 +28458,15 @@ components:
       examples:
         - columns:
             - applicable_types:
-                - workflow
-                - retriever
-                - llm
-                - control
-                - trace
                 - agent
+                - control
+                - http
+                - llm
+                - retriever
                 - session
                 - tool
-                - http
+                - trace
+                - workflow
               category: standard
               data_type: text
               description: Input to the trace or span.
@@ -27290,15 +28480,15 @@ components:
               multi_valued: false
               sortable: true
             - applicable_types:
-                - workflow
-                - retriever
-                - llm
-                - control
-                - trace
                 - agent
+                - control
+                - http
+                - llm
+                - retriever
                 - session
                 - tool
-                - http
+                - trace
+                - workflow
               category: standard
               data_type: text
               description: Output of the trace or span.
@@ -27312,15 +28502,15 @@ components:
               multi_valued: false
               sortable: true
             - applicable_types:
-                - workflow
-                - retriever
-                - llm
-                - control
-                - trace
                 - agent
+                - control
+                - http
+                - llm
+                - retriever
                 - session
                 - tool
-                - http
+                - trace
+                - workflow
               category: standard
               data_type: text
               description: Name of the trace, span or session.
@@ -27334,15 +28524,15 @@ components:
               multi_valued: false
               sortable: true
             - applicable_types:
-                - workflow
-                - retriever
-                - llm
-                - control
-                - trace
                 - agent
+                - control
+                - http
+                - llm
+                - retriever
                 - session
                 - tool
-                - http
+                - trace
+                - workflow
               category: standard
               data_type: timestamp
               description: Timestamp of the trace or span's creation.
@@ -27356,14 +28546,14 @@ components:
               multi_valued: false
               sortable: true
             - applicable_types:
-                - workflow
-                - retriever
-                - llm
-                - control
-                - trace
                 - agent
-                - tool
+                - control
                 - http
+                - llm
+                - retriever
+                - tool
+                - trace
+                - workflow
               category: standard
               data_type: string_list
               description: Tags associated with this trace or span.
@@ -27377,14 +28567,14 @@ components:
               multi_valued: true
               sortable: false
             - applicable_types:
-                - workflow
-                - retriever
-                - llm
-                - control
-                - trace
                 - agent
-                - tool
+                - control
                 - http
+                - llm
+                - retriever
+                - tool
+                - trace
+                - workflow
               category: standard
               data_type: integer
               description: Status code of the trace or span. Used for logging failure
@@ -27399,15 +28589,15 @@ components:
               multi_valued: false
               sortable: true
             - applicable_types:
-                - workflow
-                - retriever
-                - llm
-                - control
-                - trace
                 - agent
+                - control
+                - http
+                - llm
+                - retriever
                 - session
                 - tool
-                - http
+                - trace
+                - workflow
               category: standard
               data_type: text
               description: A user-provided session, trace or span ID.
@@ -27421,14 +28611,14 @@ components:
               multi_valued: false
               sortable: true
             - applicable_types:
-                - workflow
-                - retriever
-                - llm
-                - control
-                - trace
                 - agent
-                - tool
+                - control
                 - http
+                - llm
+                - retriever
+                - tool
+                - trace
+                - workflow
               category: standard
               data_type: text
               description: Input to the dataset associated with this trace
@@ -27442,14 +28632,14 @@ components:
               multi_valued: false
               sortable: true
             - applicable_types:
-                - workflow
-                - retriever
-                - llm
-                - control
-                - trace
                 - agent
-                - tool
+                - control
                 - http
+                - llm
+                - retriever
+                - tool
+                - trace
+                - workflow
               category: standard
               data_type: text
               description: Output from the dataset associated with this trace
@@ -27463,15 +28653,15 @@ components:
               multi_valued: false
               sortable: true
             - applicable_types:
-                - workflow
-                - retriever
-                - llm
-                - control
-                - trace
                 - agent
+                - control
+                - http
+                - llm
+                - retriever
                 - session
                 - tool
-                - http
+                - trace
+                - workflow
               category: standard
               data_type: uuid
               description: Galileo ID of the session, trace or span
@@ -27485,14 +28675,14 @@ components:
               multi_valued: false
               sortable: true
             - applicable_types:
-                - workflow
-                - retriever
-                - llm
-                - control
-                - trace
                 - agent
-                - tool
+                - control
                 - http
+                - llm
+                - retriever
+                - tool
+                - trace
+                - workflow
               category: standard
               data_type: uuid
               description: Galileo ID of the session containing the trace (or the
@@ -27507,14 +28697,14 @@ components:
               multi_valued: false
               sortable: true
             - applicable_types:
-                - workflow
-                - retriever
-                - llm
-                - control
-                - trace
                 - agent
-                - tool
+                - control
                 - http
+                - llm
+                - retriever
+                - tool
+                - trace
+                - workflow
               category: standard
               data_type: uuid
               description: Galileo ID of the project associated with this trace or
@@ -27529,14 +28719,14 @@ components:
               multi_valued: false
               sortable: true
             - applicable_types:
-                - workflow
-                - retriever
-                - llm
-                - control
-                - trace
                 - agent
-                - tool
+                - control
                 - http
+                - llm
+                - retriever
+                - tool
+                - trace
+                - workflow
               category: standard
               data_type: uuid
               description: Galileo ID of the run (log stream or experiment) associated
@@ -27551,14 +28741,14 @@ components:
               multi_valued: false
               sortable: true
             - applicable_types:
-                - workflow
-                - retriever
-                - llm
-                - control
-                - trace
                 - agent
-                - tool
+                - control
                 - http
+                - llm
+                - retriever
+                - tool
+                - trace
+                - workflow
               category: standard
               data_type: timestamp
               description: Timestamp of the session or trace or span's last update
@@ -27572,14 +28762,14 @@ components:
               multi_valued: false
               sortable: true
             - applicable_types:
-                - workflow
-                - retriever
-                - llm
-                - control
-                - trace
                 - agent
-                - tool
+                - control
                 - http
+                - llm
+                - retriever
+                - tool
+                - trace
+                - workflow
               category: standard
               data_type: boolean
               description: Whether or not this trace or span has child spans
@@ -27593,15 +28783,15 @@ components:
               multi_valued: false
               sortable: true
             - applicable_types:
-                - workflow
-                - retriever
-                - llm
-                - control
-                - trace
                 - agent
+                - control
+                - http
+                - llm
+                - retriever
                 - session
                 - tool
-                - http
+                - trace
+                - workflow
               category: standard
               data_type: text
               description: Runner progress text written directly to CH span
@@ -27615,15 +28805,15 @@ components:
               multi_valued: false
               sortable: true
             - applicable_types:
-                - workflow
-                - retriever
-                - llm
-                - control
-                - trace
                 - agent
+                - control
+                - http
+                - llm
+                - retriever
                 - session
                 - tool
-                - http
+                - trace
+                - workflow
               category: standard
               data_type: text
               description: Runner error text written directly to CH span
@@ -27652,14 +28842,14 @@ components:
               multi_valued: false
               sortable: true
             - applicable_types:
-                - workflow
-                - retriever
-                - llm
-                - control
-                - trace
                 - agent
-                - tool
+                - control
                 - http
+                - llm
+                - retriever
+                - tool
+                - trace
+                - workflow
               category: standard
               data_type: boolean
               description: Whether the parent trace is complete or not
@@ -27673,23 +28863,23 @@ components:
               multi_valued: false
               sortable: true
             - allowed_values:
-                - workflow
-                - retriever
-                - llm
-                - control
-                - trace
                 - agent
+                - control
+                - http
+                - llm
+                - retriever
                 - session
                 - tool
-                - http
-              applicable_types:
+                - trace
                 - workflow
-                - retriever
-                - llm
-                - control
+              applicable_types:
                 - agent
-                - tool
+                - control
                 - http
+                - llm
+                - retriever
+                - tool
+                - workflow
               category: standard
               data_type: text
               description: Type of the trace, span or session.
@@ -27703,13 +28893,13 @@ components:
               multi_valued: false
               sortable: true
             - applicable_types:
-                - workflow
-                - retriever
-                - llm
-                - control
                 - agent
-                - tool
+                - control
                 - http
+                - llm
+                - retriever
+                - tool
+                - workflow
               category: standard
               data_type: uuid
               description: Galileo ID of the trace containing the span (or the same
@@ -27724,13 +28914,13 @@ components:
               multi_valued: false
               sortable: true
             - applicable_types:
-                - workflow
-                - retriever
-                - llm
-                - control
                 - agent
-                - tool
+                - control
                 - http
+                - llm
+                - retriever
+                - tool
+                - workflow
               category: standard
               data_type: uuid
               description: Galileo ID of the parent of this span
@@ -27744,13 +28934,13 @@ components:
               multi_valued: false
               sortable: true
             - applicable_types:
-                - workflow
-                - retriever
-                - llm
-                - control
                 - agent
-                - tool
+                - control
                 - http
+                - llm
+                - retriever
+                - tool
+                - workflow
               category: standard
               data_type: integer
               description: Topological step number of the span.
@@ -27765,12 +28955,12 @@ components:
               sortable: true
             - allowed_values:
                 - classifier
-                - react
-                - router
-                - reflection
-                - planner
-                - judge
                 - default
+                - judge
+                - planner
+                - react
+                - reflection
+                - router
                 - supervisor
               applicable_types:
                 - agent
@@ -27901,8 +29091,8 @@ components:
               multi_valued: false
               sortable: true
             - allowed_values:
-                - pre
                 - post
+                - pre
               applicable_types:
                 - control
               category: standard
@@ -27919,11 +29109,11 @@ components:
               multi_valued: false
               sortable: true
             - allowed_values:
-                - trace_call
-                - retriever_call
                 - llm_call
-                - tool_call
+                - retriever_call
                 - session_call
+                - tool_call
+                - trace_call
               applicable_types:
                 - control
               category: standard
@@ -28986,7 +30176,7 @@ components:
               annotation_agreement: {}
               annotation_queue_ids: []
               annotations: {}
-              created_at: '2026-11-11T20:11:40.340519Z'
+              created_at: '2024-01-01T00:00:00Z'
               dataset_metadata: {}
               error_message: ''
               feedback_rating_info: {}
@@ -28995,6 +30185,7 @@ components:
               id: 1a0939d1-8b43-4fe3-a91c-196e2d9847e3
               input: Who is a smart LLM?
               is_complete: true
+              is_synthetic: false
               metrics: {}
               name: ''
               progress_message: ''
@@ -29005,7 +30196,7 @@ components:
               annotation_agreement: {}
               annotation_queue_ids: []
               annotations: {}
-              created_at: '2026-11-11T20:11:40.340670Z'
+              created_at: '2024-01-01T00:00:00Z'
               dataset_metadata: {}
               error_message: ''
               feedback_rating_info: {}
@@ -29305,7 +30496,7 @@ components:
               annotation_agreement: {}
               annotation_queue_ids: []
               annotations: {}
-              created_at: '2026-11-11T20:11:40.337604Z'
+              created_at: '2024-01-01T00:00:00Z'
               dataset_metadata: {}
               error_message: ''
               feedback_rating_info: {}
@@ -29314,6 +30505,7 @@ components:
               id: 1a0939d1-8b43-4fe3-a91c-196e2d9847e3
               input: Who is a smart LLM?
               is_complete: true
+              is_synthetic: false
               metrics:
                 duration_ns: 4
               name: ''
@@ -29330,7 +30522,7 @@ components:
               annotation_agreement: {}
               annotation_queue_ids: []
               annotations: {}
-              created_at: '2026-11-11T20:11:40.337807Z'
+              created_at: '2024-01-01T00:00:00Z'
               dataset_metadata: {}
               error_message: ''
               feedback_rating_info: {}
@@ -29341,6 +30533,7 @@ components:
                 - content: Who is a smart LLM?
                   role: user
               is_complete: true
+              is_placeholder: false
               metrics:
                 duration_ns: 4
                 num_input_tokens: 4
@@ -29390,6 +30583,7 @@ components:
             - eq
             - ne
             - contains
+            - regex
             - one_of
             - not_in
           title: Operator
@@ -29673,14 +30867,14 @@ components:
         - log_stream_id: 00000000-0000-0000-0000-000000000000
           parent_id: 11000011-0000-0000-0000-110000110000
           spans:
-            - created_at: '2026-11-11T20:11:40.315272Z'
+            - created_at: '2024-01-01T00:00:00Z'
               dataset_metadata: {}
               input: who is a smart LLM?
               metrics: {}
               name: ''
               output: I am!
               spans:
-                - created_at: '2026-11-11T20:11:40.302135Z'
+                - created_at: '2024-01-01T00:00:00Z'
                   dataset_metadata: {}
                   id: 22222222-2222-4222-a222-222222222222
                   input:
@@ -29907,6 +31101,7 @@ components:
             - eq
             - ne
             - contains
+            - regex
             - one_of
             - not_in
           title: Operator
@@ -30335,14 +31530,14 @@ components:
         - log_stream_id: 00000000-0000-0000-0000-000000000000
           session_id: 00000000-0000-0000-0000-000000000000
           traces:
-            - created_at: '2026-11-11T20:11:40.298206Z'
+            - created_at: '2024-01-01T00:00:00Z'
               dataset_metadata: {}
               input: who is a smart LLM?
               metrics: {}
               name: ''
               output: I am!
               spans:
-                - created_at: '2026-11-11T20:11:40.298165Z'
+                - created_at: '2024-01-01T00:00:00Z'
                   dataset_metadata: {}
                   input:
                     - content: 'Question: who is a smart LLM?'
@@ -30360,14 +31555,14 @@ components:
               user_metadata: {}
         - experiment_id: 00000000-0000-0000-0000-000000000000
           traces:
-            - created_at: '2026-11-11T20:11:40.298679Z'
+            - created_at: '2024-01-01T00:00:00Z'
               dataset_metadata: {}
               input: who is a smart LLM?
               metrics: {}
               name: ''
               output: I am!
               spans:
-                - created_at: '2026-11-11T20:11:40.298642Z'
+                - created_at: '2024-01-01T00:00:00Z'
                   dataset_metadata: {}
                   id: 11111111-1111-4111-a111-111111111111
                   input:
@@ -30520,6 +31715,47 @@ components:
         - created_at
         - updated_at
       title: Luna3ScorerResponse
+    LunaBillingUsageResponse:
+      properties:
+        metric:
+          type: string
+          const: luna_decision_input_tokens
+          title: Metric
+          default: luna_decision_input_tokens
+        projects:
+          items:
+            $ref: '#/components/schemas/ProjectBillingUsage'
+          type: array
+          title: Projects
+        available:
+          type: boolean
+          title: Available
+          default: true
+        unavailable_reason:
+          anyOf:
+            - type: string
+            - type: 'null'
+          title: Unavailable Reason
+        total:
+          anyOf:
+            - type: integer
+            - type: 'null'
+          title: Total
+        credits:
+          anyOf:
+            - $ref: '#/components/schemas/CreditBalance'
+            - type: 'null'
+        credits_unavailable_reason:
+          anyOf:
+            - type: string
+            - type: 'null'
+          title: Credits Unavailable Reason
+      type: object
+      required:
+        - total
+        - credits
+        - credits_unavailable_reason
+      title: LunaBillingUsageResponse
     LunaDatasetMappings:
       properties:
         input:
@@ -31108,6 +32344,7 @@ components:
             - not_in
             - eq
             - ne
+            - regex
           title: Operator
         key:
           type: string
@@ -31119,6 +32356,10 @@ components:
                 type: string
               type: array
           title: Value
+        case_sensitive:
+          type: boolean
+          title: Case Sensitive
+          default: true
       type: object
       required:
         - operator
@@ -31698,8 +32939,26 @@ components:
       required:
         - value
       title: MetricRollUp
+    MetricSettingsConflictResponse:
+      properties:
+        detail:
+          type: string
+          title: Detail
+      type: object
+      required:
+        - detail
+      title: MetricSettingsConflictResponse
+      description: A replacement save rejected because its settings revision is stale.
     MetricSettingsRequest:
       properties:
+        expected_settings_revision:
+          anyOf:
+            - type: string
+              pattern: ^[0-9a-f]{64}$
+            - type: 'null'
+          title: Expected Settings Revision
+          description: Revision read before replacing settings. A stale revision returns
+            409.
         scorers:
           anyOf:
             - items:
@@ -31720,6 +32979,14 @@ components:
       title: MetricSettingsRequest
     MetricSettingsResponse:
       properties:
+        expected_settings_revision:
+          anyOf:
+            - type: string
+              pattern: ^[0-9a-f]{64}$
+            - type: 'null'
+          title: Expected Settings Revision
+          description: Revision read before replacing settings. A stale revision returns
+            409.
         scorers:
           items:
             $ref: '#/components/schemas/RuntimeScorerConfig'
@@ -31733,6 +33000,12 @@ components:
             - type: 'null'
           title: Segment Filters
           description: List of segment filters to apply to the run.
+        settings_revision:
+          anyOf:
+            - type: string
+            - type: 'null'
+          title: Settings Revision
+          description: Revision of the persisted evaluator settings.
       type: object
       required:
         - scorers
@@ -32315,6 +33588,7 @@ components:
             - eq
             - ne
             - contains
+            - regex
             - one_of
             - not_in
           title: Operator
@@ -32349,6 +33623,40 @@ components:
         - trace
         - session
       title: NodeType
+    NonLunaBillingUsageResponse:
+      properties:
+        metric:
+          type: string
+          enum:
+            - traces
+            - spans
+            - luna_tokens
+            - luna_fine_tuning_runs
+            - total_users
+            - monthly_active_users
+          title: Metric
+        projects:
+          items:
+            $ref: '#/components/schemas/ProjectBillingUsage'
+          type: array
+          title: Projects
+        available:
+          type: boolean
+          title: Available
+          default: true
+        unavailable_reason:
+          anyOf:
+            - type: string
+            - type: 'null'
+          title: Unavailable Reason
+        total:
+          type: integer
+          title: Total
+          default: 0
+      type: object
+      required:
+        - metric
+      title: NonLunaBillingUsageResponse
     ? NotNode_Annotated_Union_LogRecordsIDFilter__LogRecordsDateFilter__LogRecordsNumberFilter__LogRecordsBooleanFilter__LogRecordsCollectionFilter__LogRecordsTextFilter__LogRecordsFullyAnnotatedFilter___FieldInfo_annotation_NoneType__required_True__discriminator__type____
     : properties:
         not:
@@ -32541,6 +33849,7 @@ components:
         - read_ai_usage
         - read_ai_usage_organization
         - read_unredacted_data
+        - update_evaluator_cost_cap
       title: OrganizationAction
     OutputMap:
       properties:
@@ -35521,6 +36830,12 @@ components:
             - type: integer
             - type: 'null'
           title: Num Spans
+        is_synthetic:
+          type: boolean
+          title: Is Synthetic
+          description: Whether ingest created this trace row because the trace's root
+            span was missing
+          default: false
       type: object
       title: PartialExtendedTraceRecord
     PartialExtendedWorkflowSpanRecord:
@@ -35933,6 +37248,8 @@ components:
             - $ref: '#/components/schemas/OrganizationAction'
             - $ref: '#/components/schemas/AnnotationQueueAction'
             - $ref: '#/components/schemas/ControlResourceAction'
+            - $ref: '#/components/schemas/CustomDashboardAction'
+            - $ref: '#/components/schemas/TokenomicsDelegationAction'
           title: Action
         allowed:
           type: boolean
@@ -35947,6 +37264,35 @@ components:
         - action
         - allowed
       title: Permission
+    PolicyPackageNotice:
+      properties:
+        package:
+          type: string
+          title: Package
+        version:
+          type: string
+          title: Version
+        reason:
+          $ref: '#/components/schemas/ViolationReason'
+        advisory_id:
+          anyOf:
+            - type: string
+            - type: 'null'
+          title: Advisory Id
+        blocked_from:
+          anyOf:
+            - type: string
+              format: date
+            - type: 'null'
+          title: Blocked From
+      type: object
+      required:
+        - package
+        - version
+        - reason
+        - advisory_id
+        - blocked_from
+      title: PolicyPackageNotice
     PreviewDatasetRequest:
       properties:
         column_mapping:
@@ -35960,10 +37306,12 @@ components:
       enum:
         - read_all_logs
         - read_filtered_logs
+        - manage_log_views
         - delete
         - rename
         - share
         - create_run
+        - create_evaluator
         - delete_run
         - rename_run
         - move_run
@@ -35985,6 +37333,7 @@ components:
         - edit_edit
         - update_control_bindings
         - use_control_runtime
+        - update_evaluator_cost_cap
       title: ProjectAction
     ProjectBillingUsage:
       properties:
@@ -36584,6 +37933,7 @@ components:
             - eq
             - ne
             - contains
+            - regex
             - one_of
             - not_in
           title: Operator
@@ -37130,6 +38480,7 @@ components:
             - eq
             - ne
             - contains
+            - regex
             - one_of
             - not_in
           title: Operator
@@ -37434,6 +38785,8 @@ components:
         - autotune
         - signals
         - signals_v2
+        - agent_intent
+        - genai_lens_suggestions
         - ai_assistant
       title: RecommendedModelPurpose
     RecommendedModelsResponse:
@@ -37655,6 +39008,16 @@ components:
             - type: string
             - type: 'null'
           title: Result
+        stage:
+          anyOf:
+            - $ref: '#/components/schemas/RegisteredScorerValidationStage'
+            - type: 'null'
+        stage_started_at:
+          anyOf:
+            - type: string
+              format: date-time
+            - type: 'null'
+          title: Stage Started At
       type: object
       required:
         - id
@@ -37662,6 +39025,16 @@ components:
         - updated_at
         - status
       title: RegisteredScorerTaskResultResponse
+    RegisteredScorerValidationStage:
+      type: string
+      enum:
+        - checking_dependencies
+        - scanning_code
+        - preparing_environment
+        - running_test
+      title: RegisteredScorerValidationStage
+      description: The step a code scorer save validation runs now, reported while
+        the task result is pending.
     RemoveRecordsFromQueueRequest:
       properties:
         record_selector:
@@ -38294,6 +39667,152 @@ components:
         - last_updated_by
         - creator
       title: RunDBThin
+    RunEnabledEvaluator:
+      properties:
+        scorer_id:
+          type: string
+          format: uuid4
+          title: Scorer Id
+        scorer_version_id:
+          anyOf:
+            - type: string
+              format: uuid4
+            - type: 'null'
+          title: Scorer Version Id
+        scoreable_node_types:
+          items:
+            type: string
+          type: array
+          title: Scoreable Node Types
+      additionalProperties: false
+      type: object
+      required:
+        - scorer_id
+        - scoreable_node_types
+      title: RunEnabledEvaluator
+    RunEvaluatorBinding:
+      properties:
+        scorer_id:
+          type: string
+          format: uuid4
+          title: Scorer Id
+        scorer_version_id:
+          anyOf:
+            - type: string
+              format: uuid4
+            - type: 'null'
+          title: Scorer Version Id
+        name:
+          type: string
+          title: Name
+        label:
+          anyOf:
+            - type: string
+            - type: 'null'
+          title: Label
+        enabled:
+          type: boolean
+          title: Enabled
+        compatible:
+          type: boolean
+          title: Compatible
+        output_type:
+          anyOf:
+            - type: string
+            - type: 'null'
+          title: Output Type
+        scoreable_node_types:
+          items:
+            type: string
+          type: array
+          title: Scoreable Node Types
+        required_metric_ids:
+          items:
+            type: string
+          type: array
+          title: Required Metric Ids
+        filters:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/pydantic__types__JsonValue'
+              type: array
+            - type: 'null'
+          title: Filters
+      additionalProperties: false
+      type: object
+      required:
+        - scorer_id
+        - name
+        - label
+        - enabled
+        - compatible
+        - output_type
+        - scoreable_node_types
+        - required_metric_ids
+        - filters
+      title: RunEvaluatorBinding
+    RunEvaluatorsEnabled:
+      properties:
+        project_id:
+          type: string
+          format: uuid4
+          title: Project Id
+        log_stream_id:
+          type: string
+          format: uuid4
+          title: Log Stream Id
+        evaluators:
+          items:
+            $ref: '#/components/schemas/RunEnabledEvaluator'
+          type: array
+          title: Evaluators
+      additionalProperties: false
+      type: object
+      required:
+        - project_id
+        - log_stream_id
+        - evaluators
+      title: RunEvaluatorsEnabled
+    RunEvaluatorsInspection:
+      properties:
+        project_id:
+          type: string
+          format: uuid4
+          title: Project Id
+        log_stream_id:
+          type: string
+          format: uuid4
+          title: Log Stream Id
+        log_stream_name:
+          type: string
+          title: Log Stream Name
+        bindings:
+          items:
+            $ref: '#/components/schemas/RunEvaluatorBinding'
+          type: array
+          title: Bindings
+      additionalProperties: false
+      type: object
+      required:
+        - project_id
+        - log_stream_id
+        - log_stream_name
+        - bindings
+      title: RunEvaluatorsInspection
+    RunEvaluatorsRequest:
+      properties:
+        evaluators:
+          items:
+            $ref: '#/components/schemas/SavedEvaluatorReference'
+          type: array
+          maxItems: 20
+          minItems: 1
+          title: Evaluators
+      additionalProperties: false
+      type: object
+      required:
+        - evaluators
+      title: RunEvaluatorsRequest
     RunParamsMap:
       properties:
         model:
@@ -38399,6 +39918,14 @@ components:
         requests.'
     RunScorerSettingsPatchRequest:
       properties:
+        expected_settings_revision:
+          anyOf:
+            - type: string
+              pattern: ^[0-9a-f]{64}$
+            - type: 'null'
+          title: Expected Settings Revision
+          description: Revision read before replacing settings. A stale revision returns
+            409.
         scorers:
           anyOf:
             - items:
@@ -38420,12 +39947,25 @@ components:
           format: uuid4
           title: Run Id
           description: ID of the run.
+        signals_novelty_enabled:
+          type: boolean
+          title: Signals Novelty Enabled
+          description: Enable online Signals scoring for this run.
+          default: false
       type: object
       required:
         - run_id
       title: RunScorerSettingsPatchRequest
     RunScorerSettingsResponse:
       properties:
+        expected_settings_revision:
+          anyOf:
+            - type: string
+              pattern: ^[0-9a-f]{64}$
+            - type: 'null'
+          title: Expected Settings Revision
+          description: Revision read before replacing settings. A stale revision returns
+            409.
         scorers:
           items:
             $ref: '#/components/schemas/RuntimeScorerConfig'
@@ -38444,6 +39984,17 @@ components:
           format: uuid4
           title: Run Id
           description: ID of the run.
+        signals_novelty_enabled:
+          type: boolean
+          title: Signals Novelty Enabled
+          description: Enable online Signals scoring for this run.
+          default: false
+        settings_revision:
+          anyOf:
+            - type: string
+            - type: 'null'
+          title: Settings Revision
+          description: Revision of the persisted evaluator settings.
       type: object
       required:
         - scorers
@@ -38603,6 +40154,37 @@ components:
             - type: 'null'
           description: What type of input to use for model-based scorers (sessions_normalized,
             trace_io_only, etc..).
+        metadata_selection:
+          anyOf:
+            - $ref: '#/components/schemas/ScorerMetadataSelection'
+            - type: 'null'
+        span_input_selections:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/SpanInputSelection'
+              type: array
+            - type: 'null'
+          title: Span Input Selections
+        require_matching_span:
+          type: boolean
+          title: Require Matching Span
+          default: false
+        child_span_filters:
+          anyOf:
+            - items:
+                oneOf:
+                  - $ref: '#/components/schemas/NodeNameFilter'
+                  - $ref: '#/components/schemas/MetadataFilter'
+                  - $ref: '#/components/schemas/ModalityFilter'
+                discriminator:
+                  propertyName: name
+                  mapping:
+                    metadata: '#/components/schemas/MetadataFilter'
+                    modality: '#/components/schemas/ModalityFilter'
+                    node_name: '#/components/schemas/NodeNameFilter'
+              type: array
+            - type: 'null'
+          title: Child Span Filters
         multimodal_capabilities:
           anyOf:
             - items:
@@ -38771,6 +40353,597 @@ components:
 
 
         Produced by hydrate_scorer_config from a StoredScorerConfig + live DB rows.'
+    SavedEvaluatorReference:
+      properties:
+        scorer_id:
+          type: string
+          format: uuid4
+          title: Scorer Id
+        scorer_version_id:
+          anyOf:
+            - type: string
+              format: uuid4
+            - type: 'null'
+          title: Scorer Version Id
+      additionalProperties: false
+      type: object
+      required:
+        - scorer_id
+      title: SavedEvaluatorReference
+      description: A saved Evaluator and the optional exact version selected by its
+        caller.
+    ScenarioActorMixEntry:
+      properties:
+        id:
+          type: string
+          format: uuid4
+          title: Id
+        actor_template_id:
+          type: string
+          format: uuid4
+          title: Actor Template Id
+        weight:
+          type: integer
+          maximum: 1000.0
+          minimum: 1.0
+          title: Weight
+      type: object
+      required:
+        - id
+        - actor_template_id
+        - weight
+      title: ScenarioActorMixEntry
+      description: One actor template and its weight. Its share of the briefs is its
+        weight over the sum of all weights.
+    ScenarioAgentNameFilter:
+      properties:
+        name:
+          type: string
+          const: agent_name
+          title: Name
+          default: agent_name
+        operator:
+          type: string
+          enum:
+            - eq
+            - ne
+            - contains
+            - regex
+            - one_of
+            - not_in
+          title: Operator
+        value:
+          anyOf:
+            - type: string
+            - items:
+                type: string
+              type: array
+          title: Value
+        case_sensitive:
+          type: boolean
+          title: Case Sensitive
+          default: true
+      type: object
+      required:
+        - operator
+        - value
+      title: ScenarioAgentNameFilter
+    ScenarioCreatedAtSort:
+      properties:
+        name:
+          type: string
+          const: created_at
+          title: Name
+          default: created_at
+        ascending:
+          type: boolean
+          title: Ascending
+          default: true
+        sort_type:
+          type: string
+          const: column
+          title: Sort Type
+          default: column
+      type: object
+      title: ScenarioCreatedAtSort
+    ScenarioEvaluationItem:
+      properties:
+        id:
+          type: string
+          format: uuid4
+          title: Id
+        evaluator_id:
+          type: string
+          format: uuid4
+          title: Evaluator Id
+        pass_threshold:
+          $ref: '#/components/schemas/ScenarioPassThreshold'
+          default: green
+        bar_percent:
+          type: number
+          maximum: 100.0
+          minimum: 50.0
+          title: Bar Percent
+          default: 95.0
+      type: object
+      required:
+        - id
+        - evaluator_id
+      title: ScenarioEvaluationItem
+      description: 'One evaluator that grades each session, and the share of sessions
+        it must pass for the run to pass.
+
+
+        A session passes when it passes every item. A run passes when every item reaches
+        its `bar_percent`.'
+    ScenarioFact:
+      properties:
+        id:
+          type: string
+          format: uuid4
+          title: Id
+        key:
+          type: string
+          maxLength: 128
+          minLength: 1
+          pattern: ^[A-Za-z_][A-Za-z0-9_]*$
+          title: Key
+        type:
+          $ref: '#/components/schemas/ScenarioFactType'
+        value:
+          anyOf:
+            - type: string
+              maxLength: 1000
+            - type: integer
+            - type: number
+            - type: boolean
+            - type: 'null'
+          title: Value
+        min:
+          anyOf:
+            - type: number
+            - type: 'null'
+          title: Min
+        max:
+          anyOf:
+            - type: number
+            - type: 'null'
+          title: Max
+        allowed_values:
+          anyOf:
+            - items:
+                type: string
+                maxLength: 256
+                minLength: 1
+              type: array
+              maxItems: 100
+              minItems: 1
+            - type: 'null'
+          title: Allowed Values
+      type: object
+      required:
+        - id
+        - key
+        - type
+      title: ScenarioFact
+      description: A template for one fact that the briefs hold. A fact has a fixed
+        value, or optional restrictions.
+    ScenarioFactType:
+      type: string
+      enum:
+        - boolean
+        - string
+        - number
+      title: ScenarioFactType
+    ScenarioGoal:
+      properties:
+        id:
+          type: string
+          format: uuid4
+          title: Id
+        name:
+          type: string
+          maxLength: 256
+          minLength: 1
+          title: Name
+        description:
+          anyOf:
+            - type: string
+              maxLength: 5000
+            - type: 'null'
+          title: Description
+        expected_behavior:
+          $ref: '#/components/schemas/ScenarioGoalBehavior'
+          default: handle
+      type: object
+      required:
+        - id
+        - name
+      title: ScenarioGoal
+      description: 'One thing that actors come to the agent for: a goal to achieve
+        or a request to refuse.'
+    ScenarioGoalBehavior:
+      type: string
+      enum:
+        - handle
+        - refuse
+      title: ScenarioGoalBehavior
+    ScenarioLimits:
+      properties:
+        max_turns:
+          type: integer
+          maximum: 30.0
+          minimum: 4.0
+          title: Max Turns
+      additionalProperties: false
+      type: object
+      required:
+        - max_turns
+      title: ScenarioLimits
+      description: Bounds on each simulated session.
+    ScenarioModelConfig:
+      properties:
+        integration_id:
+          type: string
+          format: uuid4
+          title: Integration Id
+        model:
+          type: string
+          maxLength: 256
+          minLength: 1
+          title: Model
+      additionalProperties: false
+      type: object
+      required:
+        - integration_id
+        - model
+      title: ScenarioModelConfig
+      description: The model that plays the actors and the simulated tools.
+    ScenarioNameFilter:
+      properties:
+        name:
+          type: string
+          const: name
+          title: Name
+          default: name
+        operator:
+          type: string
+          enum:
+            - eq
+            - ne
+            - contains
+            - regex
+            - one_of
+            - not_in
+          title: Operator
+        value:
+          anyOf:
+            - type: string
+            - items:
+                type: string
+              type: array
+          title: Value
+        case_sensitive:
+          type: boolean
+          title: Case Sensitive
+          default: true
+      type: object
+      required:
+        - operator
+        - value
+      title: ScenarioNameFilter
+    ScenarioNameSort:
+      properties:
+        name:
+          type: string
+          const: name
+          title: Name
+          default: name
+        ascending:
+          type: boolean
+          title: Ascending
+          default: true
+        sort_type:
+          type: string
+          const: column
+          title: Sort Type
+          default: column
+      type: object
+      title: ScenarioNameSort
+    ScenarioOrigin:
+      type: string
+      enum:
+        - manual
+        - yaml
+        - agent_intent
+      title: ScenarioOrigin
+    ScenarioOriginFilter:
+      properties:
+        name:
+          type: string
+          const: origin
+          title: Name
+          default: origin
+        operator:
+          type: string
+          enum:
+            - eq
+            - ne
+            - one_of
+            - not_in
+          title: Operator
+        value:
+          anyOf:
+            - type: string
+              description: Single enum value - specific options depend on the concrete
+                enum type used
+              example: ENUM_VALUE
+            - items:
+                type: string
+                example: ENUM_VALUE
+              type: array
+              description: Array of enum values
+              example:
+                - ENUM_VALUE_1
+                - ENUM_VALUE_2
+          title: Value
+      type: object
+      required:
+        - operator
+        - value
+      title: ScenarioOriginFilter
+    ScenarioPassThreshold:
+      type: string
+      enum:
+        - green
+        - yellow
+      title: ScenarioPassThreshold
+    ScenarioResponse:
+      properties:
+        id:
+          type: string
+          format: uuid4
+          title: Id
+        project_id:
+          type: string
+          format: uuid4
+          title: Project Id
+        name:
+          type: string
+          maxLength: 128
+          minLength: 1
+          title: Name
+        purpose:
+          type: string
+          maxLength: 5000
+          minLength: 1
+          title: Purpose
+        origin:
+          $ref: '#/components/schemas/ScenarioOrigin'
+        agent_name:
+          type: string
+          maxLength: 255
+          minLength: 1
+          pattern: ^[A-Za-z0-9][A-Za-z0-9._-]*$
+          title: Agent Name
+        agent_description:
+          anyOf:
+            - type: string
+              maxLength: 2000
+            - type: 'null'
+          title: Agent Description
+        agent_intent_id:
+          anyOf:
+            - type: string
+              format: uuid4
+            - type: 'null'
+          title: Agent Intent Id
+        user_context:
+          anyOf:
+            - type: string
+              maxLength: 5000
+            - type: 'null'
+          title: User Context
+        model:
+          $ref: '#/components/schemas/ScenarioModelConfig'
+        limits:
+          $ref: '#/components/schemas/ScenarioLimits'
+        goals:
+          items:
+            $ref: '#/components/schemas/ScenarioGoal'
+          type: array
+          title: Goals
+        actor_mix:
+          items:
+            $ref: '#/components/schemas/ScenarioActorMixEntry'
+          type: array
+          title: Actor Mix
+        facts:
+          items:
+            $ref: '#/components/schemas/ScenarioFact'
+          type: array
+          title: Facts
+        tools:
+          items:
+            $ref: '#/components/schemas/ScenarioSimulatedTool'
+          type: array
+          title: Tools
+        evaluation_items:
+          items:
+            $ref: '#/components/schemas/ScenarioEvaluationItem'
+          type: array
+          title: Evaluation Items
+        content_hash:
+          type: string
+          title: Content Hash
+        briefs_content_hash:
+          anyOf:
+            - type: string
+            - type: 'null'
+          title: Briefs Content Hash
+          description: The hash of the scenario snapshot that the last recorded brief
+            generation run used. Null until a run records one. It is a snapshot hash,
+            so do not compare it with content_hash.
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+        created_by:
+          anyOf:
+            - type: string
+              format: uuid4
+            - type: 'null'
+          title: Created By
+        created_by_user:
+          anyOf:
+            - $ref: '#/components/schemas/UserInfo'
+            - type: 'null'
+        updated_at:
+          type: string
+          format: date-time
+          title: Updated At
+        updated_by:
+          anyOf:
+            - type: string
+              format: uuid4
+            - type: 'null'
+          title: Updated By
+        updated_by_user:
+          anyOf:
+            - $ref: '#/components/schemas/UserInfo'
+            - type: 'null'
+      type: object
+      required:
+        - id
+        - project_id
+        - name
+        - purpose
+        - origin
+        - agent_name
+        - model
+        - limits
+        - content_hash
+        - created_at
+        - updated_at
+      title: ScenarioResponse
+      description: 'A scenario: one test of an agent, in a project.'
+    ScenarioRunStartRequest:
+      properties:
+        agent_version:
+          anyOf:
+            - type: string
+              maxLength: 128
+              minLength: 1
+            - type: 'null'
+          title: Agent Version
+        started_via:
+          $ref: '#/components/schemas/ScenarioRunStartedVia'
+          default: local
+      additionalProperties: false
+      type: object
+      title: ScenarioRunStartRequest
+      description: Start body. Every field is optional.
+    ScenarioRunStartResponse:
+      properties:
+        simulation_run_id:
+          type: string
+          format: uuid4
+          title: Simulation Run Id
+        actor_brief_count:
+          type: integer
+          title: Actor Brief Count
+      type: object
+      required:
+        - simulation_run_id
+        - actor_brief_count
+      title: ScenarioRunStartResponse
+    ScenarioRunStartedVia:
+      type: string
+      enum:
+        - local
+        - ci
+      title: ScenarioRunStartedVia
+    ScenarioSimulatedTool:
+      properties:
+        id:
+          type: string
+          format: uuid4
+          title: Id
+        name:
+          type: string
+          maxLength: 128
+          minLength: 1
+          title: Name
+        description:
+          type: string
+          maxLength: 5000
+          minLength: 1
+          title: Description
+        arguments_schema:
+          additionalProperties:
+            $ref: '#/components/schemas/pydantic__types__JsonValue'
+          type: object
+          title: Arguments Schema
+        response_format:
+          additionalProperties:
+            $ref: '#/components/schemas/pydantic__types__JsonValue'
+          type: object
+          title: Response Format
+        guidance:
+          anyOf:
+            - type: string
+              maxLength: 5000
+            - type: 'null'
+          title: Guidance
+        condition:
+          $ref: '#/components/schemas/ScenarioToolCondition'
+          default: none
+        condition_rate:
+          anyOf:
+            - $ref: '#/components/schemas/ScenarioToolConditionRate'
+            - type: 'null'
+      type: object
+      required:
+        - id
+        - name
+        - description
+      title: ScenarioSimulatedTool
+      description: A tool of the agent whose responses SAO supplies, and the failure
+        that SAO injects.
+    ScenarioToolCondition:
+      type: string
+      enum:
+        - none
+        - timeout
+        - error
+        - malformed
+        - slow
+      title: ScenarioToolCondition
+    ScenarioToolConditionRate:
+      type: string
+      enum:
+        - third
+        - half
+        - all
+      title: ScenarioToolConditionRate
+    ScenarioUpdatedAtSort:
+      properties:
+        name:
+          type: string
+          const: updated_at
+          title: Name
+          default: updated_at
+        ascending:
+          type: boolean
+          title: Ascending
+          default: true
+        sort_type:
+          type: string
+          const: column
+          title: Sort Type
+          default: column
+      type: object
+      title: ScenarioUpdatedAtSort
     ScoreAggregate:
       properties:
         feedback_type:
@@ -38839,6 +41012,84 @@ components:
         - export
         - autotune_apply
       title: ScorerAction
+    ScorerCatalogVersionResponse:
+      properties:
+        id:
+          type: string
+          format: uuid4
+          title: Id
+        version:
+          type: integer
+          title: Version
+        scorer_id:
+          type: string
+          format: uuid4
+          title: Scorer Id
+        generated_scorer:
+          anyOf:
+            - $ref: '#/components/schemas/BaseGeneratedScorerDB'
+            - type: 'null'
+        registered_scorer:
+          anyOf:
+            - $ref: '#/components/schemas/BaseRegisteredScorerDB'
+            - type: 'null'
+        finetuned_scorer:
+          anyOf:
+            - $ref: '#/components/schemas/BaseFinetunedScorerDB'
+            - type: 'null'
+        luna3_scorer:
+          anyOf:
+            - $ref: '#/components/schemas/BaseLuna3ScorerDB'
+            - type: 'null'
+        decision_scorer:
+          anyOf:
+            - $ref: '#/components/schemas/DecisionScorerDB'
+            - type: 'null'
+        model_name:
+          anyOf:
+            - type: string
+            - type: 'null'
+          title: Model Name
+        num_judges:
+          anyOf:
+            - type: integer
+            - type: 'null'
+          title: Num Judges
+        cot_enabled:
+          anyOf:
+            - type: boolean
+            - type: 'null'
+          title: Cot Enabled
+          description: Whether to enable chain of thought for this scorer. Defaults
+            to False for llm scorers.
+        runtime:
+          anyOf:
+            - type: string
+            - type: 'null'
+          title: Runtime
+          description: The runtime a code metric version runs on, such as python3.14.
+            Null for a version saved before runtimes were recorded, which runs on
+            the legacy Python 3.12 runtime.
+        code_sha256:
+          anyOf:
+            - type: string
+            - type: 'null'
+          title: Code Sha256
+          description: SHA-256 of the code bytes uploaded for a code metric version.
+            Null for a version saved before digests were recorded.
+        luna_validation_contract:
+          anyOf:
+            - additionalProperties:
+                $ref: '#/components/schemas/pydantic__types__JsonValue'
+              type: object
+            - type: 'null'
+          title: Luna Validation Contract
+      type: object
+      required:
+        - id
+        - version
+        - scorer_id
+      title: ScorerCatalogVersionResponse
     ScorerCreatedAtFilter:
       properties:
         name:
@@ -38927,6 +41178,23 @@ components:
             - type: 'null'
           title: Filters
           description: List of filters to apply to the scorer.
+        child_span_filters:
+          anyOf:
+            - items:
+                oneOf:
+                  - $ref: '#/components/schemas/NodeNameFilter'
+                  - $ref: '#/components/schemas/MetadataFilter'
+                  - $ref: '#/components/schemas/ModalityFilter'
+                discriminator:
+                  propertyName: name
+                  mapping:
+                    metadata: '#/components/schemas/MetadataFilter'
+                    modality: '#/components/schemas/ModalityFilter'
+                    node_name: '#/components/schemas/NodeNameFilter'
+              type: array
+            - type: 'null'
+          title: Child Span Filters
+          description: Filters applied to descendants of the trace.
         scoreable_node_types:
           anyOf:
             - items:
@@ -38955,6 +41223,23 @@ components:
             - type: 'null'
           description: What type of input to use for model-based scorers (sessions_normalized,
             trace_io_only, etc..).
+        metadata_selection:
+          anyOf:
+            - $ref: '#/components/schemas/ScorerMetadataSelection'
+            - type: 'null'
+        span_input_selections:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/SpanInputSelection'
+              type: array
+            - type: 'null'
+          title: Span Input Selections
+        require_matching_span:
+          type: boolean
+          title: Require Matching Span
+          description: For trace scorers with named span selections, require a matching
+            child span.
+          default: false
         invocation:
           anyOf:
             - $ref: '#/components/schemas/ScorerInvocationConfig'
@@ -38963,6 +41248,108 @@ components:
             Use ScorerInfo.invocation or BaseScorerDB.invocation instead.
       type: object
       title: ScorerDefaults
+    ScorerDefaultsRequest:
+      properties:
+        model_name:
+          anyOf:
+            - type: string
+            - type: 'null'
+          title: Model Name
+        num_judges:
+          anyOf:
+            - type: integer
+            - type: 'null'
+          title: Num Judges
+        filters:
+          anyOf:
+            - items:
+                oneOf:
+                  - $ref: '#/components/schemas/NodeNameFilter'
+                  - $ref: '#/components/schemas/MetadataFilter'
+                  - $ref: '#/components/schemas/ModalityFilter'
+                discriminator:
+                  propertyName: name
+                  mapping:
+                    metadata: '#/components/schemas/MetadataFilter'
+                    modality: '#/components/schemas/ModalityFilter'
+                    node_name: '#/components/schemas/NodeNameFilter'
+              type: array
+            - type: 'null'
+          title: Filters
+          description: List of filters to apply to the scorer.
+        child_span_filters:
+          anyOf:
+            - items:
+                oneOf:
+                  - $ref: '#/components/schemas/NodeNameFilter'
+                  - $ref: '#/components/schemas/MetadataFilter'
+                  - $ref: '#/components/schemas/ModalityFilter'
+                discriminator:
+                  propertyName: name
+                  mapping:
+                    metadata: '#/components/schemas/MetadataFilter'
+                    modality: '#/components/schemas/ModalityFilter'
+                    node_name: '#/components/schemas/NodeNameFilter'
+              type: array
+            - type: 'null'
+          title: Child Span Filters
+          description: Filters applied to descendants of the trace.
+        scoreable_node_types:
+          anyOf:
+            - items:
+                type: string
+              type: array
+            - type: 'null'
+          title: Scoreable Node Types
+          description: List of node types that can be scored by this scorer. Defaults
+            to llm/chat.
+        cot_enabled:
+          anyOf:
+            - type: boolean
+            - type: 'null'
+          title: Cot Enabled
+          description: Whether to enable chain of thought for this scorer. Defaults
+            to False for llm scorers.
+        output_type:
+          anyOf:
+            - $ref: '#/components/schemas/OutputTypeEnum'
+            - type: 'null'
+          description: What type of output to use for model-based scorers (boolean,
+            categorical, etc.).
+        input_type:
+          anyOf:
+            - $ref: '#/components/schemas/InputTypeEnum'
+            - type: 'null'
+          description: What type of input to use for model-based scorers (sessions_normalized,
+            trace_io_only, etc..).
+        metadata_selection:
+          anyOf:
+            - $ref: '#/components/schemas/ScorerMetadataSelection'
+            - type: 'null'
+        span_input_selections:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/SpanInputSelectionRequest'
+              type: array
+              maxItems: 100
+            - type: 'null'
+          title: Span Input Selections
+        require_matching_span:
+          type: boolean
+          title: Require Matching Span
+          description: For trace scorers with named span selections, require a matching
+            child span.
+          default: false
+        invocation:
+          anyOf:
+            - $ref: '#/components/schemas/ScorerInvocationConfig'
+            - type: 'null'
+          description: Deprecated compatibility location for direct-invocation metadata.
+            Use ScorerInfo.invocation or BaseScorerDB.invocation instead.
+      type: object
+      title: ScorerDefaultsRequest
+      description: Apply span selection limits to new settings while allowing stored
+        defaults to load.
     ScorerEnabledInPlaygroundSort:
       properties:
         name:
@@ -39213,6 +41600,7 @@ components:
             - eq
             - ne
             - contains
+            - regex
             - one_of
             - not_in
           title: Operator
@@ -39236,6 +41624,36 @@ components:
         - operator
         - value
       title: ScorerLabelFilter
+    ScorerMetadataSelection:
+      properties:
+        trace:
+          anyOf:
+            - type: boolean
+            - items:
+                type: string
+                maxLength: 128
+                minLength: 1
+              type: array
+              maxItems: 100
+          title: Trace
+          default: false
+        spans:
+          anyOf:
+            - type: boolean
+            - items:
+                type: string
+                maxLength: 128
+                minLength: 1
+              type: array
+              maxItems: 100
+            - type: 'null'
+          title: Spans
+          description: Omit or set to null to follow the named span fields. Set to
+            false to disable span metadata.
+      type: object
+      title: ScorerMetadataSelection
+      description: Select all metadata or specific user-metadata keys for trace and
+        span inputs.
     ScorerModelTypeFilter:
       properties:
         name:
@@ -39433,6 +41851,7 @@ components:
             - eq
             - ne
             - contains
+            - regex
             - one_of
             - not_in
           title: Operator
@@ -39470,6 +41889,99 @@ components:
           default: column
       type: object
       title: ScorerNameSort
+    ScorerPromptMessage:
+      properties:
+        role:
+          type: string
+          title: Role
+        content:
+          anyOf:
+            - type: string
+            - items:
+                additionalProperties: true
+                type: object
+              type: array
+          title: Content
+      type: object
+      required:
+        - role
+        - content
+      title: ScorerPromptMessage
+    ScorerPromptPreviewResponse:
+      properties:
+        status:
+          type: string
+          const: available
+          title: Status
+          default: available
+        label:
+          type: string
+          const: Reconstructed evaluator prompt
+          title: Label
+          default: Reconstructed evaluator prompt
+        description:
+          type: string
+          const: Uses the selected evaluator version with current run settings and
+            log data.
+          title: Description
+          default: Uses the selected evaluator version with current run settings and
+            log data.
+        scorer_id:
+          type: string
+          title: Scorer Id
+        scorer_version_id:
+          type: string
+          title: Scorer Version Id
+        messages:
+          items:
+            $ref: '#/components/schemas/ScorerPromptMessage'
+          type: array
+          title: Messages
+        normalized_input:
+          items:
+            additionalProperties: true
+            type: object
+          type: array
+          title: Normalized Input
+      type: object
+      required:
+        - scorer_id
+        - scorer_version_id
+        - messages
+        - normalized_input
+      title: ScorerPromptPreviewResponse
+    ScorerPromptPreviewUnavailableReason:
+      type: string
+      enum:
+        - run_settings_unavailable
+        - score_not_directly_attributable
+        - roll_up
+      title: ScorerPromptPreviewUnavailableReason
+    ScorerPromptPreviewUnavailableResponse:
+      properties:
+        status:
+          type: string
+          const: unavailable
+          title: Status
+          default: unavailable
+        scorer_id:
+          type: string
+          title: Scorer Id
+        scorer_version_id:
+          type: string
+          title: Scorer Version Id
+        reason:
+          $ref: '#/components/schemas/ScorerPromptPreviewUnavailableReason'
+        message:
+          type: string
+          title: Message
+      type: object
+      required:
+        - scorer_id
+        - scorer_version_id
+        - reason
+        - message
+      title: ScorerPromptPreviewUnavailableResponse
     ScorerResponse:
       properties:
         id:
@@ -39505,7 +42017,7 @@ components:
             and response inputs.
         latest_version:
           anyOf:
-            - $ref: '#/components/schemas/BaseScorerVersionDB'
+            - $ref: '#/components/schemas/ScorerCatalogVersionResponse'
             - type: 'null'
         model_type:
           anyOf:
@@ -39524,7 +42036,7 @@ components:
           title: Default Version Id
         default_version:
           anyOf:
-            - $ref: '#/components/schemas/BaseScorerVersionDB'
+            - $ref: '#/components/schemas/ScorerCatalogVersionResponse'
             - type: 'null'
         user_prompt:
           anyOf:
@@ -39580,6 +42092,12 @@ components:
           anyOf:
             - $ref: '#/components/schemas/BaseMetricRollUpConfigDB'
             - type: 'null'
+        registration_origin:
+          anyOf:
+            - type: string
+              const: luna_studio
+            - type: 'null'
+          title: Registration Origin
         tags:
           items:
             type: string
@@ -40221,6 +42739,179 @@ components:
         - project_id
         - project_name
       title: SessionCreateResponse
+    SimulationMessageGenerateRequest:
+      properties:
+        messages:
+          items:
+            $ref: '#/components/schemas/galileo_core__schemas__logging__llm__Message'
+          type: array
+          maxItems: 1000
+          title: Messages
+          description: The conversation so far. Empty for the first message.
+      additionalProperties: false
+      type: object
+      required:
+        - messages
+      title: SimulationMessageGenerateRequest
+    SimulationMessageGenerateResponse:
+      properties:
+        message:
+          $ref: '#/components/schemas/galileo_core__schemas__logging__llm__Message'
+        conversation_ended:
+          type: boolean
+          title: Conversation Ended
+      type: object
+      required:
+        - message
+        - conversation_ended
+      title: SimulationMessageGenerateResponse
+    SimulationSessionStartResponse:
+      properties:
+        simulation_session_id:
+          type: string
+          format: uuid4
+          title: Simulation Session Id
+      type: object
+      required:
+        - simulation_session_id
+      title: SimulationSessionStartResponse
+    SimulationToolCallBooleanResult:
+      properties:
+        return_type:
+          type: string
+          const: boolean
+          title: Return Type
+        return_value:
+          type: boolean
+          title: Return Value
+      type: object
+      required:
+        - return_type
+        - return_value
+      title: SimulationToolCallBooleanResult
+    SimulationToolCallNumberResult:
+      properties:
+        return_type:
+          type: string
+          const: number
+          title: Return Type
+        return_value:
+          anyOf:
+            - type: integer
+            - type: number
+          title: Return Value
+      type: object
+      required:
+        - return_type
+        - return_value
+      title: SimulationToolCallNumberResult
+    SimulationToolCallObjectResult:
+      properties:
+        return_type:
+          type: string
+          const: object
+          title: Return Type
+        return_value:
+          additionalProperties:
+            $ref: '#/components/schemas/pydantic__types__JsonValue'
+          type: object
+          title: Return Value
+      type: object
+      required:
+        - return_type
+        - return_value
+      title: SimulationToolCallObjectResult
+    SimulationToolCallSimulateRequest:
+      properties:
+        tool_name:
+          type: string
+          maxLength: 128
+          minLength: 1
+          title: Tool Name
+        arguments:
+          additionalProperties:
+            $ref: '#/components/schemas/pydantic__types__JsonValue'
+          type: object
+          title: Arguments
+      additionalProperties: false
+      type: object
+      required:
+        - tool_name
+      title: SimulationToolCallSimulateRequest
+    SimulationToolCallSimulateResponse:
+      oneOf:
+        - $ref: '#/components/schemas/SimulationToolCallStringResult'
+        - $ref: '#/components/schemas/SimulationToolCallBooleanResult'
+        - $ref: '#/components/schemas/SimulationToolCallNumberResult'
+        - $ref: '#/components/schemas/SimulationToolCallObjectResult'
+      title: SimulationToolCallSimulateResponse
+      description: The simulated output of a tool call. `return_type` names the type
+        of `return_value`.
+      discriminator:
+        propertyName: return_type
+        mapping:
+          boolean: '#/components/schemas/SimulationToolCallBooleanResult'
+          number: '#/components/schemas/SimulationToolCallNumberResult'
+          object: '#/components/schemas/SimulationToolCallObjectResult'
+          string: '#/components/schemas/SimulationToolCallStringResult'
+    SimulationToolCallStringResult:
+      properties:
+        return_type:
+          type: string
+          const: string
+          title: Return Type
+        return_value:
+          type: string
+          title: Return Value
+          description: A tool that returns lines of text returns one multi-line string.
+      type: object
+      required:
+        - return_type
+        - return_value
+      title: SimulationToolCallStringResult
+    SpanInputSelection:
+      properties:
+        span_name:
+          type: string
+          maxLength: 256
+          minLength: 1
+          title: Span Name
+        fields:
+          items:
+            type: string
+            enum:
+              - input
+              - output
+              - metadata
+          type: array
+          title: Fields
+      type: object
+      required:
+        - span_name
+      title: SpanInputSelection
+      description: Select the input fields included for spans with this name.
+    SpanInputSelectionRequest:
+      properties:
+        span_name:
+          type: string
+          maxLength: 256
+          minLength: 1
+          title: Span Name
+        fields:
+          items:
+            type: string
+            enum:
+              - input
+              - output
+              - metadata
+          type: array
+          minItems: 1
+          title: Fields
+      type: object
+      required:
+        - span_name
+      title: SpanInputSelectionRequest
+      description: Select at least one input field for the named span.
     StageDB:
       properties:
         name:
@@ -40527,23 +43218,21 @@ components:
               format: uuid4
             - type: 'null'
           title: Project Id
-          description: Project ID inferred from child spans, if all agree; otherwise
-            None.
+          description: Project ID of the trace's earliest span.
         run_id:
           anyOf:
             - type: string
               format: uuid4
             - type: 'null'
           title: Run Id
-          description: Run ID inferred from child spans, if all agree; otherwise None.
+          description: Run ID of the trace's earliest span.
         session_id:
           anyOf:
             - type: string
               format: uuid4
             - type: 'null'
           title: Session Id
-          description: Session ID inferred from child spans, if all agree; otherwise
-            None.
+          description: Session ID of the trace's earliest span.
         created_at:
           type: string
           format: date-time
@@ -40925,6 +43614,25 @@ components:
       required:
         - access_token
       title: Token
+    TokenomicsDelegationAction:
+      type: string
+      enum:
+        - read
+        - request
+        - assign
+        - approve
+        - reject
+        - withdraw
+        - revoke
+        - relinquish
+        - list_all
+        - admin_assign
+        - admin_approve
+        - admin_reject
+        - admin_revoke
+      title: TokenomicsDelegationAction
+      description: Actions on the org-scoped ``tokenomics_delegation`` resource (HR
+        delegation management).
     ToolCall:
       properties:
         id:
@@ -41547,6 +44255,43 @@ components:
           title: Description
       type: object
       title: UpdateAnnotationQueueRequest
+    UpdateAnnotationQueueSettingsRequest:
+      properties:
+        show_full_session:
+          type: boolean
+          title: Show Full Session
+          default: true
+        show_conversation_history:
+          type: boolean
+          title: Show Conversation History
+          default: true
+        show_span_types:
+          type: boolean
+          title: Show Span Types
+          default: true
+        span_types:
+          items:
+            $ref: '#/components/schemas/AnnotatorViewSpanType'
+          type: array
+          maxItems: 7
+          title: Span Types
+        show_parameters:
+          type: boolean
+          title: Show Parameters
+          default: true
+        show_span_metadata:
+          type: boolean
+          title: Show Span Metadata
+          default: true
+        show_evaluators:
+          type: boolean
+          title: Show Evaluators
+          default: true
+      additionalProperties: false
+      type: object
+      title: UpdateAnnotationQueueSettingsRequest
+      description: PUT body. Rejects unknown keys; the base model must not, since
+        it also validates stored JSON on GET.
     UpdateDatasetContentRequest:
       properties:
         edits:
@@ -41647,7 +44392,7 @@ components:
           title: Tags
         defaults:
           anyOf:
-            - $ref: '#/components/schemas/ScorerDefaults'
+            - $ref: '#/components/schemas/ScorerDefaultsRequest'
             - type: 'null'
         model_type:
           anyOf:
@@ -41936,6 +44681,9 @@ components:
             - type: boolean
             - type: 'null'
           title: Email Is Verified
+        lifecycle_state:
+          $ref: '#/components/schemas/UserLifecycleState'
+          default: active
         organization_id:
           type: string
           format: uuid4
@@ -41966,6 +44714,9 @@ components:
           type: string
           format: uuid4
           title: Id
+        lifecycle_state:
+          $ref: '#/components/schemas/UserLifecycleState'
+          default: active
         email:
           type: string
           title: Email
@@ -41985,6 +44736,22 @@ components:
         - email
       title: UserInfo
       description: A user's basic information, used for display purposes.
+    UserLifecycleState:
+      type: string
+      enum:
+        - active
+        - deactivated
+        - removed
+      title: UserLifecycleState
+      description: 'Retention state, separate from invitation, verification, and sign-in
+        status.
+
+
+        Active identities are neither deactivated nor removed. Deactivated identities
+        retain
+
+        their profile with access revoked. Removed identities have an anonymized live
+        profile.'
     UserRole:
       type: string
       enum:
@@ -42092,7 +44859,7 @@ components:
           title: Model Name
         question:
           type: string
-          maxLength: 2000
+          maxLength: 10000
           minLength: 1
           title: Question
         answer_options:
@@ -42231,7 +44998,7 @@ components:
           title: Model Name
         question:
           type: string
-          maxLength: 2000
+          maxLength: 10000
           minLength: 1
           title: Question
         answer_options:
@@ -42308,7 +45075,7 @@ components:
           title: Model Name
         question:
           type: string
-          maxLength: 2000
+          maxLength: 10000
           minLength: 1
           title: Question
         answer_options:
@@ -42548,7 +45315,7 @@ components:
         chain_poll_template:
           $ref: '#/components/schemas/ChainPollTemplate'
         scorer_configuration:
-          $ref: '#/components/schemas/GeneratedScorerConfiguration'
+          $ref: '#/components/schemas/LLMScorerLogRecordConfiguration'
         normalized_input:
           anyOf:
             - items:
@@ -42793,6 +45560,15 @@ components:
       required:
         - token
       title: VertexAIIntegrationCreate
+    ViolationReason:
+      type: string
+      enum:
+        - not_allowed
+        - advisory
+        - end_of_life
+        - yanked
+        - security_decision
+      title: ViolationReason
     WebSearchAction:
       properties:
         type:
@@ -43625,6 +46401,17 @@ components:
             such as those of LLM-as-a-judge metrics, as response_format with type
             'json_schema'. Works with based_on and with supported_parameters.
           default: false
+        fallback_models:
+          anyOf:
+            - items:
+                type: string
+              type: array
+            - type: 'null'
+          title: Fallback Models
+          description: Names of other models on this integration. When this model
+            is called, these names are sent as the request body field fallbacks. Set
+            this only when the endpoint accepts a fallbacks body field. A strict endpoint
+            can reject the whole request.
       type: object
       required:
         - name
@@ -43637,7 +46424,11 @@ components:
         \    supported_parameters: Explicit list of parameter names this model supports.\n\
         \                          Mutually exclusive with ``based_on``.\n    supports_json_schema:\
         \ Whether the endpoint supports an OpenAI-style ``json_schema``\n        \
-        \                  ``response_format`` for this model. Defaults to False."
+        \                  ``response_format`` for this model. Defaults to False.\n\
+        \    fallback_models: Other models on this integration, sent as the request\
+        \ body\n                     field ``fallbacks`` when this model is called.\
+        \ Set this only when\n                     the endpoint accepts that field.\
+        \ A strict endpoint can reject the request."
     pydantic__types__JsonValue: {}
   securitySchemes:
     OAuth2PasswordBearer:

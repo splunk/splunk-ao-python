@@ -1,0 +1,67 @@
+from __future__ import annotations
+
+from collections.abc import Mapping
+from typing import TYPE_CHECKING, Any, TypeVar
+
+from attrs import define as _attrs_define
+from attrs import field as _attrs_field
+
+if TYPE_CHECKING:
+    from ..models.message import Message
+
+
+T = TypeVar("T", bound="SimulationMessageGenerateResponse")
+
+
+@_attrs_define
+class SimulationMessageGenerateResponse:
+    """
+    Attributes:
+        message (Message):
+        conversation_ended (bool):
+    """
+
+    message: Message
+    conversation_ended: bool
+    additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
+
+    def to_dict(self) -> dict[str, Any]:
+        message = self.message.to_dict()
+
+        conversation_ended = self.conversation_ended
+
+        field_dict: dict[str, Any] = {}
+        field_dict.update(self.additional_properties)
+        field_dict.update({"message": message, "conversation_ended": conversation_ended})
+
+        return field_dict
+
+    @classmethod
+    def from_dict(cls: type[T], src_dict: Mapping[str, Any]) -> T:
+        from ..models.message import Message
+
+        d = dict(src_dict)
+        message = Message.from_dict(d.pop("message"))
+
+        conversation_ended = d.pop("conversation_ended")
+
+        simulation_message_generate_response = cls(message=message, conversation_ended=conversation_ended)
+
+        simulation_message_generate_response.additional_properties = d
+        return simulation_message_generate_response
+
+    @property
+    def additional_keys(self) -> list[str]:
+        return list(self.additional_properties.keys())
+
+    def __getitem__(self, key: str) -> Any:
+        return self.additional_properties[key]
+
+    def __setitem__(self, key: str, value: Any) -> None:
+        self.additional_properties[key] = value
+
+    def __delitem__(self, key: str) -> None:
+        del self.additional_properties[key]
+
+    def __contains__(self, key: str) -> bool:
+        return key in self.additional_properties
