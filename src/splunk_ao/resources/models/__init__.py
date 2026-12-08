@@ -305,6 +305,8 @@ from .delete_prompt_response import DeletePromptResponse
 from .delete_run_response import DeleteRunResponse
 from .delete_scorer_response import DeleteScorerResponse
 from .document import Document
+from .document_input import DocumentInput
+from .document_input_metadata import DocumentInputMetadata
 from .document_metadata import DocumentMetadata
 from .environment_tier import EnvironmentTier
 from .error_severity import ErrorSeverity
@@ -335,6 +337,53 @@ from .experiment_status import ExperimentStatus
 from .experiment_update_request import ExperimentUpdateRequest
 from .experiments_available_columns_response import ExperimentsAvailableColumnsResponse
 from .export_presigned_url_response import ExportPresignedUrlResponse
+from .extended_agent_span_record import ExtendedAgentSpanRecord
+from .extended_agent_span_record_annotation_aggregates import ExtendedAgentSpanRecordAnnotationAggregates
+from .extended_agent_span_record_annotation_agreement import ExtendedAgentSpanRecordAnnotationAgreement
+from .extended_agent_span_record_annotations import ExtendedAgentSpanRecordAnnotations
+from .extended_agent_span_record_annotations_additional_property import (
+    ExtendedAgentSpanRecordAnnotationsAdditionalProperty,
+)
+from .extended_agent_span_record_dataset_metadata import ExtendedAgentSpanRecordDatasetMetadata
+from .extended_agent_span_record_feedback_rating_info import ExtendedAgentSpanRecordFeedbackRatingInfo
+from .extended_agent_span_record_files_type_0 import ExtendedAgentSpanRecordFilesType0
+from .extended_agent_span_record_metric_info_type_0 import ExtendedAgentSpanRecordMetricInfoType0
+from .extended_agent_span_record_user_metadata import ExtendedAgentSpanRecordUserMetadata
+from .extended_control_span_record import ExtendedControlSpanRecord
+from .extended_control_span_record_annotation_aggregates import ExtendedControlSpanRecordAnnotationAggregates
+from .extended_control_span_record_annotation_agreement import ExtendedControlSpanRecordAnnotationAgreement
+from .extended_control_span_record_annotations import ExtendedControlSpanRecordAnnotations
+from .extended_control_span_record_annotations_additional_property import (
+    ExtendedControlSpanRecordAnnotationsAdditionalProperty,
+)
+from .extended_control_span_record_dataset_metadata import ExtendedControlSpanRecordDatasetMetadata
+from .extended_control_span_record_feedback_rating_info import ExtendedControlSpanRecordFeedbackRatingInfo
+from .extended_control_span_record_files_type_0 import ExtendedControlSpanRecordFilesType0
+from .extended_control_span_record_metric_info_type_0 import ExtendedControlSpanRecordMetricInfoType0
+from .extended_control_span_record_user_metadata import ExtendedControlSpanRecordUserMetadata
+from .extended_http_span_record import ExtendedHttpSpanRecord
+from .extended_http_span_record_annotation_aggregates import ExtendedHttpSpanRecordAnnotationAggregates
+from .extended_http_span_record_annotation_agreement import ExtendedHttpSpanRecordAnnotationAgreement
+from .extended_http_span_record_annotations import ExtendedHttpSpanRecordAnnotations
+from .extended_http_span_record_annotations_additional_property import (
+    ExtendedHttpSpanRecordAnnotationsAdditionalProperty,
+)
+from .extended_http_span_record_dataset_metadata import ExtendedHttpSpanRecordDatasetMetadata
+from .extended_http_span_record_feedback_rating_info import ExtendedHttpSpanRecordFeedbackRatingInfo
+from .extended_http_span_record_files_type_0 import ExtendedHttpSpanRecordFilesType0
+from .extended_http_span_record_metric_info_type_0 import ExtendedHttpSpanRecordMetricInfoType0
+from .extended_http_span_record_user_metadata import ExtendedHttpSpanRecordUserMetadata
+from .extended_llm_span_record import ExtendedLlmSpanRecord
+from .extended_llm_span_record_annotation_aggregates import ExtendedLlmSpanRecordAnnotationAggregates
+from .extended_llm_span_record_annotation_agreement import ExtendedLlmSpanRecordAnnotationAgreement
+from .extended_llm_span_record_annotations import ExtendedLlmSpanRecordAnnotations
+from .extended_llm_span_record_annotations_additional_property import ExtendedLlmSpanRecordAnnotationsAdditionalProperty
+from .extended_llm_span_record_dataset_metadata import ExtendedLlmSpanRecordDatasetMetadata
+from .extended_llm_span_record_feedback_rating_info import ExtendedLlmSpanRecordFeedbackRatingInfo
+from .extended_llm_span_record_files_type_0 import ExtendedLlmSpanRecordFilesType0
+from .extended_llm_span_record_metric_info_type_0 import ExtendedLlmSpanRecordMetricInfoType0
+from .extended_llm_span_record_tools_type_0_item import ExtendedLlmSpanRecordToolsType0Item
+from .extended_llm_span_record_user_metadata import ExtendedLlmSpanRecordUserMetadata
 from .extended_retriever_span_record import ExtendedRetrieverSpanRecord
 from .extended_retriever_span_record_annotation_aggregates import ExtendedRetrieverSpanRecordAnnotationAggregates
 from .extended_retriever_span_record_annotation_agreement import ExtendedRetrieverSpanRecordAnnotationAgreement
@@ -345,6 +394,24 @@ from .extended_retriever_span_record_annotations_additional_property import (
 from .extended_retriever_span_record_dataset_metadata import ExtendedRetrieverSpanRecordDatasetMetadata
 from .extended_retriever_span_record_feedback_rating_info import ExtendedRetrieverSpanRecordFeedbackRatingInfo
 from .extended_retriever_span_record_files_type_0 import ExtendedRetrieverSpanRecordFilesType0
+from .extended_retriever_span_record_input import ExtendedRetrieverSpanRecordInput
+from .extended_retriever_span_record_input_annotation_aggregates import (
+    ExtendedRetrieverSpanRecordInputAnnotationAggregates,
+)
+from .extended_retriever_span_record_input_annotation_agreement import (
+    ExtendedRetrieverSpanRecordInputAnnotationAgreement,
+)
+from .extended_retriever_span_record_input_annotations import ExtendedRetrieverSpanRecordInputAnnotations
+from .extended_retriever_span_record_input_annotations_additional_property import (
+    ExtendedRetrieverSpanRecordInputAnnotationsAdditionalProperty,
+)
+from .extended_retriever_span_record_input_dataset_metadata import ExtendedRetrieverSpanRecordInputDatasetMetadata
+from .extended_retriever_span_record_input_feedback_rating_info import (
+    ExtendedRetrieverSpanRecordInputFeedbackRatingInfo,
+)
+from .extended_retriever_span_record_input_files_type_0 import ExtendedRetrieverSpanRecordInputFilesType0
+from .extended_retriever_span_record_input_metric_info_type_0 import ExtendedRetrieverSpanRecordInputMetricInfoType0
+from .extended_retriever_span_record_input_user_metadata import ExtendedRetrieverSpanRecordInputUserMetadata
 from .extended_retriever_span_record_metric_info_type_0 import ExtendedRetrieverSpanRecordMetricInfoType0
 from .extended_retriever_span_record_user_metadata import ExtendedRetrieverSpanRecordUserMetadata
 from .extended_retriever_span_record_with_children import ExtendedRetrieverSpanRecordWithChildren
@@ -371,6 +438,16 @@ from .extended_retriever_span_record_with_children_metric_info_type_0 import (
 from .extended_retriever_span_record_with_children_user_metadata import (
     ExtendedRetrieverSpanRecordWithChildrenUserMetadata,
 )
+from .extended_session_record import ExtendedSessionRecord
+from .extended_session_record_annotation_aggregates import ExtendedSessionRecordAnnotationAggregates
+from .extended_session_record_annotation_agreement import ExtendedSessionRecordAnnotationAgreement
+from .extended_session_record_annotations import ExtendedSessionRecordAnnotations
+from .extended_session_record_annotations_additional_property import ExtendedSessionRecordAnnotationsAdditionalProperty
+from .extended_session_record_dataset_metadata import ExtendedSessionRecordDatasetMetadata
+from .extended_session_record_feedback_rating_info import ExtendedSessionRecordFeedbackRatingInfo
+from .extended_session_record_files_type_0 import ExtendedSessionRecordFilesType0
+from .extended_session_record_metric_info_type_0 import ExtendedSessionRecordMetricInfoType0
+from .extended_session_record_user_metadata import ExtendedSessionRecordUserMetadata
 from .extended_tool_span_record import ExtendedToolSpanRecord
 from .extended_tool_span_record_annotation_aggregates import ExtendedToolSpanRecordAnnotationAggregates
 from .extended_tool_span_record_annotation_agreement import ExtendedToolSpanRecordAnnotationAgreement
@@ -381,6 +458,18 @@ from .extended_tool_span_record_annotations_additional_property import (
 from .extended_tool_span_record_dataset_metadata import ExtendedToolSpanRecordDatasetMetadata
 from .extended_tool_span_record_feedback_rating_info import ExtendedToolSpanRecordFeedbackRatingInfo
 from .extended_tool_span_record_files_type_0 import ExtendedToolSpanRecordFilesType0
+from .extended_tool_span_record_input import ExtendedToolSpanRecordInput
+from .extended_tool_span_record_input_annotation_aggregates import ExtendedToolSpanRecordInputAnnotationAggregates
+from .extended_tool_span_record_input_annotation_agreement import ExtendedToolSpanRecordInputAnnotationAgreement
+from .extended_tool_span_record_input_annotations import ExtendedToolSpanRecordInputAnnotations
+from .extended_tool_span_record_input_annotations_additional_property import (
+    ExtendedToolSpanRecordInputAnnotationsAdditionalProperty,
+)
+from .extended_tool_span_record_input_dataset_metadata import ExtendedToolSpanRecordInputDatasetMetadata
+from .extended_tool_span_record_input_feedback_rating_info import ExtendedToolSpanRecordInputFeedbackRatingInfo
+from .extended_tool_span_record_input_files_type_0 import ExtendedToolSpanRecordInputFilesType0
+from .extended_tool_span_record_input_metric_info_type_0 import ExtendedToolSpanRecordInputMetricInfoType0
+from .extended_tool_span_record_input_user_metadata import ExtendedToolSpanRecordInputUserMetadata
 from .extended_tool_span_record_metric_info_type_0 import ExtendedToolSpanRecordMetricInfoType0
 from .extended_tool_span_record_user_metadata import ExtendedToolSpanRecordUserMetadata
 from .extended_tool_span_record_with_children import ExtendedToolSpanRecordWithChildren
@@ -411,6 +500,18 @@ from .extended_trace_record_annotations_additional_property import ExtendedTrace
 from .extended_trace_record_dataset_metadata import ExtendedTraceRecordDatasetMetadata
 from .extended_trace_record_feedback_rating_info import ExtendedTraceRecordFeedbackRatingInfo
 from .extended_trace_record_files_type_0 import ExtendedTraceRecordFilesType0
+from .extended_trace_record_input import ExtendedTraceRecordInput
+from .extended_trace_record_input_annotation_aggregates import ExtendedTraceRecordInputAnnotationAggregates
+from .extended_trace_record_input_annotation_agreement import ExtendedTraceRecordInputAnnotationAgreement
+from .extended_trace_record_input_annotations import ExtendedTraceRecordInputAnnotations
+from .extended_trace_record_input_annotations_additional_property import (
+    ExtendedTraceRecordInputAnnotationsAdditionalProperty,
+)
+from .extended_trace_record_input_dataset_metadata import ExtendedTraceRecordInputDatasetMetadata
+from .extended_trace_record_input_feedback_rating_info import ExtendedTraceRecordInputFeedbackRatingInfo
+from .extended_trace_record_input_files_type_0 import ExtendedTraceRecordInputFilesType0
+from .extended_trace_record_input_metric_info_type_0 import ExtendedTraceRecordInputMetricInfoType0
+from .extended_trace_record_input_user_metadata import ExtendedTraceRecordInputUserMetadata
 from .extended_trace_record_metric_info_type_0 import ExtendedTraceRecordMetricInfoType0
 from .extended_trace_record_user_metadata import ExtendedTraceRecordUserMetadata
 from .extended_trace_record_with_children import ExtendedTraceRecordWithChildren
@@ -427,8 +528,21 @@ from .extended_trace_record_with_children_feedback_rating_info import ExtendedTr
 from .extended_trace_record_with_children_files_type_0 import ExtendedTraceRecordWithChildrenFilesType0
 from .extended_trace_record_with_children_metric_info_type_0 import ExtendedTraceRecordWithChildrenMetricInfoType0
 from .extended_trace_record_with_children_user_metadata import ExtendedTraceRecordWithChildrenUserMetadata
+from .extended_workflow_span_record import ExtendedWorkflowSpanRecord
+from .extended_workflow_span_record_annotation_aggregates import ExtendedWorkflowSpanRecordAnnotationAggregates
+from .extended_workflow_span_record_annotation_agreement import ExtendedWorkflowSpanRecordAnnotationAgreement
+from .extended_workflow_span_record_annotations import ExtendedWorkflowSpanRecordAnnotations
+from .extended_workflow_span_record_annotations_additional_property import (
+    ExtendedWorkflowSpanRecordAnnotationsAdditionalProperty,
+)
+from .extended_workflow_span_record_dataset_metadata import ExtendedWorkflowSpanRecordDatasetMetadata
+from .extended_workflow_span_record_feedback_rating_info import ExtendedWorkflowSpanRecordFeedbackRatingInfo
+from .extended_workflow_span_record_files_type_0 import ExtendedWorkflowSpanRecordFilesType0
+from .extended_workflow_span_record_metric_info_type_0 import ExtendedWorkflowSpanRecordMetricInfoType0
+from .extended_workflow_span_record_user_metadata import ExtendedWorkflowSpanRecordUserMetadata
 from .feature_integration_costs import FeatureIntegrationCosts
 from .feedback_aggregate import FeedbackAggregate
+from .feedback_rating_db import FeedbackRatingDB
 from .feedback_rating_info import FeedbackRatingInfo
 from .feedback_type import FeedbackType
 from .few_shot_example import FewShotExample
@@ -568,9 +682,11 @@ from .log_records_metrics_response_standard_errors_type_0 import LogRecordsMetri
 from .log_records_number_filter import LogRecordsNumberFilter
 from .log_records_number_filter_operator import LogRecordsNumberFilterOperator
 from .log_records_partial_query_request import LogRecordsPartialQueryRequest
+from .log_records_partial_query_response import LogRecordsPartialQueryResponse
 from .log_records_query_count_request import LogRecordsQueryCountRequest
 from .log_records_query_count_response import LogRecordsQueryCountResponse
 from .log_records_query_request import LogRecordsQueryRequest
+from .log_records_query_response import LogRecordsQueryResponse
 from .log_records_sort_clause import LogRecordsSortClause
 from .log_records_text_filter import LogRecordsTextFilter
 from .log_records_text_filter_operator import LogRecordsTextFilterOperator
@@ -646,6 +762,12 @@ from .metric_not_applicable import MetricNotApplicable
 from .metric_not_computed import MetricNotComputed
 from .metric_pending import MetricPending
 from .metric_roll_up import MetricRollUp
+from .metric_roll_up_input import MetricRollUpInput
+from .metric_roll_up_input_metadata_type_0 import MetricRollUpInputMetadataType0
+from .metric_roll_up_input_roll_up_metrics import MetricRollUpInputRollUpMetrics
+from .metric_roll_up_input_roll_up_metrics_additional_property_type_1 import (
+    MetricRollUpInputRollUpMetricsAdditionalPropertyType1,
+)
 from .metric_roll_up_metadata_type_0 import MetricRollUpMetadataType0
 from .metric_roll_up_roll_up_metrics import MetricRollUpRollUpMetrics
 from .metric_roll_up_roll_up_metrics_additional_property_type_1 import MetricRollUpRollUpMetricsAdditionalPropertyType1
@@ -653,6 +775,8 @@ from .metric_settings_conflict_response import MetricSettingsConflictResponse
 from .metric_settings_request import MetricSettingsRequest
 from .metric_settings_response import MetricSettingsResponse
 from .metric_success import MetricSuccess
+from .metric_success_input import MetricSuccessInput
+from .metric_success_input_metadata_type_0 import MetricSuccessInputMetadataType0
 from .metric_success_metadata_type_0 import MetricSuccessMetadataType0
 from .metric_threshold import MetricThreshold
 from .metrics import Metrics
@@ -698,6 +822,61 @@ from .output_toxicity_scorer import OutputToxicityScorer
 from .output_toxicity_scorer_type import OutputToxicityScorerType
 from .output_type_enum import OutputTypeEnum
 from .override_action import OverrideAction
+from .partial_extended_agent_span_record import PartialExtendedAgentSpanRecord
+from .partial_extended_agent_span_record_annotation_aggregates import PartialExtendedAgentSpanRecordAnnotationAggregates
+from .partial_extended_agent_span_record_annotation_agreement import PartialExtendedAgentSpanRecordAnnotationAgreement
+from .partial_extended_agent_span_record_annotations import PartialExtendedAgentSpanRecordAnnotations
+from .partial_extended_agent_span_record_annotations_additional_property import (
+    PartialExtendedAgentSpanRecordAnnotationsAdditionalProperty,
+)
+from .partial_extended_agent_span_record_dataset_metadata import PartialExtendedAgentSpanRecordDatasetMetadata
+from .partial_extended_agent_span_record_feedback_rating_info import PartialExtendedAgentSpanRecordFeedbackRatingInfo
+from .partial_extended_agent_span_record_files_type_0 import PartialExtendedAgentSpanRecordFilesType0
+from .partial_extended_agent_span_record_metric_info_type_0 import PartialExtendedAgentSpanRecordMetricInfoType0
+from .partial_extended_agent_span_record_user_metadata import PartialExtendedAgentSpanRecordUserMetadata
+from .partial_extended_control_span_record import PartialExtendedControlSpanRecord
+from .partial_extended_control_span_record_annotation_aggregates import (
+    PartialExtendedControlSpanRecordAnnotationAggregates,
+)
+from .partial_extended_control_span_record_annotation_agreement import (
+    PartialExtendedControlSpanRecordAnnotationAgreement,
+)
+from .partial_extended_control_span_record_annotations import PartialExtendedControlSpanRecordAnnotations
+from .partial_extended_control_span_record_annotations_additional_property import (
+    PartialExtendedControlSpanRecordAnnotationsAdditionalProperty,
+)
+from .partial_extended_control_span_record_dataset_metadata import PartialExtendedControlSpanRecordDatasetMetadata
+from .partial_extended_control_span_record_feedback_rating_info import (
+    PartialExtendedControlSpanRecordFeedbackRatingInfo,
+)
+from .partial_extended_control_span_record_files_type_0 import PartialExtendedControlSpanRecordFilesType0
+from .partial_extended_control_span_record_metric_info_type_0 import PartialExtendedControlSpanRecordMetricInfoType0
+from .partial_extended_control_span_record_user_metadata import PartialExtendedControlSpanRecordUserMetadata
+from .partial_extended_http_span_record import PartialExtendedHttpSpanRecord
+from .partial_extended_http_span_record_annotation_aggregates import PartialExtendedHttpSpanRecordAnnotationAggregates
+from .partial_extended_http_span_record_annotation_agreement import PartialExtendedHttpSpanRecordAnnotationAgreement
+from .partial_extended_http_span_record_annotations import PartialExtendedHttpSpanRecordAnnotations
+from .partial_extended_http_span_record_annotations_additional_property import (
+    PartialExtendedHttpSpanRecordAnnotationsAdditionalProperty,
+)
+from .partial_extended_http_span_record_dataset_metadata import PartialExtendedHttpSpanRecordDatasetMetadata
+from .partial_extended_http_span_record_feedback_rating_info import PartialExtendedHttpSpanRecordFeedbackRatingInfo
+from .partial_extended_http_span_record_files_type_0 import PartialExtendedHttpSpanRecordFilesType0
+from .partial_extended_http_span_record_metric_info_type_0 import PartialExtendedHttpSpanRecordMetricInfoType0
+from .partial_extended_http_span_record_user_metadata import PartialExtendedHttpSpanRecordUserMetadata
+from .partial_extended_llm_span_record import PartialExtendedLlmSpanRecord
+from .partial_extended_llm_span_record_annotation_aggregates import PartialExtendedLlmSpanRecordAnnotationAggregates
+from .partial_extended_llm_span_record_annotation_agreement import PartialExtendedLlmSpanRecordAnnotationAgreement
+from .partial_extended_llm_span_record_annotations import PartialExtendedLlmSpanRecordAnnotations
+from .partial_extended_llm_span_record_annotations_additional_property import (
+    PartialExtendedLlmSpanRecordAnnotationsAdditionalProperty,
+)
+from .partial_extended_llm_span_record_dataset_metadata import PartialExtendedLlmSpanRecordDatasetMetadata
+from .partial_extended_llm_span_record_feedback_rating_info import PartialExtendedLlmSpanRecordFeedbackRatingInfo
+from .partial_extended_llm_span_record_files_type_0 import PartialExtendedLlmSpanRecordFilesType0
+from .partial_extended_llm_span_record_metric_info_type_0 import PartialExtendedLlmSpanRecordMetricInfoType0
+from .partial_extended_llm_span_record_tools_type_0_item import PartialExtendedLlmSpanRecordToolsType0Item
+from .partial_extended_llm_span_record_user_metadata import PartialExtendedLlmSpanRecordUserMetadata
 from .partial_extended_retriever_span_record import PartialExtendedRetrieverSpanRecord
 from .partial_extended_retriever_span_record_annotation_aggregates import (
     PartialExtendedRetrieverSpanRecordAnnotationAggregates,
@@ -714,8 +893,44 @@ from .partial_extended_retriever_span_record_feedback_rating_info import (
     PartialExtendedRetrieverSpanRecordFeedbackRatingInfo,
 )
 from .partial_extended_retriever_span_record_files_type_0 import PartialExtendedRetrieverSpanRecordFilesType0
+from .partial_extended_retriever_span_record_input import PartialExtendedRetrieverSpanRecordInput
+from .partial_extended_retriever_span_record_input_annotation_aggregates import (
+    PartialExtendedRetrieverSpanRecordInputAnnotationAggregates,
+)
+from .partial_extended_retriever_span_record_input_annotation_agreement import (
+    PartialExtendedRetrieverSpanRecordInputAnnotationAgreement,
+)
+from .partial_extended_retriever_span_record_input_annotations import PartialExtendedRetrieverSpanRecordInputAnnotations
+from .partial_extended_retriever_span_record_input_annotations_additional_property import (
+    PartialExtendedRetrieverSpanRecordInputAnnotationsAdditionalProperty,
+)
+from .partial_extended_retriever_span_record_input_dataset_metadata import (
+    PartialExtendedRetrieverSpanRecordInputDatasetMetadata,
+)
+from .partial_extended_retriever_span_record_input_feedback_rating_info import (
+    PartialExtendedRetrieverSpanRecordInputFeedbackRatingInfo,
+)
+from .partial_extended_retriever_span_record_input_files_type_0 import PartialExtendedRetrieverSpanRecordInputFilesType0
+from .partial_extended_retriever_span_record_input_metric_info_type_0 import (
+    PartialExtendedRetrieverSpanRecordInputMetricInfoType0,
+)
+from .partial_extended_retriever_span_record_input_user_metadata import (
+    PartialExtendedRetrieverSpanRecordInputUserMetadata,
+)
 from .partial_extended_retriever_span_record_metric_info_type_0 import PartialExtendedRetrieverSpanRecordMetricInfoType0
 from .partial_extended_retriever_span_record_user_metadata import PartialExtendedRetrieverSpanRecordUserMetadata
+from .partial_extended_session_record import PartialExtendedSessionRecord
+from .partial_extended_session_record_annotation_aggregates import PartialExtendedSessionRecordAnnotationAggregates
+from .partial_extended_session_record_annotation_agreement import PartialExtendedSessionRecordAnnotationAgreement
+from .partial_extended_session_record_annotations import PartialExtendedSessionRecordAnnotations
+from .partial_extended_session_record_annotations_additional_property import (
+    PartialExtendedSessionRecordAnnotationsAdditionalProperty,
+)
+from .partial_extended_session_record_dataset_metadata import PartialExtendedSessionRecordDatasetMetadata
+from .partial_extended_session_record_feedback_rating_info import PartialExtendedSessionRecordFeedbackRatingInfo
+from .partial_extended_session_record_files_type_0 import PartialExtendedSessionRecordFilesType0
+from .partial_extended_session_record_metric_info_type_0 import PartialExtendedSessionRecordMetricInfoType0
+from .partial_extended_session_record_user_metadata import PartialExtendedSessionRecordUserMetadata
 from .partial_extended_tool_span_record import PartialExtendedToolSpanRecord
 from .partial_extended_tool_span_record_annotation_aggregates import PartialExtendedToolSpanRecordAnnotationAggregates
 from .partial_extended_tool_span_record_annotation_agreement import PartialExtendedToolSpanRecordAnnotationAgreement
@@ -726,6 +941,26 @@ from .partial_extended_tool_span_record_annotations_additional_property import (
 from .partial_extended_tool_span_record_dataset_metadata import PartialExtendedToolSpanRecordDatasetMetadata
 from .partial_extended_tool_span_record_feedback_rating_info import PartialExtendedToolSpanRecordFeedbackRatingInfo
 from .partial_extended_tool_span_record_files_type_0 import PartialExtendedToolSpanRecordFilesType0
+from .partial_extended_tool_span_record_input import PartialExtendedToolSpanRecordInput
+from .partial_extended_tool_span_record_input_annotation_aggregates import (
+    PartialExtendedToolSpanRecordInputAnnotationAggregates,
+)
+from .partial_extended_tool_span_record_input_annotation_agreement import (
+    PartialExtendedToolSpanRecordInputAnnotationAgreement,
+)
+from .partial_extended_tool_span_record_input_annotations import PartialExtendedToolSpanRecordInputAnnotations
+from .partial_extended_tool_span_record_input_annotations_additional_property import (
+    PartialExtendedToolSpanRecordInputAnnotationsAdditionalProperty,
+)
+from .partial_extended_tool_span_record_input_dataset_metadata import PartialExtendedToolSpanRecordInputDatasetMetadata
+from .partial_extended_tool_span_record_input_feedback_rating_info import (
+    PartialExtendedToolSpanRecordInputFeedbackRatingInfo,
+)
+from .partial_extended_tool_span_record_input_files_type_0 import PartialExtendedToolSpanRecordInputFilesType0
+from .partial_extended_tool_span_record_input_metric_info_type_0 import (
+    PartialExtendedToolSpanRecordInputMetricInfoType0,
+)
+from .partial_extended_tool_span_record_input_user_metadata import PartialExtendedToolSpanRecordInputUserMetadata
 from .partial_extended_tool_span_record_metric_info_type_0 import PartialExtendedToolSpanRecordMetricInfoType0
 from .partial_extended_tool_span_record_user_metadata import PartialExtendedToolSpanRecordUserMetadata
 from .partial_extended_trace_record import PartialExtendedTraceRecord
@@ -738,8 +973,40 @@ from .partial_extended_trace_record_annotations_additional_property import (
 from .partial_extended_trace_record_dataset_metadata import PartialExtendedTraceRecordDatasetMetadata
 from .partial_extended_trace_record_feedback_rating_info import PartialExtendedTraceRecordFeedbackRatingInfo
 from .partial_extended_trace_record_files_type_0 import PartialExtendedTraceRecordFilesType0
+from .partial_extended_trace_record_input import PartialExtendedTraceRecordInput
+from .partial_extended_trace_record_input_annotation_aggregates import (
+    PartialExtendedTraceRecordInputAnnotationAggregates,
+)
+from .partial_extended_trace_record_input_annotation_agreement import PartialExtendedTraceRecordInputAnnotationAgreement
+from .partial_extended_trace_record_input_annotations import PartialExtendedTraceRecordInputAnnotations
+from .partial_extended_trace_record_input_annotations_additional_property import (
+    PartialExtendedTraceRecordInputAnnotationsAdditionalProperty,
+)
+from .partial_extended_trace_record_input_dataset_metadata import PartialExtendedTraceRecordInputDatasetMetadata
+from .partial_extended_trace_record_input_feedback_rating_info import PartialExtendedTraceRecordInputFeedbackRatingInfo
+from .partial_extended_trace_record_input_files_type_0 import PartialExtendedTraceRecordInputFilesType0
+from .partial_extended_trace_record_input_metric_info_type_0 import PartialExtendedTraceRecordInputMetricInfoType0
+from .partial_extended_trace_record_input_user_metadata import PartialExtendedTraceRecordInputUserMetadata
 from .partial_extended_trace_record_metric_info_type_0 import PartialExtendedTraceRecordMetricInfoType0
 from .partial_extended_trace_record_user_metadata import PartialExtendedTraceRecordUserMetadata
+from .partial_extended_workflow_span_record import PartialExtendedWorkflowSpanRecord
+from .partial_extended_workflow_span_record_annotation_aggregates import (
+    PartialExtendedWorkflowSpanRecordAnnotationAggregates,
+)
+from .partial_extended_workflow_span_record_annotation_agreement import (
+    PartialExtendedWorkflowSpanRecordAnnotationAgreement,
+)
+from .partial_extended_workflow_span_record_annotations import PartialExtendedWorkflowSpanRecordAnnotations
+from .partial_extended_workflow_span_record_annotations_additional_property import (
+    PartialExtendedWorkflowSpanRecordAnnotationsAdditionalProperty,
+)
+from .partial_extended_workflow_span_record_dataset_metadata import PartialExtendedWorkflowSpanRecordDatasetMetadata
+from .partial_extended_workflow_span_record_feedback_rating_info import (
+    PartialExtendedWorkflowSpanRecordFeedbackRatingInfo,
+)
+from .partial_extended_workflow_span_record_files_type_0 import PartialExtendedWorkflowSpanRecordFilesType0
+from .partial_extended_workflow_span_record_metric_info_type_0 import PartialExtendedWorkflowSpanRecordMetricInfoType0
+from .partial_extended_workflow_span_record_user_metadata import PartialExtendedWorkflowSpanRecordUserMetadata
 from .passthrough_action import PassthroughAction
 from .payload import Payload
 from .permission import Permission
@@ -1332,6 +1599,8 @@ __all__ = (
     "DeleteRunResponse",
     "DeleteScorerResponse",
     "Document",
+    "DocumentInput",
+    "DocumentInputMetadata",
     "DocumentMetadata",
     "EnvironmentTier",
     "ErrorSeverity",
@@ -1360,6 +1629,47 @@ __all__ = (
     "ExperimentStatus",
     "ExperimentUpdateRequest",
     "ExportPresignedUrlResponse",
+    "ExtendedAgentSpanRecord",
+    "ExtendedAgentSpanRecordAnnotationAggregates",
+    "ExtendedAgentSpanRecordAnnotationAgreement",
+    "ExtendedAgentSpanRecordAnnotations",
+    "ExtendedAgentSpanRecordAnnotationsAdditionalProperty",
+    "ExtendedAgentSpanRecordDatasetMetadata",
+    "ExtendedAgentSpanRecordFeedbackRatingInfo",
+    "ExtendedAgentSpanRecordFilesType0",
+    "ExtendedAgentSpanRecordMetricInfoType0",
+    "ExtendedAgentSpanRecordUserMetadata",
+    "ExtendedControlSpanRecord",
+    "ExtendedControlSpanRecordAnnotationAggregates",
+    "ExtendedControlSpanRecordAnnotationAgreement",
+    "ExtendedControlSpanRecordAnnotations",
+    "ExtendedControlSpanRecordAnnotationsAdditionalProperty",
+    "ExtendedControlSpanRecordDatasetMetadata",
+    "ExtendedControlSpanRecordFeedbackRatingInfo",
+    "ExtendedControlSpanRecordFilesType0",
+    "ExtendedControlSpanRecordMetricInfoType0",
+    "ExtendedControlSpanRecordUserMetadata",
+    "ExtendedHttpSpanRecord",
+    "ExtendedHttpSpanRecordAnnotationAggregates",
+    "ExtendedHttpSpanRecordAnnotationAgreement",
+    "ExtendedHttpSpanRecordAnnotations",
+    "ExtendedHttpSpanRecordAnnotationsAdditionalProperty",
+    "ExtendedHttpSpanRecordDatasetMetadata",
+    "ExtendedHttpSpanRecordFeedbackRatingInfo",
+    "ExtendedHttpSpanRecordFilesType0",
+    "ExtendedHttpSpanRecordMetricInfoType0",
+    "ExtendedHttpSpanRecordUserMetadata",
+    "ExtendedLlmSpanRecord",
+    "ExtendedLlmSpanRecordAnnotationAggregates",
+    "ExtendedLlmSpanRecordAnnotationAgreement",
+    "ExtendedLlmSpanRecordAnnotations",
+    "ExtendedLlmSpanRecordAnnotationsAdditionalProperty",
+    "ExtendedLlmSpanRecordDatasetMetadata",
+    "ExtendedLlmSpanRecordFeedbackRatingInfo",
+    "ExtendedLlmSpanRecordFilesType0",
+    "ExtendedLlmSpanRecordMetricInfoType0",
+    "ExtendedLlmSpanRecordToolsType0Item",
+    "ExtendedLlmSpanRecordUserMetadata",
     "ExtendedRetrieverSpanRecord",
     "ExtendedRetrieverSpanRecordAnnotationAggregates",
     "ExtendedRetrieverSpanRecordAnnotationAgreement",
@@ -1368,6 +1678,16 @@ __all__ = (
     "ExtendedRetrieverSpanRecordDatasetMetadata",
     "ExtendedRetrieverSpanRecordFeedbackRatingInfo",
     "ExtendedRetrieverSpanRecordFilesType0",
+    "ExtendedRetrieverSpanRecordInput",
+    "ExtendedRetrieverSpanRecordInputAnnotationAggregates",
+    "ExtendedRetrieverSpanRecordInputAnnotationAgreement",
+    "ExtendedRetrieverSpanRecordInputAnnotations",
+    "ExtendedRetrieverSpanRecordInputAnnotationsAdditionalProperty",
+    "ExtendedRetrieverSpanRecordInputDatasetMetadata",
+    "ExtendedRetrieverSpanRecordInputFeedbackRatingInfo",
+    "ExtendedRetrieverSpanRecordInputFilesType0",
+    "ExtendedRetrieverSpanRecordInputMetricInfoType0",
+    "ExtendedRetrieverSpanRecordInputUserMetadata",
     "ExtendedRetrieverSpanRecordMetricInfoType0",
     "ExtendedRetrieverSpanRecordUserMetadata",
     "ExtendedRetrieverSpanRecordWithChildren",
@@ -1380,6 +1700,16 @@ __all__ = (
     "ExtendedRetrieverSpanRecordWithChildrenFilesType0",
     "ExtendedRetrieverSpanRecordWithChildrenMetricInfoType0",
     "ExtendedRetrieverSpanRecordWithChildrenUserMetadata",
+    "ExtendedSessionRecord",
+    "ExtendedSessionRecordAnnotationAggregates",
+    "ExtendedSessionRecordAnnotationAgreement",
+    "ExtendedSessionRecordAnnotations",
+    "ExtendedSessionRecordAnnotationsAdditionalProperty",
+    "ExtendedSessionRecordDatasetMetadata",
+    "ExtendedSessionRecordFeedbackRatingInfo",
+    "ExtendedSessionRecordFilesType0",
+    "ExtendedSessionRecordMetricInfoType0",
+    "ExtendedSessionRecordUserMetadata",
     "ExtendedToolSpanRecord",
     "ExtendedToolSpanRecordAnnotationAggregates",
     "ExtendedToolSpanRecordAnnotationAgreement",
@@ -1388,6 +1718,16 @@ __all__ = (
     "ExtendedToolSpanRecordDatasetMetadata",
     "ExtendedToolSpanRecordFeedbackRatingInfo",
     "ExtendedToolSpanRecordFilesType0",
+    "ExtendedToolSpanRecordInput",
+    "ExtendedToolSpanRecordInputAnnotationAggregates",
+    "ExtendedToolSpanRecordInputAnnotationAgreement",
+    "ExtendedToolSpanRecordInputAnnotations",
+    "ExtendedToolSpanRecordInputAnnotationsAdditionalProperty",
+    "ExtendedToolSpanRecordInputDatasetMetadata",
+    "ExtendedToolSpanRecordInputFeedbackRatingInfo",
+    "ExtendedToolSpanRecordInputFilesType0",
+    "ExtendedToolSpanRecordInputMetricInfoType0",
+    "ExtendedToolSpanRecordInputUserMetadata",
     "ExtendedToolSpanRecordMetricInfoType0",
     "ExtendedToolSpanRecordUserMetadata",
     "ExtendedToolSpanRecordWithChildren",
@@ -1408,6 +1748,16 @@ __all__ = (
     "ExtendedTraceRecordDatasetMetadata",
     "ExtendedTraceRecordFeedbackRatingInfo",
     "ExtendedTraceRecordFilesType0",
+    "ExtendedTraceRecordInput",
+    "ExtendedTraceRecordInputAnnotationAggregates",
+    "ExtendedTraceRecordInputAnnotationAgreement",
+    "ExtendedTraceRecordInputAnnotations",
+    "ExtendedTraceRecordInputAnnotationsAdditionalProperty",
+    "ExtendedTraceRecordInputDatasetMetadata",
+    "ExtendedTraceRecordInputFeedbackRatingInfo",
+    "ExtendedTraceRecordInputFilesType0",
+    "ExtendedTraceRecordInputMetricInfoType0",
+    "ExtendedTraceRecordInputUserMetadata",
     "ExtendedTraceRecordMetricInfoType0",
     "ExtendedTraceRecordUserMetadata",
     "ExtendedTraceRecordWithChildren",
@@ -1420,8 +1770,19 @@ __all__ = (
     "ExtendedTraceRecordWithChildrenFilesType0",
     "ExtendedTraceRecordWithChildrenMetricInfoType0",
     "ExtendedTraceRecordWithChildrenUserMetadata",
+    "ExtendedWorkflowSpanRecord",
+    "ExtendedWorkflowSpanRecordAnnotationAggregates",
+    "ExtendedWorkflowSpanRecordAnnotationAgreement",
+    "ExtendedWorkflowSpanRecordAnnotations",
+    "ExtendedWorkflowSpanRecordAnnotationsAdditionalProperty",
+    "ExtendedWorkflowSpanRecordDatasetMetadata",
+    "ExtendedWorkflowSpanRecordFeedbackRatingInfo",
+    "ExtendedWorkflowSpanRecordFilesType0",
+    "ExtendedWorkflowSpanRecordMetricInfoType0",
+    "ExtendedWorkflowSpanRecordUserMetadata",
     "FeatureIntegrationCosts",
     "FeedbackAggregate",
+    "FeedbackRatingDB",
     "FeedbackRatingInfo",
     "FeedbackType",
     "FewShotExample",
@@ -1552,9 +1913,11 @@ __all__ = (
     "LogRecordsNumberFilter",
     "LogRecordsNumberFilterOperator",
     "LogRecordsPartialQueryRequest",
+    "LogRecordsPartialQueryResponse",
     "LogRecordsQueryCountRequest",
     "LogRecordsQueryCountResponse",
     "LogRecordsQueryRequest",
+    "LogRecordsQueryResponse",
     "LogRecordsSortClause",
     "LogRecordsTextFilter",
     "LogRecordsTextFilterOperator",
@@ -1629,6 +1992,10 @@ __all__ = (
     "MetricNotComputed",
     "MetricPending",
     "MetricRollUp",
+    "MetricRollUpInput",
+    "MetricRollUpInputMetadataType0",
+    "MetricRollUpInputRollUpMetrics",
+    "MetricRollUpInputRollUpMetricsAdditionalPropertyType1",
     "MetricRollUpMetadataType0",
     "MetricRollUpRollUpMetrics",
     "MetricRollUpRollUpMetricsAdditionalPropertyType1",
@@ -1638,6 +2005,8 @@ __all__ = (
     "MetricSettingsResponse",
     "MetricsTestingAvailableColumnsRequest",
     "MetricSuccess",
+    "MetricSuccessInput",
+    "MetricSuccessInputMetadataType0",
     "MetricSuccessMetadataType0",
     "MetricThreshold",
     "MistralIntegration",
@@ -1681,6 +2050,47 @@ __all__ = (
     "OutputToxicityScorerType",
     "OutputTypeEnum",
     "OverrideAction",
+    "PartialExtendedAgentSpanRecord",
+    "PartialExtendedAgentSpanRecordAnnotationAggregates",
+    "PartialExtendedAgentSpanRecordAnnotationAgreement",
+    "PartialExtendedAgentSpanRecordAnnotations",
+    "PartialExtendedAgentSpanRecordAnnotationsAdditionalProperty",
+    "PartialExtendedAgentSpanRecordDatasetMetadata",
+    "PartialExtendedAgentSpanRecordFeedbackRatingInfo",
+    "PartialExtendedAgentSpanRecordFilesType0",
+    "PartialExtendedAgentSpanRecordMetricInfoType0",
+    "PartialExtendedAgentSpanRecordUserMetadata",
+    "PartialExtendedControlSpanRecord",
+    "PartialExtendedControlSpanRecordAnnotationAggregates",
+    "PartialExtendedControlSpanRecordAnnotationAgreement",
+    "PartialExtendedControlSpanRecordAnnotations",
+    "PartialExtendedControlSpanRecordAnnotationsAdditionalProperty",
+    "PartialExtendedControlSpanRecordDatasetMetadata",
+    "PartialExtendedControlSpanRecordFeedbackRatingInfo",
+    "PartialExtendedControlSpanRecordFilesType0",
+    "PartialExtendedControlSpanRecordMetricInfoType0",
+    "PartialExtendedControlSpanRecordUserMetadata",
+    "PartialExtendedHttpSpanRecord",
+    "PartialExtendedHttpSpanRecordAnnotationAggregates",
+    "PartialExtendedHttpSpanRecordAnnotationAgreement",
+    "PartialExtendedHttpSpanRecordAnnotations",
+    "PartialExtendedHttpSpanRecordAnnotationsAdditionalProperty",
+    "PartialExtendedHttpSpanRecordDatasetMetadata",
+    "PartialExtendedHttpSpanRecordFeedbackRatingInfo",
+    "PartialExtendedHttpSpanRecordFilesType0",
+    "PartialExtendedHttpSpanRecordMetricInfoType0",
+    "PartialExtendedHttpSpanRecordUserMetadata",
+    "PartialExtendedLlmSpanRecord",
+    "PartialExtendedLlmSpanRecordAnnotationAggregates",
+    "PartialExtendedLlmSpanRecordAnnotationAgreement",
+    "PartialExtendedLlmSpanRecordAnnotations",
+    "PartialExtendedLlmSpanRecordAnnotationsAdditionalProperty",
+    "PartialExtendedLlmSpanRecordDatasetMetadata",
+    "PartialExtendedLlmSpanRecordFeedbackRatingInfo",
+    "PartialExtendedLlmSpanRecordFilesType0",
+    "PartialExtendedLlmSpanRecordMetricInfoType0",
+    "PartialExtendedLlmSpanRecordToolsType0Item",
+    "PartialExtendedLlmSpanRecordUserMetadata",
     "PartialExtendedRetrieverSpanRecord",
     "PartialExtendedRetrieverSpanRecordAnnotationAggregates",
     "PartialExtendedRetrieverSpanRecordAnnotationAgreement",
@@ -1689,8 +2099,28 @@ __all__ = (
     "PartialExtendedRetrieverSpanRecordDatasetMetadata",
     "PartialExtendedRetrieverSpanRecordFeedbackRatingInfo",
     "PartialExtendedRetrieverSpanRecordFilesType0",
+    "PartialExtendedRetrieverSpanRecordInput",
+    "PartialExtendedRetrieverSpanRecordInputAnnotationAggregates",
+    "PartialExtendedRetrieverSpanRecordInputAnnotationAgreement",
+    "PartialExtendedRetrieverSpanRecordInputAnnotations",
+    "PartialExtendedRetrieverSpanRecordInputAnnotationsAdditionalProperty",
+    "PartialExtendedRetrieverSpanRecordInputDatasetMetadata",
+    "PartialExtendedRetrieverSpanRecordInputFeedbackRatingInfo",
+    "PartialExtendedRetrieverSpanRecordInputFilesType0",
+    "PartialExtendedRetrieverSpanRecordInputMetricInfoType0",
+    "PartialExtendedRetrieverSpanRecordInputUserMetadata",
     "PartialExtendedRetrieverSpanRecordMetricInfoType0",
     "PartialExtendedRetrieverSpanRecordUserMetadata",
+    "PartialExtendedSessionRecord",
+    "PartialExtendedSessionRecordAnnotationAggregates",
+    "PartialExtendedSessionRecordAnnotationAgreement",
+    "PartialExtendedSessionRecordAnnotations",
+    "PartialExtendedSessionRecordAnnotationsAdditionalProperty",
+    "PartialExtendedSessionRecordDatasetMetadata",
+    "PartialExtendedSessionRecordFeedbackRatingInfo",
+    "PartialExtendedSessionRecordFilesType0",
+    "PartialExtendedSessionRecordMetricInfoType0",
+    "PartialExtendedSessionRecordUserMetadata",
     "PartialExtendedToolSpanRecord",
     "PartialExtendedToolSpanRecordAnnotationAggregates",
     "PartialExtendedToolSpanRecordAnnotationAgreement",
@@ -1699,6 +2129,16 @@ __all__ = (
     "PartialExtendedToolSpanRecordDatasetMetadata",
     "PartialExtendedToolSpanRecordFeedbackRatingInfo",
     "PartialExtendedToolSpanRecordFilesType0",
+    "PartialExtendedToolSpanRecordInput",
+    "PartialExtendedToolSpanRecordInputAnnotationAggregates",
+    "PartialExtendedToolSpanRecordInputAnnotationAgreement",
+    "PartialExtendedToolSpanRecordInputAnnotations",
+    "PartialExtendedToolSpanRecordInputAnnotationsAdditionalProperty",
+    "PartialExtendedToolSpanRecordInputDatasetMetadata",
+    "PartialExtendedToolSpanRecordInputFeedbackRatingInfo",
+    "PartialExtendedToolSpanRecordInputFilesType0",
+    "PartialExtendedToolSpanRecordInputMetricInfoType0",
+    "PartialExtendedToolSpanRecordInputUserMetadata",
     "PartialExtendedToolSpanRecordMetricInfoType0",
     "PartialExtendedToolSpanRecordUserMetadata",
     "PartialExtendedTraceRecord",
@@ -1709,8 +2149,28 @@ __all__ = (
     "PartialExtendedTraceRecordDatasetMetadata",
     "PartialExtendedTraceRecordFeedbackRatingInfo",
     "PartialExtendedTraceRecordFilesType0",
+    "PartialExtendedTraceRecordInput",
+    "PartialExtendedTraceRecordInputAnnotationAggregates",
+    "PartialExtendedTraceRecordInputAnnotationAgreement",
+    "PartialExtendedTraceRecordInputAnnotations",
+    "PartialExtendedTraceRecordInputAnnotationsAdditionalProperty",
+    "PartialExtendedTraceRecordInputDatasetMetadata",
+    "PartialExtendedTraceRecordInputFeedbackRatingInfo",
+    "PartialExtendedTraceRecordInputFilesType0",
+    "PartialExtendedTraceRecordInputMetricInfoType0",
+    "PartialExtendedTraceRecordInputUserMetadata",
     "PartialExtendedTraceRecordMetricInfoType0",
     "PartialExtendedTraceRecordUserMetadata",
+    "PartialExtendedWorkflowSpanRecord",
+    "PartialExtendedWorkflowSpanRecordAnnotationAggregates",
+    "PartialExtendedWorkflowSpanRecordAnnotationAgreement",
+    "PartialExtendedWorkflowSpanRecordAnnotations",
+    "PartialExtendedWorkflowSpanRecordAnnotationsAdditionalProperty",
+    "PartialExtendedWorkflowSpanRecordDatasetMetadata",
+    "PartialExtendedWorkflowSpanRecordFeedbackRatingInfo",
+    "PartialExtendedWorkflowSpanRecordFilesType0",
+    "PartialExtendedWorkflowSpanRecordMetricInfoType0",
+    "PartialExtendedWorkflowSpanRecordUserMetadata",
     "PassthroughAction",
     "Payload",
     "Permission",

@@ -18696,7 +18696,7 @@ components:
       type: object
       required:
         - page_content
-      title: Document
+      title: DocumentInput
     Document-Output:
       properties:
         content:
@@ -20035,7 +20035,7 @@ components:
         - project_id
         - run_id
         - parent_id
-      title: ExtendedAgentSpanRecord
+      title: ExtendedAgentSpanRecordInput
     ExtendedAgentSpanRecord-Output:
       properties:
         type:
@@ -21195,7 +21195,7 @@ components:
         - project_id
         - run_id
         - parent_id
-      title: ExtendedControlSpanRecord
+      title: ExtendedControlSpanRecordInput
     ExtendedControlSpanRecord-Output:
       properties:
         type:
@@ -21942,7 +21942,7 @@ components:
         - project_id
         - run_id
         - parent_id
-      title: ExtendedHttpSpanRecord
+      title: ExtendedHttpSpanRecordInput
     ExtendedHttpSpanRecord-Output:
       properties:
         type:
@@ -23080,7 +23080,7 @@ components:
         - project_id
         - run_id
         - parent_id
-      title: ExtendedLlmSpanRecord
+      title: ExtendedLlmSpanRecordInput
     ExtendedLlmSpanRecord-Output:
       properties:
         type:
@@ -24148,7 +24148,7 @@ components:
         - project_id
         - run_id
         - parent_id
-      title: ExtendedRetrieverSpanRecord
+      title: ExtendedRetrieverSpanRecordInput
     ExtendedRetrieverSpanRecord-Output:
       properties:
         type:
@@ -25151,7 +25151,7 @@ components:
         - id
         - project_id
         - run_id
-      title: ExtendedSessionRecord
+      title: ExtendedSessionRecordInput
     ExtendedSessionRecord-Output:
       properties:
         type:
@@ -25820,7 +25820,7 @@ components:
         - project_id
         - run_id
         - parent_id
-      title: ExtendedToolSpanRecord
+      title: ExtendedToolSpanRecordInput
     ExtendedToolSpanRecord-Output:
       properties:
         type:
@@ -26826,7 +26826,7 @@ components:
         - trace_id
         - project_id
         - run_id
-      title: ExtendedTraceRecord
+      title: ExtendedTraceRecordInput
     ExtendedTraceRecord-Output:
       properties:
         type:
@@ -27907,7 +27907,7 @@ components:
         - project_id
         - run_id
         - parent_id
-      title: ExtendedWorkflowSpanRecord
+      title: ExtendedWorkflowSpanRecordInput
     ExtendedWorkflowSpanRecord-Output:
       properties:
         type:
@@ -28759,7 +28759,7 @@ components:
         - rating
         - created_at
         - created_by
-      title: FeedbackRatingDB
+      title: FeedbackRatingDBInput
     FeedbackRatingDB-Output:
       properties:
         explanation:
@@ -35949,7 +35949,7 @@ components:
       type: object
       required:
         - value
-      title: MetricRollUp
+      title: MetricRollUpInput
     MetricRollUp-Output:
       properties:
         status_type:
@@ -36365,7 +36365,7 @@ components:
       type: object
       required:
         - value
-      title: MetricSuccess
+      title: MetricSuccessInput
     MetricSuccess-Output:
       properties:
         status_type:
@@ -37792,7 +37792,7 @@ components:
           title: Agent Name
           description: Name of the agent.
       type: object
-      title: PartialExtendedAgentSpanRecord
+      title: PartialExtendedAgentSpanRecordInput
     PartialExtendedAgentSpanRecord-Output:
       properties:
         type:
@@ -38527,7 +38527,7 @@ components:
           description: Representative selector path for this control span. For composite
             controls, this is the primary selector path chosen for observability identity.
       type: object
-      title: PartialExtendedControlSpanRecord
+      title: PartialExtendedControlSpanRecordInput
     PartialExtendedControlSpanRecord-Output:
       properties:
         type:
@@ -39252,7 +39252,7 @@ components:
           title: Step Number
           description: Topological step number of the span.
       type: object
-      title: PartialExtendedHttpSpanRecord
+      title: PartialExtendedHttpSpanRecordInput
     PartialExtendedHttpSpanRecord-Output:
       properties:
         type:
@@ -39975,7 +39975,7 @@ components:
           title: Finish Reason
           description: Reason for finishing.
       type: object
-      title: PartialExtendedLlmSpanRecord
+      title: PartialExtendedLlmSpanRecordInput
     PartialExtendedLlmSpanRecord-Output:
       properties:
         type:
@@ -40643,7 +40643,7 @@ components:
           title: Step Number
           description: Topological step number of the span.
       type: object
-      title: PartialExtendedRetrieverSpanRecord
+      title: PartialExtendedRetrieverSpanRecordInput
     PartialExtendedRetrieverSpanRecord-Output:
       properties:
         type:
@@ -41299,7 +41299,7 @@ components:
             - type: 'null'
           title: Num Traces
       type: object
-      title: PartialExtendedSessionRecord
+      title: PartialExtendedSessionRecordInput
     PartialExtendedSessionRecord-Output:
       properties:
         type:
@@ -41959,7 +41959,7 @@ components:
           title: Tool Call Id
           description: ID of the tool call.
       type: object
-      title: PartialExtendedToolSpanRecord
+      title: PartialExtendedToolSpanRecordInput
     PartialExtendedToolSpanRecord-Output:
       properties:
         type:
@@ -42616,7 +42616,7 @@ components:
             span was missing
           default: false
       type: object
-      title: PartialExtendedTraceRecord
+      title: PartialExtendedTraceRecordInput
     PartialExtendedTraceRecord-Output:
       properties:
         type:
@@ -43324,7 +43324,7 @@ components:
           title: Step Number
           description: Topological step number of the span.
       type: object
-      title: PartialExtendedWorkflowSpanRecord
+      title: PartialExtendedWorkflowSpanRecordInput
     PartialExtendedWorkflowSpanRecord-Output:
       properties:
         type:
