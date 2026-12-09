@@ -323,10 +323,10 @@ span dataset attributes inherited by operations. A declaration on an already
 open root sets dataset fields only on the trace. Give span-level evaluators
 ground truth through the ordinary span dataset attributes.
 
-Declare trace fields before any parentless operation exports. A call with every field
-omitted still creates a declaration. A duplicate on that open trace logs a
-warning and returns `None`. This also applies when `@log` or an integration
-opened the SDK root.
+Declare trace fields before any parentless operation exports. On an SDK-owned
+trace, a call with every field omitted still creates an empty declaration.
+A duplicate declaration on that open trace logs a warning and returns
+`None`. This also applies when `@log` or an integration opened the SDK root.
 
 The `start_trace()` arguments `created_at`, `duration_ns`, and `external_id`
 are deprecated and ignored, including with an `ingestion_hook`. Actual operation
