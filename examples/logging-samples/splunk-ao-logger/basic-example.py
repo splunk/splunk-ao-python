@@ -1,8 +1,8 @@
-from splunk_ao import SplunkAOLogger
-from splunk_ao.config import SplunkAOConfig  # For displaying the log stream URL
-
 # Load environment variables from .env file
 from dotenv import load_dotenv
+
+from splunk_ao import SplunkAOLogger
+from splunk_ao.config import SplunkAOConfig  # For displaying the log stream URL
 
 load_dotenv()
 
@@ -13,7 +13,7 @@ logger = SplunkAOLogger()
 session_id = logger.start_session(name="Test session")
 
 # Start a new trace
-trace = logger.start_trace("Say this is a test")
+logger.start_trace(name="Basic logging example")
 
 # Add an LLM span to the trace
 logger.add_llm_span(
@@ -26,8 +26,8 @@ logger.add_llm_span(
     duration_ns=1000,
 )
 
-# Conclude the trace with the final output
-logger.conclude(output="Hello, this is a test", duration_ns=1000)
+# Close the trace after recording the LLM span.
+logger.conclude()
 
 
 # Show link to Splunk AO log stream

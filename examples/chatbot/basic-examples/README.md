@@ -36,7 +36,7 @@ logger = SplunkAOLogger(project="chatbot", agent_stream="test")
 client = openai.OpenAI(api_key=os.environ.get("OPENAI_API_KEY"))
 
 # Start a trace
-trace = logger.start_trace(input=prompt)
+logger.start_trace(name="Chat completion")
 
 # Record the start time
 start_time = time.time_ns()
@@ -62,7 +62,7 @@ logger.add_llm_span(
 )
 
 # Conclude the trace
-logger.conclude(output=response.choices[0].message.content.strip())
+logger.conclude()
 ```
 
 This approach gives you more control over what gets logged and when, allowing you to:
@@ -92,7 +92,7 @@ To run the examples, you'll need to:
     SPLUNK_AO_API_KEY=your-splunk-ao-api-key             # Your Splunk AO API key.
     SPLUNK_AO_PROJECT=your-splunk-ao-project-name        # Your Splunk AO project name.
     SPLUNK_AO_AGENT_STREAM=your-splunk-ao-log-stream       # The name of the log stream you want to use for logging.
-    
+
     # Provide the console url below if you are using a custom deployment, and not using app.galileo.ai
     # SPLUNK_AO_CONSOLE_URL=your-splunk-ao-console-url   # Optional if you are using a hosted version of Splunk AO
 
@@ -152,4 +152,4 @@ Each response receives a hallucination score from 0-10, where 0 means no halluci
 1. **Explicitly Instruct the Model**: Add clear instructions in your system prompt to avoid guessing and speculation.
 2. **Response Validation**: Implement automated validation using a judge model or other techniques.
 3. **Retrieval-Augmented Generation (RAG)**: Ground responses in verified sources.
-4. **Post-Processing Checks**: Run additional checks for factual accuracy before serving responses. 
+4. **Post-Processing Checks**: Run additional checks for factual accuracy before serving responses.

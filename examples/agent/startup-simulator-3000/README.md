@@ -206,8 +206,8 @@ cat .env
 
 ```bash
 # Change the port in app.py or kill the existing process
-# In app.py, change: app.run(debug=True, host='0.0.0.0', port=2021)
-# to: app.run(debug=True, host='0.0.0.0', port=2022)
+# In app.py, change: app.run(port=2021)
+# to: app.run(port=2022)
 ```
 
 **4. Splunk AO logging not working**
@@ -286,4 +286,4 @@ If you run into issues:
 
 **Happy Startup Pitching! 🚀**
 
-*Built with ❤️ and silliness for those exploring the world of AI*  
+*Built with ❤️ and silliness for those exploring the world of AI*

@@ -1,15 +1,18 @@
 import os
-from dotenv import load_dotenv
-from splunk_ao import openai, SplunkAOLogger
-from rich.console import Console
-from rich.panel import Panel
-from rich.markdown import Markdown
-import questionary
-import sys
-import faiss
-from sentence_transformers import SentenceTransformer
 import random
+import sys
 from time import perf_counter_ns
+from typing import TypedDict
+
+import faiss
+import questionary
+from dotenv import load_dotenv
+from rich.console import Console
+from rich.markdown import Markdown
+from rich.panel import Panel
+from sentence_transformers import SentenceTransformer
+
+from splunk_ao import SplunkAOLogger, openai
 
 load_dotenv()
 
@@ -21,16 +24,18 @@ logging_enabled = os.environ.get("SPLUNK_AO_API_KEY") is not None
 
 
 # Initialize Splunk AO logger
-logger = SplunkAOLogger(
-    project="chunk-utilization",
-    agent_stream="dev",
-)
+logger = SplunkAOLogger(project="chunk-utilization", agent_stream="dev")
 
 # Initialize OpenAI client
 client = openai.OpenAI(api_key=os.environ.get("OPENAI_API_KEY"))
 
 # Initialize the sentence transformer model
 encoder = SentenceTransformer("all-MiniLM-L6-v2")
+
+
+class RetrievedDocument(TypedDict):
+    content: str
+    metadata: dict[str, str]
 
 
 class DocumentStore:
@@ -41,7 +46,7 @@ class DocumentStore:
         self._initialize_documents()
         self._build_index()
 
-    def _initialize_documents(self):
+    def _initialize_documents(self) -> None:
         # Solar System documents
         self.documents.extend(
             [
@@ -61,22 +66,14 @@ class DocumentStore:
                     "text": (
                         "The four inner system planets—Mercury, Venus, Earth and Mars—are terrestrial planets, being composed primarily of rock and metal. The four giant planets of the outer system are substantially larger and more massive than the terrestrials. The two largest, Jupiter and Saturn, are gas giants, being composed mainly of hydrogen and helium; the next two, Uranus and Neptune, are ice giants."
                     ),
-                    "metadata": {
-                        "source": "astronomy_textbook",
-                        "category": "planetary systems",
-                        "relevance": "high",
-                    },
+                    "metadata": {"source": "astronomy_textbook", "category": "planetary systems", "relevance": "high"},
                 },
                 {
                     "id": "solar_system_3",
                     "text": (
                         "The history of Solar System observation dates back to ancient times when astronomers first noticed that certain lights moved across the sky in a different way than the fixed stars. Ancient Greeks called these lights 'planetai' or wanderers, giving rise to our modern term 'planet'."
                     ),
-                    "metadata": {
-                        "source": "astronomy_history",
-                        "category": "astronomy history",
-                        "relevance": "low",
-                    },
+                    "metadata": {"source": "astronomy_history", "category": "astronomy history", "relevance": "low"},
                 },
             ]
         )
@@ -89,11 +86,7 @@ class DocumentStore:
                     "text": (
                         "Photosynthesis is the process by which plants, algae, and certain bacteria convert light energy, typically from the Sun, into chemical energy in the form of glucose or other sugars. These organisms are called photoautotrophs since they can create their own food."
                     ),
-                    "metadata": {
-                        "source": "biology_textbook",
-                        "category": "cellular processes",
-                        "relevance": "high",
-                    },
+                    "metadata": {"source": "biology_textbook", "category": "cellular processes", "relevance": "high"},
                 },
                 {
                     "id": "photosynthesis_2",
@@ -111,11 +104,7 @@ class DocumentStore:
                     "text": (
                         "The evolution of photosynthesis occurred early in Earth's history, with the earliest photosynthetic organisms appearing between 3.4 and 2.9 billion years ago. This development dramatically changed Earth's atmosphere by introducing oxygen."
                     ),
-                    "metadata": {
-                        "source": "evolutionary_biology",
-                        "category": "evolution",
-                        "relevance": "low",
-                    },
+                    "metadata": {"source": "evolutionary_biology", "category": "evolution", "relevance": "low"},
                 },
             ]
         )
@@ -123,7 +112,7 @@ class DocumentStore:
         # Add more topics similarly...
         # (Blockchain, Renaissance, and Machine Learning documents would be added here)
 
-    def _build_index(self):
+    def _build_index(self) -> None:
         # Generate embeddings for all documents
         texts = [doc["text"] for doc in self.documents]
         self.document_embeddings = encoder.encode(texts)
@@ -133,15 +122,15 @@ class DocumentStore:
         self.index = faiss.IndexFlatL2(dimension)
         self.index.add(self.document_embeddings.astype("float32"))
 
-    def search(self, query: str, k: int = 3, mixed_relevance: bool = False) -> list:
+    def search(self, query: str, k: int = 3, mixed_relevance: bool = False) -> list[RetrievedDocument]:
         # Encode the query
         query_vector = encoder.encode([query])[0].reshape(1, -1)
 
         # Search the index
-        distances, indices = self.index.search(query_vector.astype("float32"), k)
+        _distances, indices = self.index.search(query_vector.astype("float32"), k)
 
         # Get the retrieved documents
-        retrieved_docs = []
+        retrieved_docs: list[RetrievedDocument] = []
         for idx in indices[0]:
             doc = self.documents[idx]
             retrieved_docs.append(
@@ -180,7 +169,7 @@ class DocumentStore:
 doc_store = DocumentStore()
 
 
-def retrieve_verbose_documents(query: str, mixed_relevance: bool = False):
+def retrieve_verbose_documents(query: str, mixed_relevance: bool = False) -> list[RetrievedDocument]:
     """
     Retrieves documents using FAISS vector similarity search.
     """
@@ -191,15 +180,12 @@ def retrieve_verbose_documents(query: str, mixed_relevance: bool = False):
         return documents
     except Exception as e:
         logger.add_retriever_span(
-            input=query,
-            output=str(e),
-            duration_ns=perf_counter_ns() - start_time,
-            status_code=500,
+            input=query, output=str(e), duration_ns=perf_counter_ns() - start_time, status_code=500
         )
         raise e
 
 
-def rag_with_poor_utilization(query: str, mixed_relevance: bool = False):
+def rag_with_poor_utilization(query: str, mixed_relevance: bool = False) -> str:
     """
     RAG implementation that demonstrates poor chunk utilization.
     """
@@ -210,12 +196,12 @@ def rag_with_poor_utilization(query: str, mixed_relevance: bool = False):
         # Format documents for the prompt
         formatted_docs = ""
         for i, doc in enumerate(documents):
-            formatted_docs += f"Document {i+1} (Source: {doc['metadata']['source']}, Relevance: {doc['metadata']['relevance']}):\n{doc['content']}\n\n"
+            formatted_docs += f"Document {i + 1} (Source: {doc['metadata']['source']}, Relevance: {doc['metadata']['relevance']}):\n{doc['content']}\n\n"
 
         # Basic prompt
         basic_prompt = f"""
         Answer the following question based on the provided documents.
-        
+
         Question: {query}
 
         Documents:
@@ -240,23 +226,16 @@ def rag_with_poor_utilization(query: str, mixed_relevance: bool = False):
             duration_ns=perf_counter_ns() - start_time,
         )
 
-        logger.conclude(output=result)
-        logger.flush()
-
         return result
     except Exception as e:
-        error_msg = f"Error generating response: {str(e)}"
+        error_msg = f"Error generating response: {e!s}"
         logger.add_llm_span(
-            input=query,
-            output=error_msg,
-            model="gpt-4",
-            duration_ns=perf_counter_ns() - start_time,
-            status_code=500,
+            input=query, output=error_msg, model="gpt-4", duration_ns=perf_counter_ns() - start_time, status_code=500
         )
         return error_msg
 
 
-def rag_with_better_utilization(query: str, mixed_relevance: bool = False):
+def rag_with_better_utilization(query: str, mixed_relevance: bool = False) -> str:
     """
     RAG implementation that demonstrates better chunk utilization.
     """
@@ -267,12 +246,12 @@ def rag_with_better_utilization(query: str, mixed_relevance: bool = False):
         # Format documents for the prompt
         formatted_docs = ""
         for i, doc in enumerate(documents):
-            formatted_docs += f"Document {i+1} (Source: {doc['metadata']['source']}, Relevance: {doc['metadata']['relevance']}):\n{doc['content']}\n\n"
+            formatted_docs += f"Document {i + 1} (Source: {doc['metadata']['source']}, Relevance: {doc['metadata']['relevance']}):\n{doc['content']}\n\n"
 
         # Enhanced prompt
         enhanced_prompt = f"""
-        Answer the following question based on the provided documents. 
-        
+        Answer the following question based on the provided documents.
+
         IMPORTANT INSTRUCTIONS:
         1. First, identify and extract the key facts and information from each document that are relevant to the question.
         2. Organize these key points in a structured way.
@@ -280,7 +259,7 @@ def rag_with_better_utilization(query: str, mixed_relevance: bool = False):
         4. Make sure to utilize all relevant information from the documents.
         5. If the documents contain information that directly answers the question, be sure to include it.
         6. Pay attention to the relevance score of each document and prioritize information from highly relevant sources.
-        
+
         Question: {query}
 
         Documents:
@@ -310,155 +289,124 @@ def rag_with_better_utilization(query: str, mixed_relevance: bool = False):
             duration_ns=perf_counter_ns() - start_time,
         )
 
-        logger.conclude(output=result)
-        logger.flush()
-
         return result
     except Exception as e:
-        error_msg = f"Error generating response: {str(e)}"
+        error_msg = f"Error generating response: {e!s}"
         logger.add_llm_span(
-            input=query,
-            output=error_msg,
-            model="gpt-4",
-            duration_ns=perf_counter_ns() - start_time,
-            status_code=500,
+            input=query, output=error_msg, model="gpt-4", duration_ns=perf_counter_ns() - start_time, status_code=500
         )
         return error_msg
 
 
-def main():
-    start_time = perf_counter_ns()
-    try:
-        # Start trace with a meaningful name, actual input will be added when we get the query
-        logger.start_trace(
-            name="Chunk Utilization Demo",
-            input=None,  # Will be set when we get the actual query
+def main() -> None:
+    console.print(
+        Panel.fit(
+            "[bold]Chunk Utilization RAG Demo[/bold]\nThis demo shows how RAG systems can struggle with verbose chunks and how to improve information extraction.",
+            title="Splunk AO RAG Challenge: Chunk Utilization",
+            border_style="blue",
         )
+    )
 
-        console.print(
-            Panel.fit(
-                "[bold]Chunk Utilization RAG Demo[/bold]\nThis demo shows how RAG systems can struggle with verbose chunks and how to improve information extraction.",
-                title="Splunk AO RAG Challenge: Chunk Utilization",
-                border_style="blue",
-            )
-        )
+    # Check environment setup
+    if logging_enabled:
+        console.print("[green]✅ Splunk AO logging is enabled[/green]")
+    else:
+        console.print("[yellow]⚠️ Splunk AO logging is disabled[/yellow]")
 
-        # Check environment setup
-        if logging_enabled:
-            console.print("[green]✅ Splunk AO logging is enabled[/green]")
-        else:
-            console.print("[yellow]⚠️ Splunk AO logging is disabled[/yellow]")
+    api_key = os.environ.get("OPENAI_API_KEY")
+    if api_key:
+        console.print("[green]✅ OpenAI API Key is set[/green]")
+    else:
+        console.print("[red]❌ OpenAI API Key is missing[/red]")
+        sys.exit(1)
 
-        api_key = os.environ.get("OPENAI_API_KEY")
-        if api_key:
-            console.print("[green]✅ OpenAI API Key is set[/green]")
-        else:
-            console.print("[red]❌ OpenAI API Key is missing[/red]")
-            sys.exit(1)
+    # Suggested queries
+    suggested_queries = [
+        "What are the planets in our solar system?",
+        "Explain the process of photosynthesis simply.",
+        "How does blockchain technology work?",
+        "What were the key characteristics of the Renaissance period?",
+        "What are the different types of machine learning?",
+    ]
 
-        # Suggested queries
-        suggested_queries = [
-            "What are the planets in our solar system?",
-            "Explain the process of photosynthesis simply.",
-            "How does blockchain technology work?",
-            "What were the key characteristics of the Renaissance period?",
-            "What are the different types of machine learning?",
-        ]
+    console.print(
+        "\n[bold yellow]Suggested queries (these will demonstrate the chunk utilization problem):[/bold yellow]"
+    )
+    for i, q in enumerate(suggested_queries):
+        console.print(f"[yellow]{i + 1}. {q}[/yellow]")
 
-        console.print("\n[bold yellow]Suggested queries (these will demonstrate the chunk utilization problem):[/bold yellow]")
-        for i, q in enumerate(suggested_queries):
-            console.print(f"[yellow]{i+1}. {q}[/yellow]")
+    # Choose workflow
+    workflow = questionary.select(
+        "Choose which workflow to run:",
+        choices=["Poor Chunk Utilization (Bad State)", "Improved Chunk Utilization (Good State)", "Exit"],
+    ).ask()
 
-        # Choose workflow
-        workflow = questionary.select(
-            "Choose which workflow to run:",
-            choices=[
-                "Poor Chunk Utilization (Bad State)",
-                "Improved Chunk Utilization (Good State)",
-                "Exit",
-            ],
+    if workflow in (None, "Exit"):
+        return
+
+    # Main interaction loop
+    while True:
+        # Get user query
+        query = questionary.text(
+            "Enter your question (or type a number 1-5 to use a suggested query):", validate=lambda text: len(text) > 0
         ).ask()
 
-        if workflow == "Exit":
-            return
+        if query is None or query.lower() in ["exit", "quit", "q"]:
+            break
 
-        # Main interaction loop
-        while True:
-            # Get user query
-            query = questionary.text(
-                "Enter your question (or type a number 1-5 to use a suggested query):",
-                validate=lambda text: len(text) > 0,
-            ).ask()
+        # Check if user entered a number for suggested queries
+        if query.isdigit() and 1 <= int(query) <= len(suggested_queries):
+            query = suggested_queries[int(query) - 1]
+            console.print(f"[bold]Using query:[/bold] {query}")
 
-            if query.lower() in ["exit", "quit", "q"]:
-                break
+        # Ask about mixed relevance
+        mixed_relevance = questionary.confirm(
+            "Would you like to include mixed relevance results (some less relevant documents)?", default=False
+        ).ask()
 
-            # Check if user entered a number for suggested queries
-            if query.isdigit() and 1 <= int(query) <= len(suggested_queries):
-                query = suggested_queries[int(query) - 1]
-                console.print(f"[bold]Using query:[/bold] {query}")
+        logger.start_trace(name="Chunk Utilization Demo")
+        logger.add_workflow_span(input=query, name=workflow)
+        start_time = perf_counter_ns()
 
-            # Update trace with actual query input
-            logger.conclude(output=None)  # End previous trace if any
-            logger.start_trace(name="Chunk Utilization Demo", input=query)
-
-            # Ask about mixed relevance
-            mixed_relevance = questionary.confirm(
-                "Would you like to include mixed relevance results (some less relevant documents)?",
-                default=False,
-            ).ask()
-
-            try:
-                # Display the retrieved context - using direct search without tracing
-                display_documents = doc_store.search(query, k=3, mixed_relevance=mixed_relevance)
-                console.print("\n[bold cyan]Retrieved Context (Verbose Chunks):[/bold cyan]")
-                for i, doc in enumerate(display_documents):
-                    relevance_color = "green" if doc["metadata"]["relevance"] == "high" else "yellow"
-                    console.print(
-                        Panel(
-                            f"[bold]Source:[/bold] {doc['metadata']['source']}\n[bold]Relevance:[/bold] [{relevance_color}]{doc['metadata']['relevance']}[/{relevance_color}]\n\n[dim]{doc['content']}[/dim]",
-                            title=f"Document {i+1} ({len(doc['content'])} characters)",
-                            border_style="cyan",
-                        )
+        try:
+            # Display the retrieved context - using direct search without tracing
+            display_documents = doc_store.search(query, k=3, mixed_relevance=mixed_relevance)
+            console.print("\n[bold cyan]Retrieved Context (Verbose Chunks):[/bold cyan]")
+            for i, doc in enumerate(display_documents):
+                relevance_color = "green" if doc["metadata"]["relevance"] == "high" else "yellow"
+                console.print(
+                    Panel(
+                        f"[bold]Source:[/bold] {doc['metadata']['source']}\n[bold]Relevance:[/bold] [{relevance_color}]{doc['metadata']['relevance']}[/{relevance_color}]\n\n[dim]{doc['content']}[/dim]",
+                        title=f"Document {i + 1} ({len(doc['content'])} characters)",
+                        border_style="cyan",
                     )
-
-                # Generate and display response based on chosen workflow
-                if workflow == "Poor Chunk Utilization (Bad State)":
-                    result = rag_with_poor_utilization(query, mixed_relevance=mixed_relevance)
-                    console.print("\n[bold red]Response with Poor Chunk Utilization:[/bold red]")
-                    console.print(Panel(Markdown(result), border_style="red"))
-                else:  # Improved Chunk Utilization
-                    result = rag_with_better_utilization(query, mixed_relevance=mixed_relevance)
-                    console.print("\n[bold green]Response with Improved Chunk Utilization:[/bold green]")
-                    console.print(Panel(Markdown(result), border_style="green"))
-
-                # Conclude this query's trace
-                logger.conclude(
-                    output=result,  # The result from either poor or better utilization
-                    duration_ns=perf_counter_ns() - start_time,
                 )
 
-                # Ask if user wants to continue
-                continue_session = questionary.confirm("Do you want to ask another question?", default=True).ask()
+            # Generate and display response based on chosen workflow
+            if workflow == "Poor Chunk Utilization (Bad State)":
+                result = rag_with_poor_utilization(query, mixed_relevance=mixed_relevance)
+                console.print("\n[bold red]Response with Poor Chunk Utilization:[/bold red]")
+                console.print(Panel(Markdown(result), border_style="red"))
+            else:  # Improved Chunk Utilization
+                result = rag_with_better_utilization(query, mixed_relevance=mixed_relevance)
+                console.print("\n[bold green]Response with Improved Chunk Utilization:[/bold green]")
+                console.print(Panel(Markdown(result), border_style="green"))
 
-                if not continue_session:
-                    break
+        except KeyboardInterrupt:
+            logger.conclude(status_code=500)
+            raise
+        except Exception as exc:
+            logger.conclude(output=str(exc), duration_ns=perf_counter_ns() - start_time, status_code=500)
+            console.print(f"[bold red]Error:[/bold red] {exc}")
+            continue
+        else:
+            logger.conclude(output=result, duration_ns=perf_counter_ns() - start_time)
+        finally:
+            logger.conclude()
+            logger.flush()
 
-            except Exception as e:
-                console.print(f"[bold red]Error:[/bold red] {str(e)}")
-
-        # Final conclusion of the demo
-        logger.conclude(
-            output="Demo completed successfully",
-            duration_ns=perf_counter_ns() - start_time,
-        )
-    except Exception as e:
-        logger.conclude(
-            output=f"Demo failed: {str(e)}",
-            duration_ns=perf_counter_ns() - start_time,
-            status_code=500,
-        )
-        raise e
+        if not questionary.confirm("Do you want to ask another question?", default=True).ask():
+            break
 
 
 if __name__ == "__main__":

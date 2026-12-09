@@ -1,6 +1,9 @@
 import asyncio
 import json
+import warnings
 from collections.abc import Generator
+from contextvars import copy_context
+from datetime import UTC, datetime
 from typing import Literal
 from unittest.mock import MagicMock, Mock, patch
 
@@ -15,6 +18,7 @@ from splunk_ao.exporter.span_transform import copy_span_for_export
 from splunk_ao.logger import SplunkAOLogger
 from splunk_ao.openai import _wrap
 from splunk_ao.openai.models import OpenAiModuleDefinition
+from splunk_ao.schema.content_blocks import TextContentBlock
 from splunk_ao.shared.exceptions import MissingConfigurationError
 from splunk_ao.utils.singleton import SplunkAOLoggerSingleton
 
@@ -65,6 +69,413 @@ def configure_o11y(monkeypatch: pytest.MonkeyPatch, *, ingest_token: bool = True
         monkeypatch.setenv("SPLUNK_AO_O11Y_TOKEN", "ingest-token")
     else:
         monkeypatch.delenv("SPLUNK_AO_O11Y_TOKEN", raising=False)
+
+
+def trace_attributes(span: ReadableSpan) -> dict:
+    return {key: value for key, value in span.attributes.items() if key.startswith("splunk_ao.trace.")}
+
+
+def test_frozen_trace_declaration_is_exported_on_parentless_siblings(
+    otlp_logger: SplunkAOLogger, recording_sink: RecordingSink
+) -> None:
+    # Given: an explicit trace declaration, separate from each operation's input
+    metadata = {"count": 3, "enabled": True, "missing": None}
+    tags = ["initial"]
+    dataset_metadata = {"row": 1}
+    envelope = otlp_logger.start_trace(
+        name="support",
+        metadata=metadata,
+        tags=tags,
+        dataset_input="question",
+        dataset_output="reference",
+        dataset_metadata=dataset_metadata,
+    )
+    metadata["count"] = 9
+    tags.append("later")
+    dataset_metadata["row"] = 2
+    ids = otlp_logger._otel_ids[envelope.id]
+    envelope.input = "changed envelope"
+    envelope.name = "changed name"
+
+    # When: direct siblings finish, including an enclosing operation with a child
+    otlp_logger.add_llm_span(input="actual prompt", output="answer", model="model")
+    otlp_logger.flush()
+    assert len(recording_sink.spans) == 1
+    otlp_logger.add_workflow_span(input="actual workflow input", name="workflow")
+    otlp_logger.add_llm_span(input="nested prompt", output="answer", model="model")
+    otlp_logger.conclude(output="done")
+    otlp_logger.conclude()
+
+    # Then: both parentless siblings carry the same snapshot.
+    first, nested, workflow = recording_sink.spans
+    expected = {
+        "splunk_ao.trace.schema_version": 1,
+        "splunk_ao.trace.name": "support",
+        "splunk_ao.trace.metadata": json.dumps({"count": "3", "enabled": "True", "missing": "None"}),
+        "splunk_ao.trace.tags": ("initial",),
+        "splunk_ao.trace.dataset.input": "question",
+        "splunk_ao.trace.dataset.output": "reference",
+        "splunk_ao.trace.dataset.metadata": json.dumps({"row": "1"}),
+    }
+    assert trace_attributes(first) == expected
+    assert trace_attributes(workflow) == expected
+    for operation in recording_sink.spans:
+        assert operation.attributes["splunk_ao.dataset.input"] == "question"
+        assert operation.attributes["splunk_ao.dataset.output"] == "reference"
+        assert json.loads(operation.attributes["splunk_ao.dataset.metadata"]) == {"row": "1"}
+    assert ids.trace_attributes == ()
+    assert trace_attributes(nested) == {}
+    assert json.loads(first.attributes["gen_ai.input.messages"])[0]["parts"][0]["content"] == "actual prompt"
+    assert workflow.name == "invoke_workflow workflow"
+    assert workflow.attributes["splunk_ao.span.name"] == "workflow"
+    assert first.parent is workflow.parent is None
+    assert first.context.trace_id == workflow.context.trace_id
+    assert nested.parent == workflow.context
+
+
+@pytest.mark.parametrize("span_type", ["workflow", "agent"])
+@pytest.mark.parametrize("output,redacted_output", [("answer", "safe"), ("", ""), (None, "safe"), ("answer", None)])
+def test_conclude_keeps_explicit_outputs_on_the_finishing_operation(
+    otlp_logger: SplunkAOLogger,
+    recording_sink: RecordingSink,
+    span_type: str,
+    output: str | None,
+    redacted_output: str | None,
+) -> None:
+    # Given: a declared trace with an earlier completed sibling and an active operation
+    envelope = otlp_logger.start_trace()
+    otlp_logger.add_llm_span(input="earlier", output="earlier answer", model="model")
+    add_span = otlp_logger.add_agent_span if span_type == "agent" else otlp_logger.add_workflow_span
+    add_span(input="operation input", name="operation")
+    snapshot = otlp_logger._otel_ids[envelope.id].trace_attributes
+
+    # When: the active operation concludes with explicit outputs, followed by another sibling
+    otlp_logger.conclude(output=output, redacted_output=redacted_output)
+    otlp_logger.add_llm_span(input="later", output="later answer", model="model")
+    with pytest.warns(DeprecationWarning, match=r"conclude\(\).*(output|redacted_output) is deprecated") as warnings:
+        otlp_logger.conclude(output="envelope only", redacted_output="envelope redacted")
+    assert len(warnings) == 2
+    assert all(warning.filename == __file__ for warning in warnings)
+
+    # Then: every parentless operation carries the declaration and keeps its own I/O.
+    earlier, operation, later = recording_sink.spans
+    assert trace_attributes(earlier) == dict(snapshot)
+    assert trace_attributes(operation) == trace_attributes(later) == dict(snapshot)
+    assert json.loads(operation.attributes["gen_ai.input.messages"])[0]["parts"][0]["content"] == "operation input"
+    if output is not None:
+        assert json.loads(operation.attributes["gen_ai.output.messages"])[0]["parts"][0]["content"] == output
+
+
+@pytest.mark.parametrize("declared", [False, True])
+def test_conclude_does_not_promote_nested_or_unmarked_operation_outputs(
+    otlp_logger: SplunkAOLogger, recording_sink: RecordingSink, declared: bool
+) -> None:
+    # Given: either a declared or an integration-owned envelope with nested operations
+    start_trace = otlp_logger.start_trace if declared else otlp_logger._start_trace_envelope
+    start_trace(input="trace input")
+    otlp_logger.add_workflow_span(input="outer")
+    otlp_logger.add_agent_span(input="inner")
+    # When: a nested operation ends, followed by a parent without explicit output
+    otlp_logger.conclude(output="nested result", redacted_output="nested redacted")
+    otlp_logger.conclude()
+    otlp_logger.conclude()
+    # Then: child output fallback never becomes an explicit trace-output declaration
+    assert len(recording_sink.spans) == 2
+    for span in recording_sink.spans:
+        assert "splunk_ao.trace.output" not in span.attributes
+        assert "splunk_ao.trace.redacted_output" not in span.attributes
+
+
+@pytest.mark.parametrize("explicit_empty", [False, True])
+def test_trace_declaration_preserves_presence(
+    otlp_logger: SplunkAOLogger, recording_sink: RecordingSink, explicit_empty: bool
+) -> None:
+    # Given/When: omitted fields or explicitly empty values
+    kwargs = dict(name="", metadata={}, tags=[], dataset_input="", dataset_output="", dataset_metadata={})
+    otlp_logger.start_trace(**(kwargs if explicit_empty else {}))
+    otlp_logger.add_llm_span(input="prompt", output="answer", model="model")
+    attributes = trace_attributes(recording_sink.spans[0])
+
+    # Then: model defaults never manufacture declared fields
+    assert attributes.pop("splunk_ao.trace.schema_version") == 1
+    assert attributes == (
+        {
+            "splunk_ao.trace.name": "",
+            "splunk_ao.trace.metadata": "{}",
+            "splunk_ao.trace.tags": (),
+            "splunk_ao.trace.dataset.input": "",
+            "splunk_ao.trace.dataset.output": "",
+            "splunk_ao.trace.dataset.metadata": "{}",
+        }
+        if explicit_empty
+        else {}
+    )
+
+
+def test_active_trace_redeclaration_does_not_mutate_state(
+    otlp_logger: SplunkAOLogger, recording_sink: RecordingSink
+) -> None:
+    # Given: an active declaration
+    envelope = otlp_logger.start_trace(name="original")
+    identity = dict(otlp_logger._otel_ids)
+    # When: a second declaration is attempted
+    with patch.object(otlp_logger._logger, "warning") as warning:
+        assert otlp_logger.start_trace(name="replacement") is None
+    # Then: original lifecycle and declaration remain intact
+    assert otlp_logger.current_parent() is envelope
+    assert otlp_logger._otel_ids == identity
+    warning.assert_called_once_with("Trace fields have already been declared in this execution context.")
+    otlp_logger.add_llm_span(input="prompt", output="answer", model="model")
+    assert recording_sink.spans[0].attributes["splunk_ao.trace.name"] == "original"
+
+
+@pytest.mark.parametrize("sampled", [False, True])
+@pytest.mark.parametrize("declaration", [{}, {"name": "ignored"}, {"tags": []}])
+def test_start_trace_does_not_declare_on_gateway_trace(
+    otlp_logger: SplunkAOLogger, recording_sink: RecordingSink, sampled: bool, declaration: dict
+) -> None:
+    upstream = trace.SpanContext(0x12345, 0x6789, True, trace.TraceFlags(int(sampled)), trace.TraceState())
+    token = context.attach(trace.set_span_in_context(trace.NonRecordingSpan(upstream)))
+    try:
+        with patch.object(otlp_logger._logger, "warning") as warning:
+            assert otlp_logger.start_trace(**declaration) is not None
+        if declaration:
+            warning.assert_called_once_with(
+                "start_trace() declaration skipped because this logger has no open root span."
+            )
+        else:
+            warning.assert_not_called()
+        otlp_logger.add_llm_span(input="continued", output="answer", model="model")
+        otlp_logger.conclude()
+        assert otlp_logger.current_parent() is None
+        assert trace.get_current_span().get_span_context() == upstream
+        assert len(recording_sink.spans) == (1 if sampled else 0)
+        if sampled:
+            assert all(span.context.trace_id == upstream.trace_id for span in recording_sink.spans)
+            assert all(span.parent == upstream for span in recording_sink.spans)
+            assert trace_attributes(recording_sink.spans[-1]) == {}
+    finally:
+        context.detach(token)
+
+
+def test_start_trace_does_not_declare_on_another_loggers_root(
+    otlp_logger: SplunkAOLogger, recording_sink: RecordingSink
+) -> None:
+    otlp_logger._start_trace_envelope()
+    root = otlp_logger.add_workflow_span(input="root")
+    upstream = trace.get_current_span().get_span_context()
+    other = SplunkAOLogger(project_id="project-id", agent_stream_id="log-stream-id", _sink=recording_sink)
+    try:
+        assert other.start_trace(name="ignored") is not None
+        other.add_llm_span(input="child", output="answer", model="model")
+        other.conclude()
+        assert trace.get_current_span().get_span_context() == upstream
+        assert otlp_logger.current_parent() is root
+        otlp_logger.conclude()
+        otlp_logger.conclude()
+
+        child, root_span = recording_sink.spans
+        assert child.parent == root_span.context
+        assert trace_attributes(child) == trace_attributes(root_span) == {}
+    finally:
+        other.terminate()
+
+
+def test_deprecated_start_trace_arguments_are_ignored(otlp_logger: SplunkAOLogger) -> None:
+    # Given/When: deprecated envelope identity and timing arguments
+    old_time = datetime(2000, 1, 1, tzinfo=UTC)
+    with pytest.warns(DeprecationWarning) as warnings:
+        envelope = otlp_logger.start_trace(created_at=old_time, duration_ns=42, external_id="business-id")
+    # Then: no user-supplied timing or external identity enters the envelope
+    assert len(warnings) == 3
+    assert envelope.created_at != old_time
+    assert envelope.metrics.duration_ns is None
+    assert envelope.external_id != "business-id"
+    assert "_trace_attributes" not in envelope.model_dump()
+
+
+def test_deprecated_trace_input_is_accepted_without_exporting_it(
+    otlp_logger: SplunkAOLogger, recording_sink: RecordingSink
+) -> None:
+    with pytest.warns(DeprecationWarning, match=r"start_trace\(\).*(input|redacted_input) is deprecated") as warnings:
+        otlp_logger.start_trace(input=[TextContentBlock(text="trace input")], redacted_input="safe trace input")
+    assert len(warnings) == 2
+    otlp_logger.add_llm_span(input="actual", output="answer", model="model")
+
+    [span] = recording_sink.spans
+    assert trace_attributes(span) == {"splunk_ao.trace.schema_version": 1}
+    assert json.loads(span.attributes["gen_ai.input.messages"])[0]["parts"][0]["content"] == "actual"
+
+
+def test_hook_keeps_explicit_envelope_io() -> None:
+    captured = []
+    logger = SplunkAOLogger(project_id="project-id", agent_stream_id="log-stream-id", ingestion_hook=captured.append)
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", DeprecationWarning)
+            envelope = logger.start_trace(input="trace input", redacted_input="safe input")
+            logger.add_llm_span(input="actual", output="answer", model="model")
+            logger.conclude(output="trace output", redacted_output="safe output")
+            logger.flush()
+
+        assert captured
+        assert (envelope.input, envelope.redacted_input) == ("trace input", "safe input")
+        assert (envelope.output, envelope.redacted_output) == ("trace output", "safe output")
+    finally:
+        logger.terminate()
+
+
+def test_independent_traces_and_execution_contexts_do_not_share_declarations(recording_sink: RecordingSink) -> None:
+    # Given: two execution contexts copied before either originates a declaration
+    first_context, second_context = copy_context(), copy_context()
+
+    def operation(name: str) -> int:
+        logger = SplunkAOLogger(project_id="project-id", agent_stream_id="log-stream-id", _sink=recording_sink)
+        try:
+            logger.start_trace(input=name, name=name)
+            logger.add_llm_span(input="actual", output="answer", model="model")
+            logger.conclude()
+            return recording_sink.spans[-1].context.trace_id
+        finally:
+            logger.terminate()
+
+    # When: independent calls run in those contexts, and again without an upstream parent
+    first_id = first_context.run(operation, "first")
+    second_id = second_context.run(operation, "second")
+    third_id = first_context.run(operation, "third")
+    # Then: identities and declarations remain independent
+    assert len({first_id, second_id, third_id}) == 3
+    assert [span.attributes["splunk_ao.trace.name"] for span in recording_sink.spans] == ["first", "second", "third"]
+
+
+@pytest.mark.parametrize("span_type", ["workflow", "agent"])
+def test_decorator_and_manual_calls_keep_upstream_parent(
+    otlp_logger: SplunkAOLogger, recording_sink: RecordingSink, span_type: str
+) -> None:
+    # Given: independent decorator calls within one upstream request
+    upstream = trace.SpanContext(0x2468, 0x1357, True, trace.TraceFlags(1), trace.TraceState())
+    token = context.attach(trace.set_span_in_context(trace.NonRecordingSpan(upstream)))
+
+    @log(span_type=span_type, params={"metadata": lambda _: {"source": "decorator"}, "tags": lambda _: ["operation"]})
+    def operation() -> str:
+        return "answer"
+
+    try:
+        with patch.object(splunk_ao_context, "get_logger_instance", return_value=otlp_logger):
+            # When: a manual declaration runs between two automatic calls under the same trace
+            operation()
+            assert otlp_logger.start_trace(name="ignored") is not None
+            otlp_logger.add_llm_span(input="actual", output="answer", model="model")
+            otlp_logger.conclude()
+            operation()
+        first, manual, continuation = recording_sink.spans
+        assert trace_attributes(first) == trace_attributes(manual) == trace_attributes(continuation) == {}
+        for span in (first, continuation):
+            assert json.loads(span.attributes["splunk_ao.metadata"])["source"] == "decorator"
+            assert span.attributes["splunk_ao.tags"] == ("operation",)
+        assert first.parent == manual.parent == continuation.parent == upstream
+    finally:
+        context.detach(token)
+
+
+def test_declaration_inside_nested_decorator_uses_open_root_operation(
+    otlp_logger: SplunkAOLogger, recording_sink: RecordingSink
+) -> None:
+    @log(span_type="workflow", params={"metadata": lambda _: {"scope": "operation"}})
+    def operation() -> str:
+        root = otlp_logger.current_parent()
+        otlp_logger.add_agent_span(input="nested", name="inner")
+        nested = otlp_logger.current_parent()
+        active_context = trace.get_current_span().get_span_context()
+        dataset_metadata = {"row": 1}
+
+        opened = otlp_logger.start_trace(
+            name="declared",
+            metadata={"scope": "trace"},
+            tags=["trace-tag"],
+            dataset_input="reference",
+            dataset_output="expected",
+            dataset_metadata=dataset_metadata,
+        )
+        dataset_metadata["row"] = 2
+        assert opened is None
+        assert otlp_logger.current_parent() is nested
+        assert trace.get_current_span().get_span_context() == active_context
+        assert len(otlp_logger.traces) == 1
+        assert otlp_logger.conclude() is root
+        return "answer"
+
+    with patch.object(splunk_ao_context, "get_logger_instance", return_value=otlp_logger):
+        assert operation() == "answer"
+
+    nested, root = recording_sink.spans
+    assert nested.parent == root.context
+    assert root.parent is None
+    assert trace_attributes(nested) == {}
+    assert trace_attributes(root) == {
+        "splunk_ao.trace.schema_version": 1,
+        "splunk_ao.trace.name": "declared",
+        "splunk_ao.trace.metadata": '{"scope": "trace"}',
+        "splunk_ao.trace.tags": ("trace-tag",),
+        "splunk_ao.trace.dataset.input": "reference",
+        "splunk_ao.trace.dataset.output": "expected",
+        "splunk_ao.trace.dataset.metadata": '{"row": "1"}',
+    }
+    assert json.loads(root.attributes["splunk_ao.metadata"])["scope"] == "operation"
+    assert otlp_logger.current_parent() is None
+
+
+@pytest.mark.parametrize("pending_first", [False, True])
+def test_start_trace_is_noop_after_any_root_operation_exports(
+    otlp_logger: SplunkAOLogger, recording_sink: RecordingSink, pending_first: bool
+) -> None:
+    envelope = otlp_logger._start_trace_envelope()
+    if pending_first:
+        otlp_logger.add_tool_span(input="query", output="result", name="pending")
+    otlp_logger.add_llm_span(input="earlier", output="earlier answer", model="model")
+    with patch.object(otlp_logger._logger, "warning") as warning:
+        assert otlp_logger.start_trace(name="too late") is None
+    assert otlp_logger.current_parent() is envelope
+    warning.assert_called_once_with("start_trace() declaration skipped because a root operation has already exported.")
+
+    otlp_logger.add_llm_span(input="actual", output="answer", model="model")
+    otlp_logger.conclude()
+    assert len(recording_sink.spans) == (3 if pending_first else 2)
+    assert all(trace_attributes(span) == {} and span.parent is None for span in recording_sink.spans)
+    assert len({span.context.trace_id for span in recording_sink.spans}) == 1
+
+
+def test_internal_envelope_preserves_timing_without_declaration(
+    otlp_logger: SplunkAOLogger, recording_sink: RecordingSink
+) -> None:
+    # Given/When: integration bookkeeping supplies an internal timestamp
+    created_at = datetime(2000, 1, 1, tzinfo=UTC)
+    envelope = otlp_logger._start_trace_envelope(input="automatic", created_at=created_at, duration_ns=42)
+    otlp_logger.add_llm_span(input="actual", output="answer", model="model")
+    # Then: private timing remains supported without originating trace fields
+    assert envelope.created_at == created_at
+    assert envelope.metrics.duration_ns == 42
+    assert trace_attributes(recording_sink.spans[0]) == {}
+
+
+def test_hook_payload_excludes_private_declaration_and_preserves_dispatch() -> None:
+    # Given: legacy hook egress, with the same supplied manual fields
+    hook = Mock()
+    logger = SplunkAOLogger(project_id="project-id", agent_stream_id="log-stream-id", ingestion_hook=hook)
+    try:
+        envelope = logger.start_trace(input="question", name="support", metadata={"count": 3})
+        logger.add_llm_span(input="prompt", output="answer", model="model")
+        logger.conclude(output="done")
+        # When: completed legacy payloads are dispatched
+        logger.flush()
+        # Then: normal envelope fields remain, with no wire snapshot leaking into models
+        hook.assert_called_once()
+        assert envelope.input == "question"
+        assert envelope.user_metadata == {"count": "3"}
+        assert "_trace_attributes" not in envelope.model_dump()
+        assert "splunk_ao.trace." not in json.dumps(envelope.model_dump(mode="json"))
+    finally:
+        logger.terminate()
 
 
 def test_complete_leaf_is_enqueued_before_flush(otlp_logger: SplunkAOLogger, recording_sink: RecordingSink) -> None:
@@ -202,6 +613,7 @@ def test_agent_inherits_last_llm_output_and_finish_reason(
         output = json.loads(span.attributes["gen_ai.output.messages"])
         assert output[0]["parts"] == [{"type": "text", "content": "answer"}]
         assert output[0]["finish_reason"] == "stop"
+        assert "splunk_ao.trace.output" not in span.attributes
     assert recording_sink.spans[0].attributes["gen_ai.response.finish_reasons"] == ("stop",)
 
 
@@ -294,6 +706,25 @@ def test_llm_span_per_modality_tokens_reach_exported_attributes(
     assert attributes["gen_ai.usage.image.output_tokens"] == 0
 
 
+@pytest.mark.parametrize("redacted_output", [None, ["[REDACTED]"], []])
+def test_retriever_exports_redacted_documents_only_when_supplied(
+    otlp_logger: SplunkAOLogger, recording_sink: RecordingSink, redacted_output: list[str] | None
+) -> None:
+    otlp_logger.start_trace(name="retrieval")
+    otlp_logger.add_retriever_span(input="query", output=["document"], redacted_output=redacted_output)
+    otlp_logger.conclude()
+
+    (span,) = recording_sink.spans
+    attrs = span.attributes or {}
+    assert json.loads(attrs["gen_ai.retrieval.documents"]) == [{"content": "document", "metadata": {}}]
+    if redacted_output is None:
+        assert "splunk_ao.redacted_output" not in attrs
+    else:
+        assert json.loads(attrs["splunk_ao.redacted_output"]) == [
+            {"content": document, "metadata": {}} for document in redacted_output
+        ]
+
+
 @pytest.mark.parametrize(("leaf_kind", "leaf_operation"), [("tool", "execute_tool"), ("retriever", "retrieval")])
 def test_pending_leaf_emits_when_trace_envelope_is_released(
     otlp_logger: SplunkAOLogger, recording_sink: RecordingSink, leaf_kind: str, leaf_operation: str
@@ -311,7 +742,10 @@ def test_pending_leaf_emits_when_trace_envelope_is_released(
     otlp_logger.conclude(output="answer")
 
     assert operation_names(recording_sink.spans) == ["chat", leaf_operation]
-    assert all(span.parent is None for span in recording_sink.spans)
+    llm, sibling = recording_sink.spans
+    assert llm.parent is sibling.parent is None
+    assert llm.context.trace_id == sibling.context.trace_id
+    assert trace_attributes(llm) == trace_attributes(sibling) == {"splunk_ao.trace.schema_version": 1}
     assert otlp_logger._otel_ids == {}
 
 
@@ -339,13 +773,17 @@ def test_conclude_all_emits_each_open_parent_once(otlp_logger: SplunkAOLogger, r
     otlp_logger.add_workflow_span(input="workflow")
     otlp_logger.add_llm_span(input="prompt", output="answer", model="gpt-5")
 
-    otlp_logger.conclude(output="done", conclude_all=True)
+    with pytest.warns(DeprecationWarning, match=r"conclude\(\) output is deprecated"):
+        otlp_logger.conclude(output="done", conclude_all=True)
 
     llm_span, workflow_span = recording_sink.spans
     assert operation_names(recording_sink.spans) == ["chat", "invoke_workflow"]
     assert llm_span.parent == workflow_span.context
     assert workflow_span.parent is None
     assert all(span.context != envelope_context and span.parent != envelope_context for span in recording_sink.spans)
+    assert json.loads(workflow_span.attributes["gen_ai.output.messages"])[0]["parts"][0]["content"] == "done"
+    assert "splunk_ao.trace.output" not in workflow_span.attributes
+    assert "splunk_ao.trace.output" not in llm_span.attributes
     assert otlp_logger._otel_ids == {}
 
 
@@ -355,16 +793,16 @@ def test_top_level_span_inherits_external_upstream_parent(recording_sink: Record
     token = context.attach(remote_context)
     logger = SplunkAOLogger(project_id="project-id", agent_stream_id="log-stream-id", _sink=recording_sink)
     try:
-        root = logger.start_trace(input="question")
-        envelope_context = logger._otel_ids[root.id].span_context
+        assert logger.start_trace(name="remote continuation") is not None
         logger.add_llm_span(input="prompt", output="answer", model="gpt-5")
-        logger.conclude(output="answer")
+        logger.conclude()
 
         [llm_span] = recording_sink.spans
         assert llm_span.context is not None
         assert llm_span.context.trace_id == upstream_context.trace_id
         assert llm_span.parent == upstream_context
-        assert llm_span.parent != envelope_context
+        assert trace_attributes(llm_span) == {}
+        assert trace.get_current_span().get_span_context() == upstream_context
     finally:
         logger.terminate()
         context.detach(token)

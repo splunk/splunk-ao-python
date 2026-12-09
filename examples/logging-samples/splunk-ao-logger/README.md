@@ -82,9 +82,9 @@ Run the redaction example:
 python redaction-example.py
 ```
 
-This example logs traces with `redacted_input` (input excluding sensitive info such as social security numbers or email adddresses).
-
-The optional parameters `redacted_input` and `redacted_output` can be provided to [`SplunkAOLogger`](https://agent-observability-docs.splunk.com/sdk-api/python/reference/logger/logger) methods such as [`start_trace`](https://agent-observability-docs.splunk.com/sdk-api/python/reference/logger/logger#start_trace) and [`add_retriever_span`](https://agent-observability-docs.splunk.com/sdk-api/python/reference/logger/logger#add_retriever_span).
+This example sets `redacted_input` on a workflow span to mask parts of its input.
+For OTLP, set `redacted_input` and `redacted_output` on operation spans. The
+backend derives the trace's redacted I/O from those spans.
 
 The example's expected output includes an export of logged traces, as well as the Splunk AO URL of the log stream. Go to this URL in your browser to confirm the logged data.
 

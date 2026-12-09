@@ -68,6 +68,32 @@ internal trace/step model. Stable OTel context is associated with actual operati
 OTel spans; the `LoggedTrace` envelope remains an internal lifecycle container and must not become a wire span.
 An explicit display name is carried as `splunk_ao.span.name`. The converter keeps the existing GenAI `Span.name`.
 
+The first explicit OTLP `start_trace()` freezes supplied name, metadata, tags, and dataset input, output, and metadata.
+The snapshot contains `splunk_ao.trace.schema_version=1`, scalar text for dataset input and output, and JSON objects
+with string values for both metadata maps. The logger stores the snapshot on the open SDK root or its internal
+envelope. For a trace started by the logger, direct operations remain parentless siblings with the same trace ID
+and export the same snapshot. Nested operations retain their parent. Go ingestion applies the snapshot when building
+the trace record. The SDK skips a first declaration once any parentless operation has exported.
+
+The backend derives trace timing and operation I/O from real spans. Explicit input and redacted input to
+`start_trace()`, and explicit output and redacted output to `conclude()` when closing a manually started trace, are
+deprecated on the OTLP path. Hook-backed loggers still accept envelope I/O. Operation I/O, including redacted content,
+uses the span's existing attributes. Dataset fields specified when opening an envelope continue to be inherited as
+ordinary `splunk_ao.dataset.*` span attributes.
+
+`add_retriever_span()` converts supplied results to documents for `gen_ai.retrieval.documents`. It leaves
+`redacted_output` unset when omitted or `None`, so conversion omits `splunk_ao.redacted_output`. An explicit
+empty list exports as JSON `[]`.
+
+Internal integrations and decorators use unmarked `_start_trace_envelope()` bookkeeping. The low-level `add_trace()`
+and single-LLM convenience path remain unmarked. Hook-backed loggers retain the existing envelope lifecycle and
+payload. Deprecated public `start_trace()` timing and external-ID arguments are ignored. Private integration timing
+and actual operation timing remain supported.
+
+The open SDK root or envelope holds the declaration for duplicate detection. `start_trace()` warns on duplicates
+or when it skips supplied fields because the logger has no open root. If the logger has no local scope,
+it still opens an unmarked envelope so downstream operations can inherit the upstream trace ID and sampling.
+
 Do not bypass this path when extending an existing handler. It centralizes lifecycle behavior, content conversion,
 session handling, and compatibility hooks. Conversion changes must cover workflow, agent, LLM, tool, retriever, and
 Agent Control kinds that they affect.

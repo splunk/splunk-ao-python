@@ -1,9 +1,10 @@
 import os
 import time
-import openai  # Using the standard OpenAI library
-from splunk_ao import SplunkAOLogger  # Import SplunkAOLogger for logging
 
+import openai  # Using the standard OpenAI library
 from dotenv import load_dotenv
+
+from splunk_ao import SplunkAOLogger  # Import SplunkAOLogger for logging
 
 load_dotenv()
 
@@ -11,10 +12,7 @@ load_dotenv()
 logger = SplunkAOLogger(project="chatbot", agent_stream="test")
 
 # Initialize the standard OpenAI client
-client = openai.OpenAI(
-    api_key=os.environ.get("OPENAI_API_KEY"),
-    organization=os.environ.get("OPENAI_ORGANIZATION"),
-)
+client = openai.OpenAI(api_key=os.environ.get("OPENAI_API_KEY"), organization=os.environ.get("OPENAI_ORGANIZATION"))
 
 # Start a trace
 # prompt = f"Explain the following topic succinctly: Newton's First Law"
@@ -23,16 +21,13 @@ prompt = """
 	2.	Do not add any additional sentences, examples, parentheses, bullet points, or further clarifications.
 	3.	Your answer must be exactly one sentence and must not exceed 15 words.
 """
-trace = logger.start_trace(input=prompt)
+logger.start_trace(name="Chat completion")
 
 # Record the start time for the LLM call
 start_time = time.time_ns()
 
 # Make the OpenAI API call directly
-response = client.chat.completions.create(
-    model="gpt-4o",
-    messages=[{"role": "system", "content": prompt}],
-)
+response = client.chat.completions.create(model="gpt-4o", messages=[{"role": "system", "content": prompt}])
 
 # Record the end time for the LLM call
 end_time = time.time_ns()
@@ -52,7 +47,7 @@ logger.add_llm_span(
 )
 
 # Conclude the trace
-logger.conclude(output=response_content)
+logger.conclude()
 
 # Print the response
 print(response_content)

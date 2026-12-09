@@ -826,9 +826,11 @@ class SplunkAODecorator:
                 if not isinstance(trace, Trace):
                     raise RuntimeError("Active Splunk AO operation does not have a trace root")
             else:
-                trace = client_instance.start_trace(
+                trace = client_instance._start_trace_envelope(
                     input=input_,
                     name=name,
+                    metadata=span_params.get("metadata"),
+                    tags=span_params.get("tags"),
                     # TODO: add dataset_row_id
                     dataset_input=dataset_record.input if dataset_record else None,
                     dataset_output=dataset_record.output if dataset_record else None,
@@ -856,10 +858,21 @@ class SplunkAODecorator:
                 if span_type == "agent":
                     agent_type = span_params.get("agent_type")
                     span = client_instance.add_agent_span(
-                        input=input_, name=name, agent_type=agent_type, created_at=created_at
+                        input=input_,
+                        name=name,
+                        agent_type=agent_type,
+                        created_at=created_at,
+                        metadata=span_params.get("metadata"),
+                        tags=span_params.get("tags"),
                     )
                 else:
-                    span = client_instance.add_workflow_span(input=input_, name=name, created_at=created_at)
+                    span = client_instance.add_workflow_span(
+                        input=input_,
+                        name=name,
+                        created_at=created_at,
+                        metadata=span_params.get("metadata"),
+                        tags=span_params.get("tags"),
+                    )
                 if span is not None and span_params.get("_name_is_explicit") is False:
                     client_instance._set_otel_display_name(span, None)
                 _get_or_init_list(_span_stack_context).append(span)

@@ -4,12 +4,14 @@ Hallucination Demo Helpers
 Log intentional hallucinations to Splunk Agent Observability for demos.
 Examples are defined in config.yaml under `demo_hallucinations`.
 """
+
 import logging
 import os
-from typing import Any, List, Optional, Union
+from typing import Any
+
+from langchain_core.messages import AIMessage, HumanMessage
 
 from splunk_ao import SplunkAOLogger
-from langchain_core.messages import AIMessage, HumanMessage
 
 logger = logging.getLogger(__name__)
 
@@ -18,12 +20,12 @@ def log_hallucination(
     project_name: str,
     agent_stream: str,
     question: str,
-    context_docs: List[str],
+    context_docs: list[str],
     hallucinated_answer: str,
     model: str = "gpt-4o",
     session_name: str = "Hallucination Demo",
-    external_session_id: Optional[str] = None,
-    existing_logger: Optional[Union[SplunkAOLogger, Any]] = None,
+    external_session_id: str | None = None,
+    existing_logger: SplunkAOLogger | Any | None = None,
 ) -> bool:
     """
     Log a hallucination trace to Splunk AO for demonstration purposes.
@@ -31,11 +33,7 @@ def log_hallucination(
     Creates a trace with a retriever span (real context) and an LLM span (wrong answer).
     """
     try:
-        logger.info(
-            "Logging hallucination to project: %s, agent stream: %s",
-            project_name,
-            agent_stream,
-        )
+        logger.info("Logging hallucination to project: %s, agent stream: %s", project_name, agent_stream)
 
         if existing_logger:
             logger.info("Using existing Splunk AO session for hallucination demo")
@@ -50,25 +48,13 @@ def log_hallucination(
         if external_session_id:
             splunk_ao_logger.set_session(external_session_id)
 
-        splunk_ao_logger.start_trace(
-            input=question,
-            name="Hallucination Demo",
-        )
+        splunk_ao_logger.start_trace(name="Hallucination Demo")
 
-        # Wrap spans in a workflow so the console shows "Hallucination Demo" as the
-        # root name — splunk-ao OTel converter derives span names from type+model for
-        # LLM spans, ignoring name=, so a workflow span is needed as the visible root.
-        splunk_ao_logger.add_workflow_span(
-            input=question,
-            name="Hallucination Demo",
-        )
+        # The workflow holds the overall question and answer.
+        splunk_ao_logger.add_workflow_span(input=question, name="Hallucination Demo")
 
         splunk_ao_logger.add_retriever_span(
-            input=question,
-            output=context_docs,
-            name="RAG Retrieval",
-            duration_ns=int(1.3e8),
-            status_code=200,
+            input=question, output=context_docs, name="RAG Retrieval", duration_ns=int(1.3e8), status_code=200
         )
 
         context_text = "\n\n".join(context_docs)
@@ -94,17 +80,8 @@ Question: {question}"""
         )
 
         # Conclude the workflow span, then the trace
-        splunk_ao_logger.conclude(
-            output=hallucinated_answer,
-            duration_ns=int(2.5e8),
-            status_code=200,
-        )
-
-        splunk_ao_logger.conclude(
-            output=hallucinated_answer,
-            duration_ns=int(2.5e8),
-            status_code=200,
-        )
+        splunk_ao_logger.conclude(output=hallucinated_answer, duration_ns=int(2.5e8), status_code=200)
+        splunk_ao_logger.conclude()
 
         logger.info("Successfully logged hallucination to project: %s", project_name)
         return True
@@ -117,8 +94,8 @@ Question: {question}"""
 def log_demo_hallucination(
     config: dict,
     hallucination_index: int = 0,
-    existing_logger: Optional[Union[SplunkAOLogger, Any]] = None,
-    session_id: Optional[str] = None,
+    existing_logger: SplunkAOLogger | Any | None = None,
+    session_id: str | None = None,
 ) -> bool:
     """Log a demo hallucination from config.yaml to Splunk AO."""
     project_name = os.getenv("SPLUNK_AO_PROJECT", "healthcare-assistant")
@@ -160,12 +137,9 @@ def log_demo_hallucination(
     )
 
 
-def add_hallucination_interaction_to_chat(
-    config: dict,
-    hallucination_index: int = 0,
-) -> None:
+def add_hallucination_interaction_to_chat(config: dict, hallucination_index: int = 0) -> None:
     """Append the demo hallucination Q&A pair to the Streamlit chat history."""
-    import streamlit as st
+    import streamlit as st  # noqa: PLC0415 - only the chat UI needs Streamlit
 
     hallucinations = config.get("demo_hallucinations", [])
     if not hallucinations:
@@ -184,9 +158,5 @@ def add_hallucination_interaction_to_chat(
     if "messages" not in st.session_state:
         st.session_state.messages = []
 
-    st.session_state.messages.append(
-        {"message": HumanMessage(content=question), "agent": "user"}
-    )
-    st.session_state.messages.append(
-        {"message": AIMessage(content=answer), "agent": "assistant"}
-    )
+    st.session_state.messages.append({"message": HumanMessage(content=question), "agent": "user"})
+    st.session_state.messages.append({"message": AIMessage(content=answer), "agent": "assistant"})
