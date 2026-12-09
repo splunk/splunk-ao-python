@@ -16,8 +16,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Use the return value of OTLP `start_trace()` to tell whether it opened a local envelope. Call `conclude()`
   to close the envelope when one is returned. With an existing SDK-owned scope, `start_trace()` returns
-  `None`. It warns when a declaration already exists or the logger has no open root to declare on. Manual
-  operations under an upstream root still have a local envelope to close.
+  `None`. It warns when a declaration already exists or it skips supplied fields because the logger has no open root.
+  A bare call under an upstream root can open a local envelope without a warning.
 
 ### Deprecated
 

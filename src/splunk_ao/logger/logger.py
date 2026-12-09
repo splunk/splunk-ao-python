@@ -1155,8 +1155,9 @@ class SplunkAOLogger(TracesLogger):
         trace, the call opens a local envelope for the caller to close with
         ``conclude()``.
         If this logger does not own an open root for the active trace, the call
-        warns and skips the declaration. It opens a local envelope if this logger
-        has no current parent. Hook-backed loggers retain their lifecycle.
+        skips any supplied declaration fields and warns when it does so.
+        It opens a local envelope if this logger has no current parent.
+        Hook-backed loggers retain their lifecycle.
 
         Parameters
         ----------
@@ -1239,7 +1240,9 @@ class SplunkAOLogger(TracesLogger):
 
         attributes: TraceAttributes = ()
         if not self._ingestion_hook and root is None and otel_trace.get_current_span().get_span_context().is_valid:
-            self._logger.warning("start_trace() declaration skipped because this logger has no open root span.")
+            declaration_fields = (name, metadata, tags, dataset_input, dataset_output, dataset_metadata)
+            if any(value is not None for value in declaration_fields):
+                self._logger.warning("start_trace() declaration skipped because this logger has no open root span.")
             if current_parent is not None:
                 return None
         elif not self._ingestion_hook:

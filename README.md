@@ -307,9 +307,10 @@ When the SDK already owns an open root, `start_trace()` sets its fields and
 returns `None`. The code that opened the root still owns its lifecycle.
 
 When the logger has no open root in the active trace, `start_trace()` logs a
-warning and skips the declaration. If the logger has no local scope, it opens
-one for operations such as `add_llm_span()` and returns it for the caller to
-close with `conclude()`. Those operations join the existing trace.
+warning only if it skips supplied declaration fields. If the logger has no
+local scope, it opens one for operations such as `add_llm_span()` and returns
+it for the caller to close with `conclude()`. Those operations join the
+existing trace.
 
 Supply actual input, output, and any redacted versions on operation spans.
 The backend derives the trace's operation I/O from its real spans. For OTLP,

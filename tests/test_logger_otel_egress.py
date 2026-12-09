@@ -230,15 +230,21 @@ def test_active_trace_redeclaration_does_not_mutate_state(
 
 
 @pytest.mark.parametrize("sampled", [False, True])
+@pytest.mark.parametrize("declaration", [{}, {"name": "ignored"}, {"tags": []}])
 def test_start_trace_does_not_declare_on_gateway_trace(
-    otlp_logger: SplunkAOLogger, recording_sink: RecordingSink, sampled: bool
+    otlp_logger: SplunkAOLogger, recording_sink: RecordingSink, sampled: bool, declaration: dict
 ) -> None:
     upstream = trace.SpanContext(0x12345, 0x6789, True, trace.TraceFlags(int(sampled)), trace.TraceState())
     token = context.attach(trace.set_span_in_context(trace.NonRecordingSpan(upstream)))
     try:
         with patch.object(otlp_logger._logger, "warning") as warning:
-            assert otlp_logger.start_trace(name="ignored") is not None
-        warning.assert_called_once_with("start_trace() declaration skipped because this logger has no open root span.")
+            assert otlp_logger.start_trace(**declaration) is not None
+        if declaration:
+            warning.assert_called_once_with(
+                "start_trace() declaration skipped because this logger has no open root span."
+            )
+        else:
+            warning.assert_not_called()
         otlp_logger.add_llm_span(input="continued", output="answer", model="model")
         otlp_logger.conclude()
         assert otlp_logger.current_parent() is None

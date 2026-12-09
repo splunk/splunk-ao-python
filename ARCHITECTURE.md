@@ -90,8 +90,8 @@ and single-LLM convenience path remain unmarked. Hook-backed loggers retain the 
 payload. Deprecated public `start_trace()` timing and external-ID arguments are ignored. Private integration timing
 and actual operation timing remain supported.
 
-The open SDK root or envelope holds the declaration for duplicate detection. `start_trace()` warns and skips the
-declaration when a declaration already exists or the logger has no open root. If the logger has no local scope,
+The open SDK root or envelope holds the declaration for duplicate detection. `start_trace()` warns on duplicates
+or when it skips supplied fields because the logger has no open root. If the logger has no local scope,
 it still opens an unmarked envelope so downstream operations can inherit the upstream trace ID and sampling.
 
 Do not bypass this path when extending an existing handler. It centralizes lifecycle behavior, content conversion,
