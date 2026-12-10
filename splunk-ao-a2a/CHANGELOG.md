@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed
+
+- Require `splunk-ao` 0.8.2 or later for compatibility with the OpenTelemetry HTTP exporter.
+
 ### Fixed
 
 - Install `opentelemetry-instrumentation` as a runtime dependency so `A2AInstrumentor` imports on a clean install.

@@ -92,6 +92,8 @@ The OTLP HTTP exporter requires OpenTelemetry 1.45.2 or later. The SDK observes 
 transport and reports unfollowed redirects as failures. For Requests, the SDK passes a configured OTLP CA bundle per
 request so it takes precedence over the Requests CA environment variables. The upstream session handles proxy and
 client certificate configuration, and OpenTelemetry handles retries and shutdown.
+If the private transport hook is unavailable, the SDK delegates export to OpenTelemetry and reports acknowledgement
+health as unknown.
 
 ### Distributed context and HTTP transports
 

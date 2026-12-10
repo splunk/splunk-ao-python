@@ -15,10 +15,8 @@ classifiers = [
     "Programming Language :: Python :: 3.14",
 ]
 dependencies = [
-    "splunk-ao>=0.1.0,<1.0.0",
+    "splunk-ao>=0.8.2,<1.0.0",
     "google-adk>=2.14.0,<3.0.0",
-    # Keep the secure exporter floor even when upgrading alongside an older root SDK.
-    "opentelemetry-exporter-otlp-proto-http>=1.45.2,<2.0.0",
 ]
 
 [project.urls]
@@ -140,7 +138,6 @@ dev = [
     "ruff>=0.12.3",
     "mypy>=1.16.0",
     "coverage>=7.9.2",
-    "splunk-ao>=0.1.0,<1.0.0",
     "galileo-core[testing]>=3.82.0",
     # 1.13.0 is the only stable release and is yanked; >=1.12.0a0 opts this package into
     # pre-releases so uv picks the latest non-yanked version automatically.

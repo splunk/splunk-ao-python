@@ -14,8 +14,6 @@ from typing import TYPE_CHECKING, Any, Literal, cast
 from urllib.parse import urlsplit
 
 from google.protobuf.message import DecodeError
-from opentelemetry.exporter.http.transport._base import BaseHTTPResult, BaseHTTPTransport
-from opentelemetry.exporter.http.transport._requests import RequestsHTTPTransport
 from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
 from opentelemetry.proto.collector.trace.v1.trace_service_pb2 import ExportTraceServiceResponse
 from opentelemetry.sdk.trace import ReadableSpan
@@ -24,7 +22,16 @@ from opentelemetry.sdk.trace.export import SpanExportResult
 from splunk_ao.deployment import DeploymentMode
 
 if TYPE_CHECKING:
+    from opentelemetry.exporter.http.transport._base import BaseHTTPResult
     from requests import Response, Session
+
+try:
+    from opentelemetry.exporter.http.transport._base import BaseHTTPTransport
+    from opentelemetry.exporter.http.transport._requests import RequestsHTTPTransport
+except ImportError:
+    _OTEL_TRANSPORT_AVAILABLE = False
+else:
+    _OTEL_TRANSPORT_AVAILABLE = True
 
 _logger = logging.getLogger("splunk_ao.exporter")
 
@@ -189,7 +196,7 @@ class DiagnosticOTLPSpanExporter(OTLPSpanExporter):
         # Reuse OTel's transport and its resolved TLS, proxy, and credential configuration.
         client = getattr(self, "_client", None)
         transport = getattr(client, "_transport", None)
-        if client is not None and isinstance(transport, BaseHTTPTransport):
+        if _OTEL_TRANSPORT_AVAILABLE and client is not None and isinstance(transport, BaseHTTPTransport):
             client._transport = _ResponseCapturingTransport(transport, self._attempt_local)
         else:
             _logger.debug("OTLP HTTP transport unavailable for acknowledgement diagnostics.")
@@ -244,46 +251,48 @@ class _RequestsSessionWithExplicitCA:
         return getattr(self._session, name)
 
 
-class _ResponseCapturingTransport(BaseHTTPTransport):
-    """Observe acknowledgements and redirects from the upstream transport."""
+if _OTEL_TRANSPORT_AVAILABLE:
 
-    def __init__(self, transport: BaseHTTPTransport, attempt_local: threading.local) -> None:
-        self._transport = transport
-        self._attempt_local = attempt_local
-        if isinstance(transport, RequestsHTTPTransport):
-            session = transport._session
-            verify = session.verify
-            if isinstance(verify, str) and verify:
-                # Requests gives the environment CA bundle precedence over Session.verify.
-                transport._session = cast("Session", _RequestsSessionWithExplicitCA(session, verify))
+    class _ResponseCapturingTransport(BaseHTTPTransport):
+        """Observe acknowledgements and redirects from the upstream transport."""
 
-    def request(
-        self,
-        method: str,
-        url: str,
-        *,
-        headers: dict[str, str] | None = None,
-        timeout: float | None = None,
-        data: bytes | None = None,
-    ) -> BaseHTTPResult:
-        self._attempt_local.response = None
-        result = self._transport.request(method, url, headers=headers, timeout=timeout, data=data)
-        status_code = result.status_code
-        if status_code is None:
+        def __init__(self, transport: BaseHTTPTransport, attempt_local: threading.local) -> None:
+            self._transport = transport
+            self._attempt_local = attempt_local
+            if isinstance(transport, RequestsHTTPTransport):
+                session = getattr(transport, "_session", None)
+                verify = getattr(session, "verify", None)
+                if isinstance(verify, str) and verify:
+                    # Requests gives the environment CA bundle precedence over Session.verify.
+                    transport._session = cast("Session", _RequestsSessionWithExplicitCA(session, verify))
+
+        def request(
+            self,
+            method: str,
+            url: str,
+            *,
+            headers: dict[str, str] | None = None,
+            timeout: float | None = None,
+            data: bytes | None = None,
+        ) -> BaseHTTPResult:
+            self._attempt_local.response = None
+            result = self._transport.request(method, url, headers=headers, timeout=timeout, data=data)
+            status_code = result.status_code
+            if status_code is None:
+                return result
+            if 300 <= status_code < 400:
+                self._attempt_local.response = _ResponseSnapshot(status_code)
+            elif 200 <= status_code < 300:
+                # Response inspection is best effort for all transport implementations.
+                with suppress(Exception):
+                    self._attempt_local.response = _snapshot_response(result, status_code)
             return result
-        if 300 <= status_code < 400:
-            self._attempt_local.response = _ResponseSnapshot(status_code)
-        elif 200 <= status_code < 300:
-            # Response inspection is best effort for all transport implementations.
-            with suppress(Exception):
-                self._attempt_local.response = _snapshot_response(result, status_code)
-        return result
 
-    def close(self) -> None:
-        self._transport.close()
+        def close(self) -> None:
+            self._transport.close()
 
-    def is_connection_error(self, exception: Exception | None) -> bool:
-        return self._transport.is_connection_error(exception)
+        def is_connection_error(self, exception: Exception | None) -> bool:
+            return self._transport.is_connection_error(exception)
 
 
 def get_export_health(owner: object) -> ExportHealth:

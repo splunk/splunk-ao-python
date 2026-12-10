@@ -39,7 +39,9 @@ Splunk AO observability for [A2A (Agent-to-Agent)](https://github.com/google/A2A
 pip install splunk-ao-a2a
 ```
 
-**Requirements:** Python 3.11+, OpenTelemetry API and SDK 1.45.2 or later, Splunk AO standalone or Splunk Observability Cloud credentials, and [a2a-sdk](https://pypi.org/project/a2a-sdk/) 0.3+
+**Requirements:** Python 3.11+, `splunk-ao` 0.8.2 or later within the 0.x series,
+OpenTelemetry API and SDK 1.45.2 or later, Splunk AO standalone or Splunk Observability Cloud credentials,
+and [a2a-sdk](https://pypi.org/project/a2a-sdk/) 0.3+.
 
 ## Quick Start
 

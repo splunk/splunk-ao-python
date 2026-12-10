@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Preserve precedence for an explicit OTLP CA bundle when Requests also has an environment CA bundle.
 - Report unfollowed OTLP HTTP redirects as export failures with a rate-limited diagnostic.
+- Keep the SDK usable when OpenTelemetry's private acknowledgement transport hook is unavailable.
 
 ### Security
 

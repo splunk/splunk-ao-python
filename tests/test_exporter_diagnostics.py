@@ -3,23 +3,28 @@
 from __future__ import annotations
 
 import json
+import sys
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import FrozenInstanceError
+from importlib.util import module_from_spec, spec_from_file_location
+from types import SimpleNamespace
 from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
-from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
+from opentelemetry.exporter.http.transport._base import BaseHTTPResult, BaseHTTPTransport
 from opentelemetry.proto.collector.trace.v1.trace_service_pb2 import ExportTraceServiceResponse
 from opentelemetry.sdk.resources import Resource
 from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import SimpleSpanProcessor, SpanExportResult
 from requests import Response, Session
 from requests.adapters import HTTPAdapter
-from requests.exceptions import Timeout
+from requests.exceptions import ContentDecodingError, Timeout
 
 from splunk_ao.deployment import DeploymentMode
+from splunk_ao.exporter import diagnostics
 from splunk_ao.exporter.diagnostics import (
+    UNKNOWN_EXPORT_HEALTH,
     DiagnosticOTLPSpanExporter,
     ExportHealth,
     _ExportHealthTracker,
@@ -257,13 +262,52 @@ def test_transport_exception_is_unchanged_and_clears_response_snapshot() -> None
     assert exporter._attempt_local.response is None
 
 
-def test_success_without_an_acknowledgement_keeps_health_unknown() -> None:
-    exporter = diagnostic_exporter(FakeSession(response()))
+@pytest.mark.parametrize("unreadable_method", ["headers", "content"])
+def test_unreadable_otlp_response_keeps_upstream_success(unreadable_method: str) -> None:
+    result = MagicMock(spec=BaseHTTPResult, status_code=200, reason="OK", error=None)
+    result.headers.return_value = {"content-type": "application/json"}
+    result.content.return_value = b'{"valid":1}'
+    getattr(result, unreadable_method).side_effect = ContentDecodingError("test acknowledgement decode failure")
+    transport = MagicMock(spec=BaseHTTPTransport)
+    transport.request.return_value = result
+    exporter = DiagnosticOTLPSpanExporter(deployment=DeploymentMode.STANDALONE, _transport=transport)
 
-    with patch.object(OTLPSpanExporter, "export", return_value=SpanExportResult.SUCCESS):
-        assert exporter.export(()) == SpanExportResult.SUCCESS
+    assert exporter.export(()) == SpanExportResult.SUCCESS
+    assert exporter.export_health == UNKNOWN_EXPORT_HEALTH
+    getattr(result, unreadable_method).assert_called_once()
+    transport.request.assert_called_once()
 
+
+def test_unrecognized_otlp_transport_keeps_upstream_success() -> None:
+    transport = MagicMock()
+    transport.request.return_value = SimpleNamespace(status_code=200, reason="OK", error=None)
+    exporter = DiagnosticOTLPSpanExporter(deployment=DeploymentMode.STANDALONE, _transport=transport)
+
+    assert exporter.export(()) == SpanExportResult.SUCCESS
+    assert exporter.export_health == UNKNOWN_EXPORT_HEALTH
+    transport.request.assert_called_once()
+
+
+@pytest.mark.parametrize("missing_module", ["_base", "_requests"])
+def test_unavailable_private_otlp_import_keeps_exporter_usable(
+    monkeypatch: pytest.MonkeyPatch, missing_module: str
+) -> None:
+    # Reload the SDK module in isolation. The public upstream exporter is already available.
+    name = "test_diagnostics_without_private_otlp_transport"
+    spec = spec_from_file_location(name, diagnostics.__file__)
+    assert spec is not None and spec.loader is not None
+    module = module_from_spec(spec)
+    monkeypatch.setitem(sys.modules, name, module)
+    with monkeypatch.context() as imports:
+        imports.setitem(sys.modules, f"opentelemetry.exporter.http.transport.{missing_module}", None)
+        spec.loader.exec_module(module)
+
+    session = FakeSession(response(body=b'{"valid":0}'))
+    exporter = module.DiagnosticOTLPSpanExporter(deployment=DeploymentMode.STANDALONE, session=session)
+
+    assert exporter.export(()) == SpanExportResult.SUCCESS
     assert exporter.export_health.healthy is None
+    assert session.post_calls == 1
 
 
 def test_repeated_rejections_are_rate_limited_and_recovery_logs_once() -> None:
