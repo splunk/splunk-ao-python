@@ -262,7 +262,7 @@ if _OTEL_TRANSPORT_AVAILABLE:
             if isinstance(transport, RequestsHTTPTransport):
                 session = getattr(transport, "_session", None)
                 verify = getattr(session, "verify", None)
-                if isinstance(verify, str) and verify:
+                if session is not None and isinstance(verify, str) and verify:
                     # Requests gives the environment CA bundle precedence over Session.verify.
                     transport._session = cast("Session", _RequestsSessionWithExplicitCA(session, verify))
 
