@@ -9,17 +9,19 @@ contract.
 
 Examples
 --------
->>> from splunk_ao import simulations
+>>> from splunk_ao import Message, MessageRole, simulations, splunk_ao_context
 >>> run = simulations.start_run(scenario_name="Refund request", project_name="my-project")
 >>> for _ in range(run.actor_brief_count):
 ...     session = simulations.start_session(run)
-...     messages = []
+...     messages: list[Message] = []
 ...     while True:
 ...         generated = simulations.generate_message(session, messages=messages)
 ...         messages.append(generated.message)
+...         with splunk_ao_context(session_id=str(session.simulation_session_id)):
+...             reply = my_agent.answer(generated.message.content)  # Your agent keeps its own state.
+...         messages.append(Message(role=MessageRole.assistant, content=reply))
 ...         if generated.conversation_ended:
 ...             break
-...         messages.append(my_agent(messages))  # The agent's reply, as a Message.
 """
 
 import asyncio
@@ -35,7 +37,6 @@ from uuid import UUID
 
 import httpx
 from pydantic import (
-    UUID4,
     BaseModel,
     ConfigDict,
     Field,
@@ -181,14 +182,14 @@ _MESSAGES_ADAPTER: TypeAdapter[list[CoreMessage]] = TypeAdapter(list[CoreMessage
 class _RunStartWire(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
-    simulation_run_id: UUID4
+    simulation_run_id: UUID
     actor_brief_count: Annotated[StrictInt, Field(ge=0)]
 
 
 class _SessionStartWire(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
-    simulation_session_id: UUID4
+    simulation_session_id: UUID
 
 
 class _GeneratedMessageWire(BaseModel):
@@ -210,7 +211,7 @@ class _GeneratedMessageWire(BaseModel):
 class _ScenarioWire(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
-    id: UUID4
+    id: UUID
     name: StrictStr
 
 
@@ -360,7 +361,7 @@ def _host(client: ApiClient) -> str:
 # --- Input validation --------------------------------------------------------------------------------------------
 
 
-def _parse_uuid(value: object, name: str, *, version4: bool) -> UUID:
+def _parse_uuid(value: object, name: str) -> UUID:
     if isinstance(value, UUID):
         parsed = value
     elif isinstance(value, str):
@@ -370,8 +371,6 @@ def _parse_uuid(value: object, name: str, *, version4: bool) -> UUID:
             raise ValueError(f"{name} must be a UUID; got {value!r}.") from None
     else:
         raise ValueError(f"{name} must be a UUID or a str; got {type(value).__name__}.")
-    if version4 and parsed.version != 4:
-        raise ValueError(f"{name} must be a version 4 UUID; got {parsed}.")
     return parsed
 
 
@@ -416,7 +415,7 @@ def _run_target(
         raise ValueError("Pass exactly one of scenario_id or scenario_name.")
 
     if project_id is not None:
-        resolved_project_id: UUID | None = _parse_uuid(project_id, "project_id", version4=True)
+        resolved_project_id: UUID | None = _parse_uuid(project_id, "project_id")
         resolved_project_name = None
     else:
         if project_name is not None:
@@ -426,7 +425,7 @@ def _run_target(
             if not project_name.strip():
                 raise ValueError("project_name must not be blank.")
         env_id, resolved_project_name = _resolve_project_identifiers(None, project_name)
-        resolved_project_id = None if env_id is None else _parse_uuid(env_id, "SPLUNK_AO_PROJECT_ID", version4=True)
+        resolved_project_id = None if env_id is None else _parse_uuid(env_id, "SPLUNK_AO_PROJECT_ID")
         if resolved_project_id is None and resolved_project_name is None:
             raise ValueError(
                 "No project specified. Pass project_name or project_id, or set SPLUNK_AO_PROJECT or "
@@ -434,7 +433,7 @@ def _run_target(
             )
 
     if scenario_id is not None:
-        resolved_scenario_id: UUID | None = _parse_uuid(scenario_id, "scenario_id", version4=True)
+        resolved_scenario_id: UUID | None = _parse_uuid(scenario_id, "scenario_id")
         resolved_scenario_name = None
     else:
         resolved_scenario_id = None
@@ -544,13 +543,8 @@ def _error_body(response: httpx.Response) -> _ErrorBody:
 
 
 def _api_error(cls: type[_APIError], status_code: int, content: bytes, message: str) -> _APIError:
-    """Build an SDK API error whose text holds ``message`` and not the response body."""
-    error = cls.__new__(cls)
-    error.status_code = status_code
-    error.content = content
-    error.message = message
-    Exception.__init__(error, f"{message} (HTTP {status_code})")
-    return error
+    """Build an SDK API error whose text holds ``message`` and not the response body. ``content`` keeps the body."""
+    return cls(status_code, content, message=message, include_response=False)
 
 
 @dataclass(frozen=True)

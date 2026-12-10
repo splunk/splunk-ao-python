@@ -202,7 +202,6 @@ INVALID_START_RUN_ARGUMENTS = [
         {"project_id": PROJECT_ID, "scenario_id": SCENARIO_ID, "scenario_name": "s"}, "exactly one", id="two-scenarios"
     ),
     pytest.param({"project_id": "x", "scenario_id": SCENARIO_ID}, "project_id must be a UUID", id="bad-project-id"),
-    pytest.param({"project_id": PROJECT_ID, "scenario_id": uuid1()}, "version 4 UUID", id="scenario-id-not-uuid4"),
     pytest.param({"project_id": PROJECT_ID, "scenario_id": 42}, "must be a UUID or a str", id="scenario-id-type"),
     pytest.param(
         {"project_name": 42, "scenario_id": SCENARIO_ID}, "project_name must be a str", id="project-name-type"
@@ -344,6 +343,23 @@ class TestStartRun:
         # Then: the request has the documented body, and the run carries every ID
         assert _sent_json(route) == {"agent_version": "v1.2", "started_via": "ci"}
         assert run == RUN
+
+    def test_ids_of_any_uuid_version_are_accepted(self, respx_mock: MockRouter) -> None:
+        # Given: version 1 IDs for the project, the scenario, the run and the session
+        project_id, scenario_id, run_id, session_id = uuid1(), uuid1(), uuid1(), uuid1()
+        runs_url = f"{BASE_URL}/projects/{project_id}/scenarios/{scenario_id}/runs"
+        respx_mock.post(runs_url).mock(return_value=httpx.Response(200, json=_run_body(run_id=run_id)))
+        respx_mock.post(f"{runs_url}/{run_id}/sessions").mock(
+            return_value=httpx.Response(200, json={"simulation_session_id": str(session_id)})
+        )
+
+        # When: a run and a session start
+        run = simulations.start_run(project_id=str(project_id), scenario_id=scenario_id)
+        session = simulations.start_session(run)
+
+        # Then: the SDK sends and returns each ID unchanged
+        assert (run.project_id, run.scenario_id, run.simulation_run_id) == (project_id, scenario_id, run_id)
+        assert session.simulation_session_id == session_id
 
     def test_start_run_defaults_to_local_and_omits_agent_version(self, respx_mock: MockRouter) -> None:
         # Given: a scenario
@@ -532,7 +548,6 @@ class TestStartRun:
         [
             pytest.param(_run_body(actor_brief_count="2"), "actor_brief_count", "int_type", id="count-as-string"),
             pytest.param(_run_body(actor_brief_count=-1), "actor_brief_count", "greater_than_equal", id="negative"),
-            pytest.param(_run_body(run_id=uuid1()), "simulation_run_id", "uuid_version", id="run-id-not-uuid4"),
             pytest.param({"actor_brief_count": 1}, "simulation_run_id", "missing", id="missing-run-id"),
         ],
     )

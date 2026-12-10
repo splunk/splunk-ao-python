@@ -4,7 +4,7 @@ from enum import StrEnum
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import UUID4, BaseModel, ConfigDict, Field, JsonValue, StrictBool, StrictFloat, StrictInt, StrictStr
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, StrictBool, StrictFloat, StrictInt, StrictStr
 
 from splunk_ao.schema.message import Message
 
@@ -47,8 +47,8 @@ class SimulationRun(BaseModel):
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
-    project_id: UUID4
-    scenario_id: UUID4
+    project_id: UUID
+    scenario_id: UUID
     simulation_run_id: UUID
     actor_brief_count: Annotated[StrictInt, Field(ge=0)]
 
@@ -73,8 +73,8 @@ class SimulationSession(BaseModel):
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
-    project_id: UUID4
-    scenario_id: UUID4
+    project_id: UUID
+    scenario_id: UUID
     simulation_run_id: UUID
     simulation_session_id: UUID
 
@@ -87,7 +87,7 @@ class GeneratedMessage(BaseModel):
     message : Message
         The actor's message. Append it to the conversation before the next call.
     conversation_ended : bool
-        ``True`` when the actor ended the conversation. Stop the session loop when it is ``True``.
+        ``True`` when ``message`` is the actor's last message. Let the agent answer it, then stop the session loop.
     """
 
     model_config = ConfigDict(frozen=True, extra="forbid")

@@ -688,7 +688,7 @@ A simulation run executes one scenario against your agent. Each session of the r
 simulated actor sends messages, and your agent answers them.
 
 ```python
-from splunk_ao import Message, MessageRole, simulations
+from splunk_ao import Message, MessageRole, simulations, splunk_ao_context
 
 run = simulations.start_run(project_name="my-project", scenario_name="Refund request", agent_version="1.4.0")
 for _ in range(run.actor_brief_count):
@@ -697,16 +697,21 @@ for _ in range(run.actor_brief_count):
     while True:
         generated = simulations.generate_message(session, messages=messages)
         messages.append(generated.message)
+        with splunk_ao_context(session_id=str(session.simulation_session_id)):
+            reply = my_agent.answer(generated.message.content)  # Your agent keeps its own state.
+        messages.append(Message(role=MessageRole.assistant, content=reply))
         if generated.conversation_ended:
             break
-        reply = my_agent(messages)  # Your agent.
-        messages.append(Message(role=MessageRole.assistant, content=reply))
 ```
 
+- When `generated.conversation_ended` is `True`, `generated.message` is the actor's last message. Your agent answers
+  it, and then the session loop stops.
+- With an empty `messages` list, the actor speaks first. If your agent opens the conversation, start `messages` with
+  its greeting as an `assistant` message.
 - `simulate_tool_call(session, tool_name="lookup_order", arguments={"id": 7})` returns the simulated output of a
   scenario tool. The result is a `StringToolResult`, `BooleanToolResult`, `NumberToolResult` or `ObjectToolResult`.
-- Use `session.simulation_session_id` as the session ID of your agent's telemetry, for example
-  `splunk_ao_context(session_id=str(session.simulation_session_id))`. The SDK exports it as `gen_ai.conversation.id`.
+- The example uses `session.simulation_session_id` as the session ID of your agent's telemetry. The SDK exports it as
+  `gen_ai.conversation.id`.
 - Each function has an `async_` variant, for example `await simulations.async_generate_message(...)`.
 - `start_run()` takes `project_name` or `project_id`. Without either, it uses `SPLUNK_AO_PROJECT_ID` or
   `SPLUNK_AO_PROJECT`. It takes `scenario_name` or `scenario_id`.

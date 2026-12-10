@@ -15,6 +15,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   for `simulations.NAME_CACHE_TTL_SECONDS` (default 300 seconds).
 - Add `InvalidResponseError`. The simulations client raises it when a successful response does not match the API
   contract. The error holds the locations and types of the violations, never the response body.
+- Add the keyword-only argument `include_response` to `SplunkAOAPIError`. Set it to `False` to keep the response body
+  out of the error text. `content` still holds the body.
+- Add the keyword-only arguments `message` and `include_response` to the HTTP status code path of `BadRequestError`,
+  `AuthenticationError`, `ForbiddenError`, `NotFoundError`, `ConflictError`, `RateLimitError` and `ServerError`. Use
+  `message` to replace the default message of the error type.
 - OTLP `start_trace()` declares optional name, metadata, tags, and dataset context. Parentless SDK operations
   export the same frozen declaration and retain their sibling relationships.
 
