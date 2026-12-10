@@ -10,9 +10,9 @@ from ..types import UNSET, Unset
 
 if TYPE_CHECKING:
     from ..models.extended_agent_span_record_with_children import ExtendedAgentSpanRecordWithChildren
-    from ..models.extended_control_span_record import ExtendedControlSpanRecord
+    from ..models.extended_control_span_record_input import ExtendedControlSpanRecordInput
     from ..models.extended_http_span_record_with_children import ExtendedHttpSpanRecordWithChildren
-    from ..models.extended_llm_span_record import ExtendedLlmSpanRecord
+    from ..models.extended_llm_span_record_input import ExtendedLlmSpanRecordInput
     from ..models.extended_retriever_span_record_with_children import ExtendedRetrieverSpanRecordWithChildren
     from ..models.extended_tool_span_record_with_children import ExtendedToolSpanRecordWithChildren
     from ..models.extended_workflow_span_record_with_children import ExtendedWorkflowSpanRecordWithChildren
@@ -35,9 +35,9 @@ class StubTraceRecord:
         Attributes:
             id (str): ID of the missing trace, taken from span trace_id references.
             created_at (datetime.datetime): Earliest created_at among child spans; used to order under a session.
-            spans (list[ExtendedAgentSpanRecordWithChildren | ExtendedControlSpanRecord | ExtendedHttpSpanRecordWithChildren
-                | ExtendedLlmSpanRecord | ExtendedRetrieverSpanRecordWithChildren | ExtendedToolSpanRecordWithChildren |
-                ExtendedWorkflowSpanRecordWithChildren] | Unset):
+            spans (list[ExtendedAgentSpanRecordWithChildren | ExtendedControlSpanRecordInput |
+                ExtendedHttpSpanRecordWithChildren | ExtendedLlmSpanRecordInput | ExtendedRetrieverSpanRecordWithChildren |
+                ExtendedToolSpanRecordWithChildren | ExtendedWorkflowSpanRecordWithChildren] | Unset):
             type_ (Literal['stub_trace'] | Unset): Discriminator; identifies this as a synthesized placeholder, not a real
                 trace. Default: 'stub_trace'.
             project_id (None | str | Unset): Project ID of the trace's earliest span.
@@ -50,9 +50,9 @@ class StubTraceRecord:
     spans: (
         list[
             ExtendedAgentSpanRecordWithChildren
-            | ExtendedControlSpanRecord
+            | ExtendedControlSpanRecordInput
             | ExtendedHttpSpanRecordWithChildren
-            | ExtendedLlmSpanRecord
+            | ExtendedLlmSpanRecordInput
             | ExtendedRetrieverSpanRecordWithChildren
             | ExtendedToolSpanRecordWithChildren
             | ExtendedWorkflowSpanRecordWithChildren
@@ -66,8 +66,8 @@ class StubTraceRecord:
 
     def to_dict(self) -> dict[str, Any]:
         from ..models.extended_agent_span_record_with_children import ExtendedAgentSpanRecordWithChildren
-        from ..models.extended_control_span_record import ExtendedControlSpanRecord
-        from ..models.extended_llm_span_record import ExtendedLlmSpanRecord
+        from ..models.extended_control_span_record_input import ExtendedControlSpanRecordInput
+        from ..models.extended_llm_span_record_input import ExtendedLlmSpanRecordInput
         from ..models.extended_retriever_span_record_with_children import ExtendedRetrieverSpanRecordWithChildren
         from ..models.extended_tool_span_record_with_children import ExtendedToolSpanRecordWithChildren
         from ..models.extended_workflow_span_record_with_children import ExtendedWorkflowSpanRecordWithChildren
@@ -85,13 +85,13 @@ class StubTraceRecord:
                     spans_item = spans_item_data.to_dict()
                 elif isinstance(spans_item_data, ExtendedWorkflowSpanRecordWithChildren):
                     spans_item = spans_item_data.to_dict()
-                elif isinstance(spans_item_data, ExtendedLlmSpanRecord):
+                elif isinstance(spans_item_data, ExtendedLlmSpanRecordInput):
                     spans_item = spans_item_data.to_dict()
                 elif isinstance(spans_item_data, ExtendedToolSpanRecordWithChildren):
                     spans_item = spans_item_data.to_dict()
                 elif isinstance(spans_item_data, ExtendedRetrieverSpanRecordWithChildren):
                     spans_item = spans_item_data.to_dict()
-                elif isinstance(spans_item_data, ExtendedControlSpanRecord):
+                elif isinstance(spans_item_data, ExtendedControlSpanRecordInput):
                     spans_item = spans_item_data.to_dict()
                 else:
                     spans_item = spans_item_data.to_dict()
@@ -137,8 +137,9 @@ class StubTraceRecord:
     @classmethod
     def from_dict(cls: type[T], src_dict: Mapping[str, Any]) -> T:
         from ..models.extended_agent_span_record_with_children import ExtendedAgentSpanRecordWithChildren
-        from ..models.extended_control_span_record import ExtendedControlSpanRecord
+        from ..models.extended_control_span_record_input import ExtendedControlSpanRecordInput
         from ..models.extended_http_span_record_with_children import ExtendedHttpSpanRecordWithChildren
+        from ..models.extended_llm_span_record_input import ExtendedLlmSpanRecordInput
         from ..models.extended_retriever_span_record_with_children import ExtendedRetrieverSpanRecordWithChildren
         from ..models.extended_tool_span_record_with_children import ExtendedToolSpanRecordWithChildren
         from ..models.extended_workflow_span_record_with_children import ExtendedWorkflowSpanRecordWithChildren
@@ -152,9 +153,9 @@ class StubTraceRecord:
         spans: (
             list[
                 ExtendedAgentSpanRecordWithChildren
-                | ExtendedControlSpanRecord
+                | ExtendedControlSpanRecordInput
                 | ExtendedHttpSpanRecordWithChildren
-                | ExtendedLlmSpanRecord
+                | ExtendedLlmSpanRecordInput
                 | ExtendedRetrieverSpanRecordWithChildren
                 | ExtendedToolSpanRecordWithChildren
                 | ExtendedWorkflowSpanRecordWithChildren
@@ -169,9 +170,9 @@ class StubTraceRecord:
                     data: object,
                 ) -> (
                     ExtendedAgentSpanRecordWithChildren
-                    | ExtendedControlSpanRecord
+                    | ExtendedControlSpanRecordInput
                     | ExtendedHttpSpanRecordWithChildren
-                    | ExtendedLlmSpanRecord
+                    | ExtendedLlmSpanRecordInput
                     | ExtendedRetrieverSpanRecordWithChildren
                     | ExtendedToolSpanRecordWithChildren
                     | ExtendedWorkflowSpanRecordWithChildren
@@ -251,7 +252,7 @@ class StubTraceRecord:
                     try:
                         if not isinstance(data, dict):
                             raise TypeError()
-                        spans_item_type_2 = ExtendedLlmSpanRecord.from_dict(data)
+                        spans_item_type_2 = ExtendedLlmSpanRecordInput.from_dict(data)
 
                         return spans_item_type_2
                     except:  # noqa: E722
@@ -275,7 +276,7 @@ class StubTraceRecord:
                     try:
                         if not isinstance(data, dict):
                             raise TypeError()
-                        spans_item_type_5 = ExtendedControlSpanRecord.from_dict(data)
+                        spans_item_type_5 = ExtendedControlSpanRecordInput.from_dict(data)
 
                         return spans_item_type_5
                     except:  # noqa: E722

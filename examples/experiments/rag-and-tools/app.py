@@ -1,10 +1,10 @@
 import json
 
-from splunk_ao import log, splunk_ao_context
-
-from splunk_ao.openai import OpenAI
-
 from dotenv import load_dotenv
+from openai.types.chat import ChatCompletion, ChatCompletionMessageParam, ChatCompletionToolParam
+
+from splunk_ao import log, splunk_ao_context
+from splunk_ao.openai import OpenAI
 
 # Load environment variables from .env file
 load_dotenv(override=True)
@@ -12,7 +12,7 @@ load_dotenv(override=True)
 
 # A mock RAG retriever function
 @log(span_type="retriever")
-def retrieve_horoscope_data(sign):
+def retrieve_horoscope_data(sign: str) -> list[str]:
     """
     Mock function to simulate retrieving horoscope data for a given sign.
     This is decorated with logging for tracing a retriever span.
@@ -26,16 +26,13 @@ def retrieve_horoscope_data(sign):
             "Next Tuesday you will find a four-leaf clover.",
             "Next Tuesday you will have a great conversation with a stranger.",
         ],
-        "Gemini": [
-            "Next Tuesday you will learn to juggle.",
-            "Next Tuesday you will discover a new favorite book.",
-        ],
+        "Gemini": ["Next Tuesday you will learn to juggle.", "Next Tuesday you will discover a new favorite book."],
     }
     return horoscopes.get(sign, ["No horoscope available."])
 
 
 @log(span_type="tool")
-def get_horoscope(sign):
+def get_horoscope(sign: str) -> str:
     """
     Tool function to get a horoscope for a given astrological sign.
     """
@@ -43,7 +40,7 @@ def get_horoscope(sign):
 
 
 # Define a list of callable tools for the model
-tools = [
+tools: list[ChatCompletionToolParam] = [
     {
         "type": "function",
         "function": {
@@ -52,15 +49,12 @@ tools = [
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "sign": {
-                        "type": "string",
-                        "description": "An astrological sign like Taurus or Aquarius",
-                    },
+                    "sign": {"type": "string", "description": "An astrological sign like Taurus or Aquarius"}
                 },
                 "required": ["sign"],
             },
         },
-    },
+    }
 ]
 
 # Map tool names to their implementations
@@ -71,15 +65,11 @@ available_tools = {"get_horoscope": get_horoscope}
 client = OpenAI()
 
 
-def call_llm(messages):
+def call_llm(messages: list[ChatCompletionMessageParam]) -> ChatCompletion:
     """
     Call the LLM with the provided messages and tools.
     """
-    return client.chat.completions.create(
-        model="gpt-5.1",
-        tools=tools,
-        messages=messages,
-    )
+    return client.chat.completions.create(model="gpt-5.1", tools=tools, messages=messages)
 
 
 def get_users_horoscope(sign: str) -> str:
@@ -87,7 +77,7 @@ def get_users_horoscope(sign: str) -> str:
     Get the user's horoscope
     """
     # Create a running message history list we will add to over time
-    message_history = [
+    message_history: list[ChatCompletionMessageParam] = [
         {
             "role": "system",
             "content": """
@@ -115,10 +105,7 @@ def get_users_horoscope(sign: str) -> str:
                     {
                         "id": call.id,
                         "type": "function",
-                        "function": {
-                            "name": call.function.name,
-                            "arguments": call.function.arguments,
-                        },
+                        "function": {"name": call.function.name, "arguments": call.function.arguments},
                     }
                     for call in completion_tool_calls
                 ],
@@ -134,37 +121,35 @@ def get_users_horoscope(sign: str) -> str:
             tool_result = tool_to_call(**args)
 
             # Add the tool result to the message history
-            message_history.append(
-                {
-                    "role": "tool",
-                    "content": tool_result,
-                    "tool_call_id": call.id,
-                    "name": call.function.name,
-                }
-            )
+            message_history.append({"role": "tool", "content": tool_result, "tool_call_id": call.id})
 
         # Now we call the model again, with the tool results included
         response = call_llm(message_history)
 
     # Return the final response from the model
-    return response.choices[0].message.content
+    return response.choices[0].message.content or ""
 
 
-def main():
+def main() -> None:
     """
     Get the user's horoscope
     """
     # Start a session and trace
     splunk_ao_logger = splunk_ao_context.get_logger_instance()
     splunk_ao_logger.start_session("RAG with Tools Example")
-    splunk_ao_logger.start_trace(input="What is my horoscope? I am Aquarius.", name="Calling LLM with Tool")
-    splunk_ao_logger.start_trace(input="What is my horoscope? I am Aquarius.", name="Calling LLM with Tool")
+    splunk_ao_logger.start_trace(name="Calling LLM with Tool")
+    splunk_ao_logger.add_workflow_span(input="What is my horoscope? I am Aquarius.", name="Get horoscope")
 
-    response = get_users_horoscope("Aquarius")
-
-    # Conclude the trace and flush
-    splunk_ao_logger.conclude(response)
-    splunk_ao_logger.flush()
+    try:
+        response = get_users_horoscope("Aquarius")
+    except (Exception, KeyboardInterrupt) as exc:
+        splunk_ao_logger.conclude(output=str(exc), status_code=500)
+        raise
+    else:
+        splunk_ao_logger.conclude(output=response)
+    finally:
+        splunk_ao_logger.conclude()
+        splunk_ao_logger.flush()
 
     print(response)
 

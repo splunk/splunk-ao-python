@@ -151,17 +151,18 @@ def test_retained_mode_values_use_identical_w3c_otlp_behavior(mode: str) -> None
     token = context.attach(extract_tracing_context({"traceparent": f"00-{trace_id}-{parent_id}-01"}))
     logger = SplunkAOLogger(project_id="project-id", agent_stream_id="log-stream-id", mode=mode, _sink=sink)
     try:
-        logger.start_trace(input="request")
+        assert logger.start_trace(name="request") is not None
         operation = logger.add_workflow_span(input="work", name="operation")
         operation_context = logger._otel_ids[operation.id]
         logger.conclude(output="done")
-        logger.conclude(output="complete")
+        logger.conclude()
 
         assert operation_context.span_context.trace_id == int(trace_id, 16)
         assert operation_context.parent_span_context is not None
         assert operation_names(sink.spans) == ["invoke_workflow"]
         assert sink.spans[0].parent is not None
         assert sink.spans[0].parent.span_id == int(parent_id, 16)
+        assert "splunk_ao.trace.name" not in sink.spans[0].attributes
         assert sink.force_flush_calls == 0
         assert logger.current_parent() is None
     finally:
@@ -198,12 +199,10 @@ def test_unsampled_remote_parent_is_preserved_and_not_exported() -> None:
     )
     logger = SplunkAOLogger(project_id="project-id", agent_stream_id="log-stream-id", _sink=sink)
     try:
-        logger.start_trace(input="request")
         operation = logger.add_workflow_span(input="work")
         operation_context = logger._otel_ids[operation.id].span_context
         logger.add_llm_span(input="prompt", output="answer", model="model")
         logger.conclude(output="done")
-        logger.conclude(output="complete")
 
         assert operation_context.is_valid
         assert not bool(operation_context.trace_flags)

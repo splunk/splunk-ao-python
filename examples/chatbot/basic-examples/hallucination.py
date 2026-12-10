@@ -1,9 +1,12 @@
-import os
 import json
+import os
 import time
+from typing import TypedDict
+
 import openai  # Using the standard OpenAI library
-from splunk_ao import SplunkAOLogger  # Import SplunkAOLogger for logging
 from dotenv import load_dotenv
+
+from splunk_ao import SplunkAOLogger  # Import SplunkAOLogger for logging
 
 load_dotenv()
 
@@ -11,10 +14,7 @@ load_dotenv()
 logger = SplunkAOLogger(project="hallucination", agent_stream="dev")
 
 # Initialize the standard OpenAI client
-client = openai.OpenAI(
-    api_key=os.environ.get("OPENAI_API_KEY"),
-    organization=os.environ.get("OPENAI_ORGANIZATION"),
-)
+client = openai.OpenAI(api_key=os.environ.get("OPENAI_API_KEY"), organization=os.environ.get("OPENAI_ORGANIZATION"))
 
 # Questions that might lead to hallucinations
 QUESTIONS = [
@@ -33,11 +33,7 @@ def generate_response(question: str, system_prompt: str) -> str:
     start_time = time.time_ns()
 
     response = client.chat.completions.create(
-        model="gpt-4o",
-        messages=[
-            {"role": "system", "content": system_prompt},
-            {"role": "user", "content": question},
-        ],
+        model="gpt-4o", messages=[{"role": "system", "content": system_prompt}, {"role": "user", "content": question}]
     )
 
     # Record the end time for the LLM call
@@ -59,17 +55,23 @@ def generate_response(question: str, system_prompt: str) -> str:
     return response_content
 
 
-def run_hallucination_demo():
+class QuestionResult(TypedDict):
+    question: str
+    responses: list[dict[str, str]]
+
+
+def run_hallucination_demo() -> list[QuestionResult]:
     """Run the hallucination demonstration with different prompts and questions."""
     results = []
 
     for question in QUESTIONS:
         # Start a trace for this question
-        logger.start_trace(input=question)
+        logger.start_trace(name="Hallucination demo")
+        logger.add_workflow_span(input=question, name="Compare prompting strategies")
 
-        question_results = {"question": question, "responses": []}
+        question_results: QuestionResult = {"question": question, "responses": []}
 
-        print(f"\n\n{'='*80}\nQUESTION: {question}\n{'='*80}")
+        print(f"\n\n{'=' * 80}\nQUESTION: {question}\n{'=' * 80}")
 
         for prompt_name, system_prompt in SYSTEM_PROMPTS.items():
             # Generate response
@@ -84,12 +86,13 @@ def run_hallucination_demo():
 
         results.append(question_results)
 
-        # Conclude the trace with a summary of responses
+        # Record a summary of responses on the workflow span.
         summary = {
             "question": question,
             "responses": {k: v["response"] for k, v in enumerate(question_results["responses"])},
         }
         logger.conclude(output=json.dumps(summary))
+        logger.conclude()
 
     return results
 

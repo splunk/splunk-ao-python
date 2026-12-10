@@ -18,15 +18,15 @@ from splunk_ao.utils.headers_data import get_sdk_header
 
 from ... import errors
 from ...models.http_validation_error import HTTPValidationError
-from ...models.partial_extended_agent_span_record import PartialExtendedAgentSpanRecord
-from ...models.partial_extended_control_span_record import PartialExtendedControlSpanRecord
-from ...models.partial_extended_http_span_record import PartialExtendedHttpSpanRecord
-from ...models.partial_extended_llm_span_record import PartialExtendedLlmSpanRecord
-from ...models.partial_extended_retriever_span_record import PartialExtendedRetrieverSpanRecord
-from ...models.partial_extended_session_record import PartialExtendedSessionRecord
-from ...models.partial_extended_tool_span_record import PartialExtendedToolSpanRecord
-from ...models.partial_extended_trace_record import PartialExtendedTraceRecord
-from ...models.partial_extended_workflow_span_record import PartialExtendedWorkflowSpanRecord
+from ...models.partial_extended_agent_span_record_input import PartialExtendedAgentSpanRecordInput
+from ...models.partial_extended_control_span_record_input import PartialExtendedControlSpanRecordInput
+from ...models.partial_extended_http_span_record_input import PartialExtendedHttpSpanRecordInput
+from ...models.partial_extended_llm_span_record_input import PartialExtendedLlmSpanRecordInput
+from ...models.partial_extended_retriever_span_record_input import PartialExtendedRetrieverSpanRecordInput
+from ...models.partial_extended_session_record_input import PartialExtendedSessionRecordInput
+from ...models.partial_extended_tool_span_record_input import PartialExtendedToolSpanRecordInput
+from ...models.partial_extended_trace_record_input import PartialExtendedTraceRecordInput
+from ...models.partial_extended_workflow_span_record_input import PartialExtendedWorkflowSpanRecordInput
 from ...types import Response
 
 
@@ -49,30 +49,30 @@ def _parse_response(
     *, client: ApiClient, response: httpx.Response
 ) -> (
     HTTPValidationError
-    | PartialExtendedAgentSpanRecord
-    | PartialExtendedControlSpanRecord
-    | PartialExtendedHttpSpanRecord
-    | PartialExtendedLlmSpanRecord
-    | PartialExtendedRetrieverSpanRecord
-    | PartialExtendedSessionRecord
-    | PartialExtendedToolSpanRecord
-    | PartialExtendedTraceRecord
-    | PartialExtendedWorkflowSpanRecord
+    | PartialExtendedAgentSpanRecordInput
+    | PartialExtendedControlSpanRecordInput
+    | PartialExtendedHttpSpanRecordInput
+    | PartialExtendedLlmSpanRecordInput
+    | PartialExtendedRetrieverSpanRecordInput
+    | PartialExtendedSessionRecordInput
+    | PartialExtendedToolSpanRecordInput
+    | PartialExtendedTraceRecordInput
+    | PartialExtendedWorkflowSpanRecordInput
 ):
     if response.status_code == 200:
 
         def _parse_response_200(
             data: object,
         ) -> (
-            PartialExtendedAgentSpanRecord
-            | PartialExtendedControlSpanRecord
-            | PartialExtendedHttpSpanRecord
-            | PartialExtendedLlmSpanRecord
-            | PartialExtendedRetrieverSpanRecord
-            | PartialExtendedSessionRecord
-            | PartialExtendedToolSpanRecord
-            | PartialExtendedTraceRecord
-            | PartialExtendedWorkflowSpanRecord
+            PartialExtendedAgentSpanRecordInput
+            | PartialExtendedControlSpanRecordInput
+            | PartialExtendedHttpSpanRecordInput
+            | PartialExtendedLlmSpanRecordInput
+            | PartialExtendedRetrieverSpanRecordInput
+            | PartialExtendedSessionRecordInput
+            | PartialExtendedToolSpanRecordInput
+            | PartialExtendedTraceRecordInput
+            | PartialExtendedWorkflowSpanRecordInput
         ):
             # Discriminator-aware parsing for Extended*Record types
             if isinstance(data, dict) and "type" in data:
@@ -133,7 +133,7 @@ def _parse_response(
             try:
                 if not isinstance(data, dict):
                     raise TypeError()
-                response_200_type_0 = PartialExtendedTraceRecord.from_dict(data)
+                response_200_type_0 = PartialExtendedTraceRecordInput.from_dict(data)
 
                 return response_200_type_0
             except:  # noqa: E722
@@ -141,7 +141,7 @@ def _parse_response(
             try:
                 if not isinstance(data, dict):
                     raise TypeError()
-                response_200_type_1 = PartialExtendedAgentSpanRecord.from_dict(data)
+                response_200_type_1 = PartialExtendedAgentSpanRecordInput.from_dict(data)
 
                 return response_200_type_1
             except:  # noqa: E722
@@ -149,7 +149,7 @@ def _parse_response(
             try:
                 if not isinstance(data, dict):
                     raise TypeError()
-                response_200_type_2 = PartialExtendedWorkflowSpanRecord.from_dict(data)
+                response_200_type_2 = PartialExtendedWorkflowSpanRecordInput.from_dict(data)
 
                 return response_200_type_2
             except:  # noqa: E722
@@ -157,7 +157,7 @@ def _parse_response(
             try:
                 if not isinstance(data, dict):
                     raise TypeError()
-                response_200_type_3 = PartialExtendedLlmSpanRecord.from_dict(data)
+                response_200_type_3 = PartialExtendedLlmSpanRecordInput.from_dict(data)
 
                 return response_200_type_3
             except:  # noqa: E722
@@ -165,7 +165,7 @@ def _parse_response(
             try:
                 if not isinstance(data, dict):
                     raise TypeError()
-                response_200_type_4 = PartialExtendedToolSpanRecord.from_dict(data)
+                response_200_type_4 = PartialExtendedToolSpanRecordInput.from_dict(data)
 
                 return response_200_type_4
             except:  # noqa: E722
@@ -173,7 +173,7 @@ def _parse_response(
             try:
                 if not isinstance(data, dict):
                     raise TypeError()
-                response_200_type_5 = PartialExtendedRetrieverSpanRecord.from_dict(data)
+                response_200_type_5 = PartialExtendedRetrieverSpanRecordInput.from_dict(data)
 
                 return response_200_type_5
             except:  # noqa: E722
@@ -181,7 +181,7 @@ def _parse_response(
             try:
                 if not isinstance(data, dict):
                     raise TypeError()
-                response_200_type_6 = PartialExtendedControlSpanRecord.from_dict(data)
+                response_200_type_6 = PartialExtendedControlSpanRecordInput.from_dict(data)
 
                 return response_200_type_6
             except:  # noqa: E722
@@ -189,7 +189,7 @@ def _parse_response(
             try:
                 if not isinstance(data, dict):
                     raise TypeError()
-                response_200_type_7 = PartialExtendedHttpSpanRecord.from_dict(data)
+                response_200_type_7 = PartialExtendedHttpSpanRecordInput.from_dict(data)
 
                 return response_200_type_7
             except:  # noqa: E722
@@ -197,7 +197,7 @@ def _parse_response(
             try:
                 if not isinstance(data, dict):
                     raise TypeError()
-                response_200_type_8 = PartialExtendedSessionRecord.from_dict(data)
+                response_200_type_8 = PartialExtendedSessionRecordInput.from_dict(data)
 
                 return response_200_type_8
             except:  # noqa: E722
@@ -237,15 +237,15 @@ def _build_response(
     *, client: ApiClient, response: httpx.Response
 ) -> Response[
     HTTPValidationError
-    | PartialExtendedAgentSpanRecord
-    | PartialExtendedControlSpanRecord
-    | PartialExtendedHttpSpanRecord
-    | PartialExtendedLlmSpanRecord
-    | PartialExtendedRetrieverSpanRecord
-    | PartialExtendedSessionRecord
-    | PartialExtendedToolSpanRecord
-    | PartialExtendedTraceRecord
-    | PartialExtendedWorkflowSpanRecord
+    | PartialExtendedAgentSpanRecordInput
+    | PartialExtendedControlSpanRecordInput
+    | PartialExtendedHttpSpanRecordInput
+    | PartialExtendedLlmSpanRecordInput
+    | PartialExtendedRetrieverSpanRecordInput
+    | PartialExtendedSessionRecordInput
+    | PartialExtendedToolSpanRecordInput
+    | PartialExtendedTraceRecordInput
+    | PartialExtendedWorkflowSpanRecordInput
 ]:
     return Response(
         status_code=HTTPStatus(response.status_code),
@@ -259,15 +259,15 @@ def sync_detailed(
     queue_id: str, record_id: str, *, client: ApiClient
 ) -> Response[
     HTTPValidationError
-    | PartialExtendedAgentSpanRecord
-    | PartialExtendedControlSpanRecord
-    | PartialExtendedHttpSpanRecord
-    | PartialExtendedLlmSpanRecord
-    | PartialExtendedRetrieverSpanRecord
-    | PartialExtendedSessionRecord
-    | PartialExtendedToolSpanRecord
-    | PartialExtendedTraceRecord
-    | PartialExtendedWorkflowSpanRecord
+    | PartialExtendedAgentSpanRecordInput
+    | PartialExtendedControlSpanRecordInput
+    | PartialExtendedHttpSpanRecordInput
+    | PartialExtendedLlmSpanRecordInput
+    | PartialExtendedRetrieverSpanRecordInput
+    | PartialExtendedSessionRecordInput
+    | PartialExtendedToolSpanRecordInput
+    | PartialExtendedTraceRecordInput
+    | PartialExtendedWorkflowSpanRecordInput
 ]:
     """Get Annotation Queue Record
 
@@ -285,7 +285,7 @@ def sync_detailed(
         httpx.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        Response[HTTPValidationError | PartialExtendedAgentSpanRecord | PartialExtendedControlSpanRecord | PartialExtendedHttpSpanRecord | PartialExtendedLlmSpanRecord | PartialExtendedRetrieverSpanRecord | PartialExtendedSessionRecord | PartialExtendedToolSpanRecord | PartialExtendedTraceRecord | PartialExtendedWorkflowSpanRecord]
+        Response[HTTPValidationError | PartialExtendedAgentSpanRecordInput | PartialExtendedControlSpanRecordInput | PartialExtendedHttpSpanRecordInput | PartialExtendedLlmSpanRecordInput | PartialExtendedRetrieverSpanRecordInput | PartialExtendedSessionRecordInput | PartialExtendedToolSpanRecordInput | PartialExtendedTraceRecordInput | PartialExtendedWorkflowSpanRecordInput]
     """
 
     kwargs = _get_kwargs(queue_id=queue_id, record_id=record_id)
@@ -299,15 +299,15 @@ def sync(
     queue_id: str, record_id: str, *, client: ApiClient
 ) -> Optional[
     HTTPValidationError
-    | PartialExtendedAgentSpanRecord
-    | PartialExtendedControlSpanRecord
-    | PartialExtendedHttpSpanRecord
-    | PartialExtendedLlmSpanRecord
-    | PartialExtendedRetrieverSpanRecord
-    | PartialExtendedSessionRecord
-    | PartialExtendedToolSpanRecord
-    | PartialExtendedTraceRecord
-    | PartialExtendedWorkflowSpanRecord
+    | PartialExtendedAgentSpanRecordInput
+    | PartialExtendedControlSpanRecordInput
+    | PartialExtendedHttpSpanRecordInput
+    | PartialExtendedLlmSpanRecordInput
+    | PartialExtendedRetrieverSpanRecordInput
+    | PartialExtendedSessionRecordInput
+    | PartialExtendedToolSpanRecordInput
+    | PartialExtendedTraceRecordInput
+    | PartialExtendedWorkflowSpanRecordInput
 ]:
     """Get Annotation Queue Record
 
@@ -325,7 +325,7 @@ def sync(
         httpx.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        HTTPValidationError | PartialExtendedAgentSpanRecord | PartialExtendedControlSpanRecord | PartialExtendedHttpSpanRecord | PartialExtendedLlmSpanRecord | PartialExtendedRetrieverSpanRecord | PartialExtendedSessionRecord | PartialExtendedToolSpanRecord | PartialExtendedTraceRecord | PartialExtendedWorkflowSpanRecord
+        HTTPValidationError | PartialExtendedAgentSpanRecordInput | PartialExtendedControlSpanRecordInput | PartialExtendedHttpSpanRecordInput | PartialExtendedLlmSpanRecordInput | PartialExtendedRetrieverSpanRecordInput | PartialExtendedSessionRecordInput | PartialExtendedToolSpanRecordInput | PartialExtendedTraceRecordInput | PartialExtendedWorkflowSpanRecordInput
     """
 
     return sync_detailed(queue_id=queue_id, record_id=record_id, client=client).parsed
@@ -335,15 +335,15 @@ async def asyncio_detailed(
     queue_id: str, record_id: str, *, client: ApiClient
 ) -> Response[
     HTTPValidationError
-    | PartialExtendedAgentSpanRecord
-    | PartialExtendedControlSpanRecord
-    | PartialExtendedHttpSpanRecord
-    | PartialExtendedLlmSpanRecord
-    | PartialExtendedRetrieverSpanRecord
-    | PartialExtendedSessionRecord
-    | PartialExtendedToolSpanRecord
-    | PartialExtendedTraceRecord
-    | PartialExtendedWorkflowSpanRecord
+    | PartialExtendedAgentSpanRecordInput
+    | PartialExtendedControlSpanRecordInput
+    | PartialExtendedHttpSpanRecordInput
+    | PartialExtendedLlmSpanRecordInput
+    | PartialExtendedRetrieverSpanRecordInput
+    | PartialExtendedSessionRecordInput
+    | PartialExtendedToolSpanRecordInput
+    | PartialExtendedTraceRecordInput
+    | PartialExtendedWorkflowSpanRecordInput
 ]:
     """Get Annotation Queue Record
 
@@ -361,7 +361,7 @@ async def asyncio_detailed(
         httpx.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        Response[HTTPValidationError | PartialExtendedAgentSpanRecord | PartialExtendedControlSpanRecord | PartialExtendedHttpSpanRecord | PartialExtendedLlmSpanRecord | PartialExtendedRetrieverSpanRecord | PartialExtendedSessionRecord | PartialExtendedToolSpanRecord | PartialExtendedTraceRecord | PartialExtendedWorkflowSpanRecord]
+        Response[HTTPValidationError | PartialExtendedAgentSpanRecordInput | PartialExtendedControlSpanRecordInput | PartialExtendedHttpSpanRecordInput | PartialExtendedLlmSpanRecordInput | PartialExtendedRetrieverSpanRecordInput | PartialExtendedSessionRecordInput | PartialExtendedToolSpanRecordInput | PartialExtendedTraceRecordInput | PartialExtendedWorkflowSpanRecordInput]
     """
 
     kwargs = _get_kwargs(queue_id=queue_id, record_id=record_id)
@@ -375,15 +375,15 @@ async def asyncio(
     queue_id: str, record_id: str, *, client: ApiClient
 ) -> Optional[
     HTTPValidationError
-    | PartialExtendedAgentSpanRecord
-    | PartialExtendedControlSpanRecord
-    | PartialExtendedHttpSpanRecord
-    | PartialExtendedLlmSpanRecord
-    | PartialExtendedRetrieverSpanRecord
-    | PartialExtendedSessionRecord
-    | PartialExtendedToolSpanRecord
-    | PartialExtendedTraceRecord
-    | PartialExtendedWorkflowSpanRecord
+    | PartialExtendedAgentSpanRecordInput
+    | PartialExtendedControlSpanRecordInput
+    | PartialExtendedHttpSpanRecordInput
+    | PartialExtendedLlmSpanRecordInput
+    | PartialExtendedRetrieverSpanRecordInput
+    | PartialExtendedSessionRecordInput
+    | PartialExtendedToolSpanRecordInput
+    | PartialExtendedTraceRecordInput
+    | PartialExtendedWorkflowSpanRecordInput
 ]:
     """Get Annotation Queue Record
 
@@ -401,7 +401,7 @@ async def asyncio(
         httpx.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        HTTPValidationError | PartialExtendedAgentSpanRecord | PartialExtendedControlSpanRecord | PartialExtendedHttpSpanRecord | PartialExtendedLlmSpanRecord | PartialExtendedRetrieverSpanRecord | PartialExtendedSessionRecord | PartialExtendedToolSpanRecord | PartialExtendedTraceRecord | PartialExtendedWorkflowSpanRecord
+        HTTPValidationError | PartialExtendedAgentSpanRecordInput | PartialExtendedControlSpanRecordInput | PartialExtendedHttpSpanRecordInput | PartialExtendedLlmSpanRecordInput | PartialExtendedRetrieverSpanRecordInput | PartialExtendedSessionRecordInput | PartialExtendedToolSpanRecordInput | PartialExtendedTraceRecordInput | PartialExtendedWorkflowSpanRecordInput
     """
 
     return (await asyncio_detailed(queue_id=queue_id, record_id=record_id, client=client)).parsed

@@ -1,6 +1,8 @@
 import os
 import time
 
+from dotenv import load_dotenv
+
 from splunk_ao import SplunkAOEvaluators, splunk_ao_context
 from splunk_ao.experiments import create_experiment
 from splunk_ao.projects import create_project, get_project
@@ -15,8 +17,6 @@ METRIC_NAME = SplunkAOEvaluators.conversation_quality
 # METRIC_NAME = "multi-turn-session-test-metric-apples"
 
 # Load environment variables from the .env file
-from dotenv import load_dotenv
-
 load_dotenv()
 
 # Get the Splunk AO project
@@ -64,9 +64,9 @@ logger = splunk_ao_context.get_logger_instance(project=project_obj.name, experim
 logger.start_session()
 
 for turn in multi_turn_convo:
-    logger.start_trace(input=turn["user"], name="User turn")
+    logger.start_trace(name="User turn")
     logger.add_llm_span(input=turn["user"], output=turn["assistant"], model="gpt-5.4-mini")
-    logger.conclude(output=turn["assistant"])
+    logger.conclude()
 
 
 splunk_ao_context.flush()

@@ -18,9 +18,9 @@ from splunk_ao.utils.headers_data import get_sdk_header
 
 from ... import errors
 from ...models.extended_agent_span_record_with_children import ExtendedAgentSpanRecordWithChildren
-from ...models.extended_control_span_record import ExtendedControlSpanRecord
+from ...models.extended_control_span_record_input import ExtendedControlSpanRecordInput
 from ...models.extended_http_span_record_with_children import ExtendedHttpSpanRecordWithChildren
-from ...models.extended_llm_span_record import ExtendedLlmSpanRecord
+from ...models.extended_llm_span_record_input import ExtendedLlmSpanRecordInput
 from ...models.extended_retriever_span_record_with_children import ExtendedRetrieverSpanRecordWithChildren
 from ...models.extended_tool_span_record_with_children import ExtendedToolSpanRecordWithChildren
 from ...models.extended_workflow_span_record_with_children import ExtendedWorkflowSpanRecordWithChildren
@@ -67,9 +67,9 @@ def _parse_response(
     *, client: ApiClient, response: httpx.Response
 ) -> (
     ExtendedAgentSpanRecordWithChildren
-    | ExtendedControlSpanRecord
+    | ExtendedControlSpanRecordInput
     | ExtendedHttpSpanRecordWithChildren
-    | ExtendedLlmSpanRecord
+    | ExtendedLlmSpanRecordInput
     | ExtendedRetrieverSpanRecordWithChildren
     | ExtendedToolSpanRecordWithChildren
     | ExtendedWorkflowSpanRecordWithChildren
@@ -81,9 +81,9 @@ def _parse_response(
             data: object,
         ) -> (
             ExtendedAgentSpanRecordWithChildren
-            | ExtendedControlSpanRecord
+            | ExtendedControlSpanRecordInput
             | ExtendedHttpSpanRecordWithChildren
-            | ExtendedLlmSpanRecord
+            | ExtendedLlmSpanRecordInput
             | ExtendedRetrieverSpanRecordWithChildren
             | ExtendedToolSpanRecordWithChildren
             | ExtendedWorkflowSpanRecordWithChildren
@@ -163,7 +163,7 @@ def _parse_response(
             try:
                 if not isinstance(data, dict):
                     raise TypeError()
-                response_200_type_2 = ExtendedLlmSpanRecord.from_dict(data)
+                response_200_type_2 = ExtendedLlmSpanRecordInput.from_dict(data)
 
                 return response_200_type_2
             except:  # noqa: E722
@@ -187,7 +187,7 @@ def _parse_response(
             try:
                 if not isinstance(data, dict):
                     raise TypeError()
-                response_200_type_5 = ExtendedControlSpanRecord.from_dict(data)
+                response_200_type_5 = ExtendedControlSpanRecordInput.from_dict(data)
 
                 return response_200_type_5
             except:  # noqa: E722
@@ -235,9 +235,9 @@ def _build_response(
     *, client: ApiClient, response: httpx.Response
 ) -> Response[
     ExtendedAgentSpanRecordWithChildren
-    | ExtendedControlSpanRecord
+    | ExtendedControlSpanRecordInput
     | ExtendedHttpSpanRecordWithChildren
-    | ExtendedLlmSpanRecord
+    | ExtendedLlmSpanRecordInput
     | ExtendedRetrieverSpanRecordWithChildren
     | ExtendedToolSpanRecordWithChildren
     | ExtendedWorkflowSpanRecordWithChildren
@@ -260,9 +260,9 @@ def sync_detailed(
     access_view_id: None | str | Unset = UNSET,
 ) -> Response[
     ExtendedAgentSpanRecordWithChildren
-    | ExtendedControlSpanRecord
+    | ExtendedControlSpanRecordInput
     | ExtendedHttpSpanRecordWithChildren
-    | ExtendedLlmSpanRecord
+    | ExtendedLlmSpanRecordInput
     | ExtendedRetrieverSpanRecordWithChildren
     | ExtendedToolSpanRecordWithChildren
     | ExtendedWorkflowSpanRecordWithChildren
@@ -281,7 +281,7 @@ def sync_detailed(
         httpx.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        Response[ExtendedAgentSpanRecordWithChildren | ExtendedControlSpanRecord | ExtendedHttpSpanRecordWithChildren | ExtendedLlmSpanRecord | ExtendedRetrieverSpanRecordWithChildren | ExtendedToolSpanRecordWithChildren | ExtendedWorkflowSpanRecordWithChildren | HTTPValidationError]
+        Response[ExtendedAgentSpanRecordWithChildren | ExtendedControlSpanRecordInput | ExtendedHttpSpanRecordWithChildren | ExtendedLlmSpanRecordInput | ExtendedRetrieverSpanRecordWithChildren | ExtendedToolSpanRecordWithChildren | ExtendedWorkflowSpanRecordWithChildren | HTTPValidationError]
     """
 
     kwargs = _get_kwargs(
@@ -305,9 +305,9 @@ def sync(
     access_view_id: None | str | Unset = UNSET,
 ) -> Optional[
     ExtendedAgentSpanRecordWithChildren
-    | ExtendedControlSpanRecord
+    | ExtendedControlSpanRecordInput
     | ExtendedHttpSpanRecordWithChildren
-    | ExtendedLlmSpanRecord
+    | ExtendedLlmSpanRecordInput
     | ExtendedRetrieverSpanRecordWithChildren
     | ExtendedToolSpanRecordWithChildren
     | ExtendedWorkflowSpanRecordWithChildren
@@ -326,7 +326,7 @@ def sync(
         httpx.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        ExtendedAgentSpanRecordWithChildren | ExtendedControlSpanRecord | ExtendedHttpSpanRecordWithChildren | ExtendedLlmSpanRecord | ExtendedRetrieverSpanRecordWithChildren | ExtendedToolSpanRecordWithChildren | ExtendedWorkflowSpanRecordWithChildren | HTTPValidationError
+        ExtendedAgentSpanRecordWithChildren | ExtendedControlSpanRecordInput | ExtendedHttpSpanRecordWithChildren | ExtendedLlmSpanRecordInput | ExtendedRetrieverSpanRecordWithChildren | ExtendedToolSpanRecordWithChildren | ExtendedWorkflowSpanRecordWithChildren | HTTPValidationError
     """
 
     return sync_detailed(
@@ -347,9 +347,9 @@ async def asyncio_detailed(
     access_view_id: None | str | Unset = UNSET,
 ) -> Response[
     ExtendedAgentSpanRecordWithChildren
-    | ExtendedControlSpanRecord
+    | ExtendedControlSpanRecordInput
     | ExtendedHttpSpanRecordWithChildren
-    | ExtendedLlmSpanRecord
+    | ExtendedLlmSpanRecordInput
     | ExtendedRetrieverSpanRecordWithChildren
     | ExtendedToolSpanRecordWithChildren
     | ExtendedWorkflowSpanRecordWithChildren
@@ -368,7 +368,7 @@ async def asyncio_detailed(
         httpx.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        Response[ExtendedAgentSpanRecordWithChildren | ExtendedControlSpanRecord | ExtendedHttpSpanRecordWithChildren | ExtendedLlmSpanRecord | ExtendedRetrieverSpanRecordWithChildren | ExtendedToolSpanRecordWithChildren | ExtendedWorkflowSpanRecordWithChildren | HTTPValidationError]
+        Response[ExtendedAgentSpanRecordWithChildren | ExtendedControlSpanRecordInput | ExtendedHttpSpanRecordWithChildren | ExtendedLlmSpanRecordInput | ExtendedRetrieverSpanRecordWithChildren | ExtendedToolSpanRecordWithChildren | ExtendedWorkflowSpanRecordWithChildren | HTTPValidationError]
     """
 
     kwargs = _get_kwargs(
@@ -392,9 +392,9 @@ async def asyncio(
     access_view_id: None | str | Unset = UNSET,
 ) -> Optional[
     ExtendedAgentSpanRecordWithChildren
-    | ExtendedControlSpanRecord
+    | ExtendedControlSpanRecordInput
     | ExtendedHttpSpanRecordWithChildren
-    | ExtendedLlmSpanRecord
+    | ExtendedLlmSpanRecordInput
     | ExtendedRetrieverSpanRecordWithChildren
     | ExtendedToolSpanRecordWithChildren
     | ExtendedWorkflowSpanRecordWithChildren
@@ -413,7 +413,7 @@ async def asyncio(
         httpx.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        ExtendedAgentSpanRecordWithChildren | ExtendedControlSpanRecord | ExtendedHttpSpanRecordWithChildren | ExtendedLlmSpanRecord | ExtendedRetrieverSpanRecordWithChildren | ExtendedToolSpanRecordWithChildren | ExtendedWorkflowSpanRecordWithChildren | HTTPValidationError
+        ExtendedAgentSpanRecordWithChildren | ExtendedControlSpanRecordInput | ExtendedHttpSpanRecordWithChildren | ExtendedLlmSpanRecordInput | ExtendedRetrieverSpanRecordWithChildren | ExtendedToolSpanRecordWithChildren | ExtendedWorkflowSpanRecordWithChildren | HTTPValidationError
     """
 
     return (

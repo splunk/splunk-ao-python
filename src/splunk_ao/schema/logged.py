@@ -9,7 +9,7 @@ from collections.abc import Sequence
 from json import dumps
 from typing import Annotated, Any
 
-from pydantic import Field
+from pydantic import Field, PrivateAttr
 
 from galileo_core.schemas.logging.llm import Message, MessageRole
 from galileo_core.schemas.logging.span import (
@@ -51,6 +51,7 @@ class LoggedTrace(Trace):
     output: TextOrContentBlocks | None = _OUTPUT_FIELD
     redacted_output: TextOrContentBlocks | None = _REDACTED_OUTPUT_FIELD
     spans: list["LoggedSpan"] = Field(default_factory=list)
+    _warn_trace_io: bool = PrivateAttr(default=False)
 
 
 class LoggedWorkflowSpan(WorkflowSpan):

@@ -66,6 +66,15 @@ if [ $? -ne 0 ]; then
   exit 1
 fi
 
+# FastAPI can emit separate input and output schemas with the same title.
+# The Python generator uses that title for the class name and skips duplicates.
+# Keep the existing response class names and distinguish the request models.
+if ! poetry run python -m yq --in-place -Y \
+  -f "$(dirname "${BASH_SOURCE[0]}")/disambiguate-openapi-model-titles.jq" "$HOME_DIR/openapi.yaml"; then
+  echo "Failed to disambiguate OpenAPI input and output model titles"
+  exit 1
+fi
+
 poetry run python -m yq -e '
   [
     .components.schemas.Body_create_code_scorer_version_scorers__scorer_id__version_code_post.properties.file.format == "binary",

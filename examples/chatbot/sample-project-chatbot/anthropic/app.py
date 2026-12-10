@@ -25,14 +25,13 @@ Set the following environment variable for your LLM:
 
 """
 
-from datetime import datetime
 import os
+from datetime import datetime
 
 from anthropic import Anthropic
-
 from dotenv import load_dotenv
 
-from splunk_ao import splunk_ao_context, log
+from splunk_ao import log, splunk_ao_context
 
 # Load the environment variables from the .env file
 # This will override any existing environment variables with the same name
@@ -102,10 +101,7 @@ def send_chat_to_anthropic() -> str:
 
     # Send the chat history to the Anthropic API and get the response
     response = client.messages.create(
-        max_tokens=1024,
-        messages=chat_history_anthropic,
-        system=system_prompt,
-        model=MODEL_NAME,
+        max_tokens=1024, messages=chat_history_anthropic, system=system_prompt, model=MODEL_NAME
     )
 
     # Print the response to the console
@@ -177,14 +173,14 @@ def main() -> None:
             break
 
         # Start a trace for the user input
-        logger.start_trace(name="Conversation step", input=user_input)
+        logger.start_trace(name="Conversation step")
 
         # Call the chat_with_llm function to get a response from the LLM
-        response = chat_with_llm(user_input)
+        chat_with_llm(user_input)
 
         # Conclude and flush the logger after each interaction
         # so that a new trace is started each time
-        logger.conclude(output=response)
+        logger.conclude()
         logger.flush()
 
 

@@ -19,11 +19,11 @@ if TYPE_CHECKING:
     from ..models.tree_choice_rating import TreeChoiceRating
 
 
-T = TypeVar("T", bound="AnnotationRatingDB")
+T = TypeVar("T", bound="FeedbackRatingDB")
 
 
 @_attrs_define
-class AnnotationRatingDB:
+class FeedbackRatingDB:
     """
     Attributes:
         rating (ChoiceRating | LikeDislikeRating | ScoreRating | StarRating | TagsRating | TextRating |
@@ -171,10 +171,10 @@ class AnnotationRatingDB:
 
         explanation = _parse_explanation(d.pop("explanation", UNSET))
 
-        annotation_rating_db = cls(rating=rating, created_at=created_at, created_by=created_by, explanation=explanation)
+        feedback_rating_db = cls(rating=rating, created_at=created_at, created_by=created_by, explanation=explanation)
 
-        annotation_rating_db.additional_properties = d
-        return annotation_rating_db
+        feedback_rating_db.additional_properties = d
+        return feedback_rating_db
 
     @property
     def additional_keys(self) -> list[str]:

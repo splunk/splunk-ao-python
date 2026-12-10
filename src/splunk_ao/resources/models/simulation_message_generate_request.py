@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING, Any, TypeVar
 from attrs import define as _attrs_define
 
 if TYPE_CHECKING:
-    from ..models.message import Message
+    from ..models.message_input import MessageInput
 
 
 T = TypeVar("T", bound="SimulationMessageGenerateRequest")
@@ -16,10 +16,10 @@ T = TypeVar("T", bound="SimulationMessageGenerateRequest")
 class SimulationMessageGenerateRequest:
     """
     Attributes:
-        messages (list[Message]): The conversation so far. Empty for the first message.
+        messages (list[MessageInput]): The conversation so far. Empty for the first message.
     """
 
-    messages: list[Message]
+    messages: list[MessageInput]
 
     def to_dict(self) -> dict[str, Any]:
         messages = []
@@ -35,13 +35,13 @@ class SimulationMessageGenerateRequest:
 
     @classmethod
     def from_dict(cls: type[T], src_dict: Mapping[str, Any]) -> T:
-        from ..models.message import Message
+        from ..models.message_input import MessageInput
 
         d = dict(src_dict)
         messages = []
         _messages = d.pop("messages")
         for messages_item_data in _messages:
-            messages_item = Message.from_dict(messages_item_data)
+            messages_item = MessageInput.from_dict(messages_item_data)
 
             messages.append(messages_item)
 

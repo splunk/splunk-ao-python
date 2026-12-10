@@ -19,8 +19,8 @@ if TYPE_CHECKING:
     from ..models.mcp_approval_request_event import MCPApprovalRequestEvent
     from ..models.mcp_call_event import MCPCallEvent
     from ..models.mcp_list_tools_event import MCPListToolsEvent
-    from ..models.message import Message
     from ..models.message_event import MessageEvent
+    from ..models.message_input import MessageInput
     from ..models.reasoning_event import ReasoningEvent
     from ..models.web_search_call_event import WebSearchCallEvent
 
@@ -33,10 +33,10 @@ class LlmSpan:
     """
     Attributes:
         type_ (Literal['llm'] | Unset): Type of the trace, span or session. Default: 'llm'.
-        input_ (list[Message] | Unset): Input to the trace or span.
-        redacted_input (list[Message] | None | Unset): Redacted input of the trace or span.
-        output (Message | Unset):
-        redacted_output (Message | None | Unset): Redacted output of the trace or span.
+        input_ (list[MessageInput] | Unset): Input to the trace or span.
+        redacted_input (list[MessageInput] | None | Unset): Redacted input of the trace or span.
+        output (MessageInput | Unset):
+        redacted_output (MessageInput | None | Unset): Redacted output of the trace or span.
         name (str | Unset): Name of the trace, span or session. Default: ''.
         created_at (datetime.datetime | Unset): Timestamp of the trace or span's creation.
         user_metadata (LlmSpanUserMetadata | Unset): Metadata associated with this trace or span.
@@ -63,10 +63,10 @@ class LlmSpan:
     """
 
     type_: Literal["llm"] | Unset = "llm"
-    input_: list[Message] | Unset = UNSET
-    redacted_input: list[Message] | None | Unset = UNSET
-    output: Message | Unset = UNSET
-    redacted_output: Message | None | Unset = UNSET
+    input_: list[MessageInput] | Unset = UNSET
+    redacted_input: list[MessageInput] | None | Unset = UNSET
+    output: MessageInput | Unset = UNSET
+    redacted_output: MessageInput | None | Unset = UNSET
     name: str | Unset = ""
     created_at: datetime.datetime | Unset = UNSET
     user_metadata: LlmSpanUserMetadata | Unset = UNSET
@@ -108,8 +108,8 @@ class LlmSpan:
         from ..models.internal_tool_call import InternalToolCall
         from ..models.mcp_call_event import MCPCallEvent
         from ..models.mcp_list_tools_event import MCPListToolsEvent
-        from ..models.message import Message
         from ..models.message_event import MessageEvent
+        from ..models.message_input import MessageInput
         from ..models.reasoning_event import ReasoningEvent
         from ..models.web_search_call_event import WebSearchCallEvent
 
@@ -141,7 +141,7 @@ class LlmSpan:
         redacted_output: dict[str, Any] | None | Unset
         if isinstance(self.redacted_output, Unset):
             redacted_output = UNSET
-        elif isinstance(self.redacted_output, Message):
+        elif isinstance(self.redacted_output, MessageInput):
             redacted_output = self.redacted_output.to_dict()
         else:
             redacted_output = self.redacted_output
@@ -356,8 +356,8 @@ class LlmSpan:
         from ..models.mcp_approval_request_event import MCPApprovalRequestEvent
         from ..models.mcp_call_event import MCPCallEvent
         from ..models.mcp_list_tools_event import MCPListToolsEvent
-        from ..models.message import Message
         from ..models.message_event import MessageEvent
+        from ..models.message_input import MessageInput
         from ..models.reasoning_event import ReasoningEvent
         from ..models.web_search_call_event import WebSearchCallEvent
 
@@ -367,15 +367,15 @@ class LlmSpan:
             raise ValueError(f"type must match const 'llm', got '{type_}'")
 
         _input_ = d.pop("input", UNSET)
-        input_: list[Message] | Unset = UNSET
+        input_: list[MessageInput] | Unset = UNSET
         if _input_ is not UNSET:
             input_ = []
             for input_item_data in _input_:
-                input_item = Message.from_dict(input_item_data)
+                input_item = MessageInput.from_dict(input_item_data)
 
                 input_.append(input_item)
 
-        def _parse_redacted_input(data: object) -> list[Message] | None | Unset:
+        def _parse_redacted_input(data: object) -> list[MessageInput] | None | Unset:
             if data is None:
                 return data
             if isinstance(data, Unset):
@@ -386,25 +386,25 @@ class LlmSpan:
                 redacted_input_type_0 = []
                 _redacted_input_type_0 = data
                 for redacted_input_type_0_item_data in _redacted_input_type_0:
-                    redacted_input_type_0_item = Message.from_dict(redacted_input_type_0_item_data)
+                    redacted_input_type_0_item = MessageInput.from_dict(redacted_input_type_0_item_data)
 
                     redacted_input_type_0.append(redacted_input_type_0_item)
 
                 return redacted_input_type_0
             except:  # noqa: E722
                 pass
-            return cast(list[Message] | None | Unset, data)
+            return cast(list[MessageInput] | None | Unset, data)
 
         redacted_input = _parse_redacted_input(d.pop("redacted_input", UNSET))
 
         _output = d.pop("output", UNSET)
-        output: Message | Unset
+        output: MessageInput | Unset
         if isinstance(_output, Unset):
             output = UNSET
         else:
-            output = Message.from_dict(_output)
+            output = MessageInput.from_dict(_output)
 
-        def _parse_redacted_output(data: object) -> Message | None | Unset:
+        def _parse_redacted_output(data: object) -> MessageInput | None | Unset:
             if data is None:
                 return data
             if isinstance(data, Unset):
@@ -412,12 +412,12 @@ class LlmSpan:
             try:
                 if not isinstance(data, dict):
                     raise TypeError()
-                redacted_output_type_0 = Message.from_dict(data)
+                redacted_output_type_0 = MessageInput.from_dict(data)
 
                 return redacted_output_type_0
             except:  # noqa: E722
                 pass
-            return cast(Message | None | Unset, data)
+            return cast(MessageInput | None | Unset, data)
 
         redacted_output = _parse_redacted_output(d.pop("redacted_output", UNSET))
 

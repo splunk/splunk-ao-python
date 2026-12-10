@@ -14,11 +14,11 @@ from ..types import UNSET, Unset
 
 if TYPE_CHECKING:
     from ..models.control_result import ControlResult
-    from ..models.document import Document
+    from ..models.document_input import DocumentInput
     from ..models.extended_agent_span_record_with_children import ExtendedAgentSpanRecordWithChildren
-    from ..models.extended_control_span_record import ExtendedControlSpanRecord
+    from ..models.extended_control_span_record_input import ExtendedControlSpanRecordInput
     from ..models.extended_http_span_record_with_children import ExtendedHttpSpanRecordWithChildren
-    from ..models.extended_llm_span_record import ExtendedLlmSpanRecord
+    from ..models.extended_llm_span_record_input import ExtendedLlmSpanRecordInput
     from ..models.extended_retriever_span_record_with_children import ExtendedRetrieverSpanRecordWithChildren
     from ..models.extended_tool_span_record_with_children import ExtendedToolSpanRecordWithChildren
     from ..models.extended_workflow_span_record_with_children_annotation_aggregates import (
@@ -46,7 +46,7 @@ if TYPE_CHECKING:
         ExtendedWorkflowSpanRecordWithChildrenUserMetadata,
     )
     from ..models.file_content_part import FileContentPart
-    from ..models.message import Message
+    from ..models.message_input import MessageInput
     from ..models.metrics import Metrics
     from ..models.text_content_part import TextContentPart
 
@@ -63,18 +63,18 @@ class ExtendedWorkflowSpanRecordWithChildren:
         project_id (str): Galileo ID of the project associated with this trace or span
         run_id (str): Galileo ID of the run (log stream or experiment) associated with this trace or span
         parent_id (str): Galileo ID of the parent of this span
-        spans (list[ExtendedAgentSpanRecordWithChildren | ExtendedControlSpanRecord | ExtendedHttpSpanRecordWithChildren
-            | ExtendedLlmSpanRecord | ExtendedRetrieverSpanRecordWithChildren | ExtendedToolSpanRecordWithChildren |
-            ExtendedWorkflowSpanRecordWithChildren] | Unset):
+        spans (list[ExtendedAgentSpanRecordWithChildren | ExtendedControlSpanRecordInput |
+            ExtendedHttpSpanRecordWithChildren | ExtendedLlmSpanRecordInput | ExtendedRetrieverSpanRecordWithChildren |
+            ExtendedToolSpanRecordWithChildren | ExtendedWorkflowSpanRecordWithChildren] | Unset):
         type_ (Literal['workflow'] | Unset): Type of the trace, span or session. Default: 'workflow'.
-        input_ (list[FileContentPart | TextContentPart] | list[Message] | str | Unset): Input to the trace or span.
+        input_ (list[FileContentPart | TextContentPart] | list[MessageInput] | str | Unset): Input to the trace or span.
             Default: ''.
-        redacted_input (list[FileContentPart | TextContentPart] | list[Message] | None | str | Unset): Redacted input of
-            the trace or span.
-        output (ControlResult | list[Document] | list[FileContentPart | TextContentPart] | Message | None | str |
-            Unset): Output of the trace or span.
-        redacted_output (ControlResult | list[Document] | list[FileContentPart | TextContentPart] | Message | None | str
-            | Unset): Redacted output of the trace or span.
+        redacted_input (list[FileContentPart | TextContentPart] | list[MessageInput] | None | str | Unset): Redacted
+            input of the trace or span.
+        output (ControlResult | list[DocumentInput] | list[FileContentPart | TextContentPart] | MessageInput | None |
+            str | Unset): Output of the trace or span.
+        redacted_output (ControlResult | list[DocumentInput] | list[FileContentPart | TextContentPart] | MessageInput |
+            None | str | Unset): Redacted output of the trace or span.
         name (str | Unset): Name of the trace, span or session. Default: ''.
         created_at (datetime.datetime | Unset): Timestamp of the trace or span's creation.
         user_metadata (ExtendedWorkflowSpanRecordWithChildrenUserMetadata | Unset): Metadata associated with this trace
@@ -132,9 +132,9 @@ class ExtendedWorkflowSpanRecordWithChildren:
     spans: (
         list[
             ExtendedAgentSpanRecordWithChildren
-            | ExtendedControlSpanRecord
+            | ExtendedControlSpanRecordInput
             | ExtendedHttpSpanRecordWithChildren
-            | ExtendedLlmSpanRecord
+            | ExtendedLlmSpanRecordInput
             | ExtendedRetrieverSpanRecordWithChildren
             | ExtendedToolSpanRecordWithChildren
             | ExtendedWorkflowSpanRecordWithChildren
@@ -142,13 +142,25 @@ class ExtendedWorkflowSpanRecordWithChildren:
         | Unset
     ) = UNSET
     type_: Literal["workflow"] | Unset = "workflow"
-    input_: list[FileContentPart | TextContentPart] | list[Message] | str | Unset = ""
-    redacted_input: list[FileContentPart | TextContentPart] | list[Message] | None | str | Unset = UNSET
-    output: ControlResult | list[Document] | list[FileContentPart | TextContentPart] | Message | None | str | Unset = (
-        UNSET
-    )
+    input_: list[FileContentPart | TextContentPart] | list[MessageInput] | str | Unset = ""
+    redacted_input: list[FileContentPart | TextContentPart] | list[MessageInput] | None | str | Unset = UNSET
+    output: (
+        ControlResult
+        | list[DocumentInput]
+        | list[FileContentPart | TextContentPart]
+        | MessageInput
+        | None
+        | str
+        | Unset
+    ) = UNSET
     redacted_output: (
-        ControlResult | list[Document] | list[FileContentPart | TextContentPart] | Message | None | str | Unset
+        ControlResult
+        | list[DocumentInput]
+        | list[FileContentPart | TextContentPart]
+        | MessageInput
+        | None
+        | str
+        | Unset
     ) = UNSET
     name: str | Unset = ""
     created_at: datetime.datetime | Unset = UNSET
@@ -189,8 +201,8 @@ class ExtendedWorkflowSpanRecordWithChildren:
     def to_dict(self) -> dict[str, Any]:
         from ..models.control_result import ControlResult
         from ..models.extended_agent_span_record_with_children import ExtendedAgentSpanRecordWithChildren
-        from ..models.extended_control_span_record import ExtendedControlSpanRecord
-        from ..models.extended_llm_span_record import ExtendedLlmSpanRecord
+        from ..models.extended_control_span_record_input import ExtendedControlSpanRecordInput
+        from ..models.extended_llm_span_record_input import ExtendedLlmSpanRecordInput
         from ..models.extended_retriever_span_record_with_children import ExtendedRetrieverSpanRecordWithChildren
         from ..models.extended_tool_span_record_with_children import ExtendedToolSpanRecordWithChildren
         from ..models.extended_workflow_span_record_with_children_files_type_0 import (
@@ -199,7 +211,7 @@ class ExtendedWorkflowSpanRecordWithChildren:
         from ..models.extended_workflow_span_record_with_children_metric_info_type_0 import (
             ExtendedWorkflowSpanRecordWithChildrenMetricInfoType0,
         )
-        from ..models.message import Message
+        from ..models.message_input import MessageInput
         from ..models.text_content_part import TextContentPart
 
         id = self.id
@@ -221,13 +233,13 @@ class ExtendedWorkflowSpanRecordWithChildren:
                     spans_item = spans_item_data.to_dict()
                 elif isinstance(spans_item_data, ExtendedWorkflowSpanRecordWithChildren):
                     spans_item = spans_item_data.to_dict()
-                elif isinstance(spans_item_data, ExtendedLlmSpanRecord):
+                elif isinstance(spans_item_data, ExtendedLlmSpanRecordInput):
                     spans_item = spans_item_data.to_dict()
                 elif isinstance(spans_item_data, ExtendedToolSpanRecordWithChildren):
                     spans_item = spans_item_data.to_dict()
                 elif isinstance(spans_item_data, ExtendedRetrieverSpanRecordWithChildren):
                     spans_item = spans_item_data.to_dict()
-                elif isinstance(spans_item_data, ExtendedControlSpanRecord):
+                elif isinstance(spans_item_data, ExtendedControlSpanRecordInput):
                     spans_item = spans_item_data.to_dict()
                 else:
                     spans_item = spans_item_data.to_dict()
@@ -285,7 +297,7 @@ class ExtendedWorkflowSpanRecordWithChildren:
         output: dict[str, Any] | list[dict[str, Any]] | None | str | Unset
         if isinstance(self.output, Unset):
             output = UNSET
-        elif isinstance(self.output, Message):
+        elif isinstance(self.output, MessageInput):
             output = self.output.to_dict()
         elif isinstance(self.output, list):
             output = []
@@ -312,7 +324,7 @@ class ExtendedWorkflowSpanRecordWithChildren:
         redacted_output: dict[str, Any] | list[dict[str, Any]] | None | str | Unset
         if isinstance(self.redacted_output, Unset):
             redacted_output = UNSET
-        elif isinstance(self.redacted_output, Message):
+        elif isinstance(self.redacted_output, MessageInput):
             redacted_output = self.redacted_output.to_dict()
         elif isinstance(self.redacted_output, list):
             redacted_output = []
@@ -603,10 +615,11 @@ class ExtendedWorkflowSpanRecordWithChildren:
     @classmethod
     def from_dict(cls: type[T], src_dict: Mapping[str, Any]) -> T:
         from ..models.control_result import ControlResult
-        from ..models.document import Document
+        from ..models.document_input import DocumentInput
         from ..models.extended_agent_span_record_with_children import ExtendedAgentSpanRecordWithChildren
-        from ..models.extended_control_span_record import ExtendedControlSpanRecord
+        from ..models.extended_control_span_record_input import ExtendedControlSpanRecordInput
         from ..models.extended_http_span_record_with_children import ExtendedHttpSpanRecordWithChildren
+        from ..models.extended_llm_span_record_input import ExtendedLlmSpanRecordInput
         from ..models.extended_retriever_span_record_with_children import ExtendedRetrieverSpanRecordWithChildren
         from ..models.extended_tool_span_record_with_children import ExtendedToolSpanRecordWithChildren
         from ..models.extended_workflow_span_record_with_children_annotation_aggregates import (
@@ -634,7 +647,7 @@ class ExtendedWorkflowSpanRecordWithChildren:
             ExtendedWorkflowSpanRecordWithChildrenUserMetadata,
         )
         from ..models.file_content_part import FileContentPart
-        from ..models.message import Message
+        from ..models.message_input import MessageInput
         from ..models.metrics import Metrics
         from ..models.text_content_part import TextContentPart
 
@@ -653,9 +666,9 @@ class ExtendedWorkflowSpanRecordWithChildren:
         spans: (
             list[
                 ExtendedAgentSpanRecordWithChildren
-                | ExtendedControlSpanRecord
+                | ExtendedControlSpanRecordInput
                 | ExtendedHttpSpanRecordWithChildren
-                | ExtendedLlmSpanRecord
+                | ExtendedLlmSpanRecordInput
                 | ExtendedRetrieverSpanRecordWithChildren
                 | ExtendedToolSpanRecordWithChildren
                 | ExtendedWorkflowSpanRecordWithChildren
@@ -670,9 +683,9 @@ class ExtendedWorkflowSpanRecordWithChildren:
                     data: object,
                 ) -> (
                     ExtendedAgentSpanRecordWithChildren
-                    | ExtendedControlSpanRecord
+                    | ExtendedControlSpanRecordInput
                     | ExtendedHttpSpanRecordWithChildren
-                    | ExtendedLlmSpanRecord
+                    | ExtendedLlmSpanRecordInput
                     | ExtendedRetrieverSpanRecordWithChildren
                     | ExtendedToolSpanRecordWithChildren
                     | ExtendedWorkflowSpanRecordWithChildren
@@ -752,7 +765,7 @@ class ExtendedWorkflowSpanRecordWithChildren:
                     try:
                         if not isinstance(data, dict):
                             raise TypeError()
-                        spans_item_type_2 = ExtendedLlmSpanRecord.from_dict(data)
+                        spans_item_type_2 = ExtendedLlmSpanRecordInput.from_dict(data)
 
                         return spans_item_type_2
                     except:  # noqa: E722
@@ -776,7 +789,7 @@ class ExtendedWorkflowSpanRecordWithChildren:
                     try:
                         if not isinstance(data, dict):
                             raise TypeError()
-                        spans_item_type_5 = ExtendedControlSpanRecord.from_dict(data)
+                        spans_item_type_5 = ExtendedControlSpanRecordInput.from_dict(data)
 
                         return spans_item_type_5
                     except:  # noqa: E722
@@ -803,7 +816,7 @@ class ExtendedWorkflowSpanRecordWithChildren:
         if type_ != "workflow" and not isinstance(type_, Unset):
             raise ValueError(f"type must match const 'workflow', got '{type_}'")
 
-        def _parse_input_(data: object) -> list[FileContentPart | TextContentPart] | list[Message] | str | Unset:
+        def _parse_input_(data: object) -> list[FileContentPart | TextContentPart] | list[MessageInput] | str | Unset:
             if isinstance(data, Unset):
                 return data
             try:
@@ -812,7 +825,7 @@ class ExtendedWorkflowSpanRecordWithChildren:
                 input_type_1 = []
                 _input_type_1 = data
                 for input_type_1_item_data in _input_type_1:
-                    input_type_1_item = Message.from_dict(input_type_1_item_data)
+                    input_type_1_item = MessageInput.from_dict(input_type_1_item_data)
 
                     input_type_1.append(input_type_1_item)
 
@@ -848,13 +861,13 @@ class ExtendedWorkflowSpanRecordWithChildren:
                 return input_type_2
             except:  # noqa: E722
                 pass
-            return cast(list[FileContentPart | TextContentPart] | list[Message] | str | Unset, data)
+            return cast(list[FileContentPart | TextContentPart] | list[MessageInput] | str | Unset, data)
 
         input_ = _parse_input_(d.pop("input", UNSET))
 
         def _parse_redacted_input(
             data: object,
-        ) -> list[FileContentPart | TextContentPart] | list[Message] | None | str | Unset:
+        ) -> list[FileContentPart | TextContentPart] | list[MessageInput] | None | str | Unset:
             if data is None:
                 return data
             if isinstance(data, Unset):
@@ -865,7 +878,7 @@ class ExtendedWorkflowSpanRecordWithChildren:
                 redacted_input_type_1 = []
                 _redacted_input_type_1 = data
                 for redacted_input_type_1_item_data in _redacted_input_type_1:
-                    redacted_input_type_1_item = Message.from_dict(redacted_input_type_1_item_data)
+                    redacted_input_type_1_item = MessageInput.from_dict(redacted_input_type_1_item_data)
 
                     redacted_input_type_1.append(redacted_input_type_1_item)
 
@@ -901,13 +914,21 @@ class ExtendedWorkflowSpanRecordWithChildren:
                 return redacted_input_type_2
             except:  # noqa: E722
                 pass
-            return cast(list[FileContentPart | TextContentPart] | list[Message] | None | str | Unset, data)
+            return cast(list[FileContentPart | TextContentPart] | list[MessageInput] | None | str | Unset, data)
 
         redacted_input = _parse_redacted_input(d.pop("redacted_input", UNSET))
 
         def _parse_output(
             data: object,
-        ) -> ControlResult | list[Document] | list[FileContentPart | TextContentPart] | Message | None | str | Unset:
+        ) -> (
+            ControlResult
+            | list[DocumentInput]
+            | list[FileContentPart | TextContentPart]
+            | MessageInput
+            | None
+            | str
+            | Unset
+        ):
             if data is None:
                 return data
             if isinstance(data, Unset):
@@ -915,7 +936,7 @@ class ExtendedWorkflowSpanRecordWithChildren:
             try:
                 if not isinstance(data, dict):
                     raise TypeError()
-                output_type_1 = Message.from_dict(data)
+                output_type_1 = MessageInput.from_dict(data)
 
                 return output_type_1
             except:  # noqa: E722
@@ -926,7 +947,7 @@ class ExtendedWorkflowSpanRecordWithChildren:
                 output_type_2 = []
                 _output_type_2 = data
                 for output_type_2_item_data in _output_type_2:
-                    output_type_2_item = Document.from_dict(output_type_2_item_data)
+                    output_type_2_item = DocumentInput.from_dict(output_type_2_item_data)
 
                     output_type_2.append(output_type_2_item)
 
@@ -971,7 +992,13 @@ class ExtendedWorkflowSpanRecordWithChildren:
             except:  # noqa: E722
                 pass
             return cast(
-                ControlResult | list[Document] | list[FileContentPart | TextContentPart] | Message | None | str | Unset,
+                ControlResult
+                | list[DocumentInput]
+                | list[FileContentPart | TextContentPart]
+                | MessageInput
+                | None
+                | str
+                | Unset,
                 data,
             )
 
@@ -979,7 +1006,15 @@ class ExtendedWorkflowSpanRecordWithChildren:
 
         def _parse_redacted_output(
             data: object,
-        ) -> ControlResult | list[Document] | list[FileContentPart | TextContentPart] | Message | None | str | Unset:
+        ) -> (
+            ControlResult
+            | list[DocumentInput]
+            | list[FileContentPart | TextContentPart]
+            | MessageInput
+            | None
+            | str
+            | Unset
+        ):
             if data is None:
                 return data
             if isinstance(data, Unset):
@@ -987,7 +1022,7 @@ class ExtendedWorkflowSpanRecordWithChildren:
             try:
                 if not isinstance(data, dict):
                     raise TypeError()
-                redacted_output_type_1 = Message.from_dict(data)
+                redacted_output_type_1 = MessageInput.from_dict(data)
 
                 return redacted_output_type_1
             except:  # noqa: E722
@@ -998,7 +1033,7 @@ class ExtendedWorkflowSpanRecordWithChildren:
                 redacted_output_type_2 = []
                 _redacted_output_type_2 = data
                 for redacted_output_type_2_item_data in _redacted_output_type_2:
-                    redacted_output_type_2_item = Document.from_dict(redacted_output_type_2_item_data)
+                    redacted_output_type_2_item = DocumentInput.from_dict(redacted_output_type_2_item_data)
 
                     redacted_output_type_2.append(redacted_output_type_2_item)
 
@@ -1043,7 +1078,13 @@ class ExtendedWorkflowSpanRecordWithChildren:
             except:  # noqa: E722
                 pass
             return cast(
-                ControlResult | list[Document] | list[FileContentPart | TextContentPart] | Message | None | str | Unset,
+                ControlResult
+                | list[DocumentInput]
+                | list[FileContentPart | TextContentPart]
+                | MessageInput
+                | None
+                | str
+                | Unset,
                 data,
             )
 

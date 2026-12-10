@@ -11,9 +11,9 @@ from ..types import UNSET, Unset
 
 if TYPE_CHECKING:
     from ..models.control_result import ControlResult
-    from ..models.document import Document
+    from ..models.document_input import DocumentInput
     from ..models.file_content_part import FileContentPart
-    from ..models.message import Message
+    from ..models.message_input import MessageInput
     from ..models.text_content_part import TextContentPart
 
 
@@ -38,10 +38,10 @@ class LogSpanUpdateRequest:
             accepted means acknowledged by Kafka; the records become readable after the data-writer flush, about
             GALILEO_STREAMING_EXPECTED_LAG_SECONDS (default 2.5 s) later, so a read issued immediately after the response
             can miss them. Default: True.
-        input_ (list[FileContentPart | TextContentPart] | list[Message] | None | str | Unset): Input of the span.
+        input_ (list[FileContentPart | TextContentPart] | list[MessageInput] | None | str | Unset): Input of the span.
             Overwrites previous value if present.
-        output (ControlResult | list[Document] | list[FileContentPart | TextContentPart] | Message | None | str |
-            Unset): Output of the span. Overwrites previous value if present.
+        output (ControlResult | list[DocumentInput] | list[FileContentPart | TextContentPart] | MessageInput | None |
+            str | Unset): Output of the span. Overwrites previous value if present.
         tags (list[str] | None | Unset): Tags to add to the span.
         status_code (int | None | Unset): Status code of the span. Overwrites previous value if present.
         duration_ns (int | None | Unset): Duration in nanoseconds. Overwrites previous value if present.
@@ -54,10 +54,16 @@ class LogSpanUpdateRequest:
     logging_method: LoggingMethod | Unset = UNSET
     client_version: None | str | Unset = UNSET
     reliable: bool | Unset = True
-    input_: list[FileContentPart | TextContentPart] | list[Message] | None | str | Unset = UNSET
-    output: ControlResult | list[Document] | list[FileContentPart | TextContentPart] | Message | None | str | Unset = (
-        UNSET
-    )
+    input_: list[FileContentPart | TextContentPart] | list[MessageInput] | None | str | Unset = UNSET
+    output: (
+        ControlResult
+        | list[DocumentInput]
+        | list[FileContentPart | TextContentPart]
+        | MessageInput
+        | None
+        | str
+        | Unset
+    ) = UNSET
     tags: list[str] | None | Unset = UNSET
     status_code: int | None | Unset = UNSET
     duration_ns: int | None | Unset = UNSET
@@ -65,7 +71,7 @@ class LogSpanUpdateRequest:
 
     def to_dict(self) -> dict[str, Any]:
         from ..models.control_result import ControlResult
-        from ..models.message import Message
+        from ..models.message_input import MessageInput
         from ..models.text_content_part import TextContentPart
 
         span_id = self.span_id
@@ -126,7 +132,7 @@ class LogSpanUpdateRequest:
         output: dict[str, Any] | list[dict[str, Any]] | None | str | Unset
         if isinstance(self.output, Unset):
             output = UNSET
-        elif isinstance(self.output, Message):
+        elif isinstance(self.output, MessageInput):
             output = self.output.to_dict()
         elif isinstance(self.output, list):
             output = []
@@ -202,9 +208,9 @@ class LogSpanUpdateRequest:
     @classmethod
     def from_dict(cls: type[T], src_dict: Mapping[str, Any]) -> T:
         from ..models.control_result import ControlResult
-        from ..models.document import Document
+        from ..models.document_input import DocumentInput
         from ..models.file_content_part import FileContentPart
-        from ..models.message import Message
+        from ..models.message_input import MessageInput
         from ..models.text_content_part import TextContentPart
 
         d = dict(src_dict)
@@ -255,7 +261,9 @@ class LogSpanUpdateRequest:
 
         reliable = d.pop("reliable", UNSET)
 
-        def _parse_input_(data: object) -> list[FileContentPart | TextContentPart] | list[Message] | None | str | Unset:
+        def _parse_input_(
+            data: object,
+        ) -> list[FileContentPart | TextContentPart] | list[MessageInput] | None | str | Unset:
             if data is None:
                 return data
             if isinstance(data, Unset):
@@ -266,7 +274,7 @@ class LogSpanUpdateRequest:
                 input_type_1 = []
                 _input_type_1 = data
                 for input_type_1_item_data in _input_type_1:
-                    input_type_1_item = Message.from_dict(input_type_1_item_data)
+                    input_type_1_item = MessageInput.from_dict(input_type_1_item_data)
 
                     input_type_1.append(input_type_1_item)
 
@@ -302,13 +310,21 @@ class LogSpanUpdateRequest:
                 return input_type_2
             except:  # noqa: E722
                 pass
-            return cast(list[FileContentPart | TextContentPart] | list[Message] | None | str | Unset, data)
+            return cast(list[FileContentPart | TextContentPart] | list[MessageInput] | None | str | Unset, data)
 
         input_ = _parse_input_(d.pop("input", UNSET))
 
         def _parse_output(
             data: object,
-        ) -> ControlResult | list[Document] | list[FileContentPart | TextContentPart] | Message | None | str | Unset:
+        ) -> (
+            ControlResult
+            | list[DocumentInput]
+            | list[FileContentPart | TextContentPart]
+            | MessageInput
+            | None
+            | str
+            | Unset
+        ):
             if data is None:
                 return data
             if isinstance(data, Unset):
@@ -316,7 +332,7 @@ class LogSpanUpdateRequest:
             try:
                 if not isinstance(data, dict):
                     raise TypeError()
-                output_type_1 = Message.from_dict(data)
+                output_type_1 = MessageInput.from_dict(data)
 
                 return output_type_1
             except:  # noqa: E722
@@ -327,7 +343,7 @@ class LogSpanUpdateRequest:
                 output_type_2 = []
                 _output_type_2 = data
                 for output_type_2_item_data in _output_type_2:
-                    output_type_2_item = Document.from_dict(output_type_2_item_data)
+                    output_type_2_item = DocumentInput.from_dict(output_type_2_item_data)
 
                     output_type_2.append(output_type_2_item)
 
@@ -372,7 +388,13 @@ class LogSpanUpdateRequest:
             except:  # noqa: E722
                 pass
             return cast(
-                ControlResult | list[Document] | list[FileContentPart | TextContentPart] | Message | None | str | Unset,
+                ControlResult
+                | list[DocumentInput]
+                | list[FileContentPart | TextContentPart]
+                | MessageInput
+                | None
+                | str
+                | Unset,
                 data,
             )
 

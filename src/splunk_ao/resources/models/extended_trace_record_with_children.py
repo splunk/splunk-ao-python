@@ -13,9 +13,9 @@ from ..types import UNSET, Unset
 
 if TYPE_CHECKING:
     from ..models.extended_agent_span_record_with_children import ExtendedAgentSpanRecordWithChildren
-    from ..models.extended_control_span_record import ExtendedControlSpanRecord
+    from ..models.extended_control_span_record_input import ExtendedControlSpanRecordInput
     from ..models.extended_http_span_record_with_children import ExtendedHttpSpanRecordWithChildren
-    from ..models.extended_llm_span_record import ExtendedLlmSpanRecord
+    from ..models.extended_llm_span_record_input import ExtendedLlmSpanRecordInput
     from ..models.extended_retriever_span_record_with_children import ExtendedRetrieverSpanRecordWithChildren
     from ..models.extended_tool_span_record_with_children import ExtendedToolSpanRecordWithChildren
     from ..models.extended_trace_record_with_children_annotation_aggregates import (
@@ -54,9 +54,9 @@ class ExtendedTraceRecordWithChildren:
         trace_id (str): Galileo ID of the trace containing the span (or the same value as id for a trace)
         project_id (str): Galileo ID of the project associated with this trace or span
         run_id (str): Galileo ID of the run (log stream or experiment) associated with this trace or span
-        spans (list[ExtendedAgentSpanRecordWithChildren | ExtendedControlSpanRecord | ExtendedHttpSpanRecordWithChildren
-            | ExtendedLlmSpanRecord | ExtendedRetrieverSpanRecordWithChildren | ExtendedToolSpanRecordWithChildren |
-            ExtendedWorkflowSpanRecordWithChildren] | Unset):
+        spans (list[ExtendedAgentSpanRecordWithChildren | ExtendedControlSpanRecordInput |
+            ExtendedHttpSpanRecordWithChildren | ExtendedLlmSpanRecordInput | ExtendedRetrieverSpanRecordWithChildren |
+            ExtendedToolSpanRecordWithChildren | ExtendedWorkflowSpanRecordWithChildren] | Unset):
         type_ (Literal['trace'] | Unset): Type of the trace, span or session. Default: 'trace'.
         input_ (list[FileContentPart | TextContentPart] | str | Unset): Input to the trace or span. Default: ''.
         redacted_input (list[FileContentPart | TextContentPart] | None | str | Unset): Redacted input of the trace or
@@ -117,9 +117,9 @@ class ExtendedTraceRecordWithChildren:
     spans: (
         list[
             ExtendedAgentSpanRecordWithChildren
-            | ExtendedControlSpanRecord
+            | ExtendedControlSpanRecordInput
             | ExtendedHttpSpanRecordWithChildren
-            | ExtendedLlmSpanRecord
+            | ExtendedLlmSpanRecordInput
             | ExtendedRetrieverSpanRecordWithChildren
             | ExtendedToolSpanRecordWithChildren
             | ExtendedWorkflowSpanRecordWithChildren
@@ -168,8 +168,8 @@ class ExtendedTraceRecordWithChildren:
 
     def to_dict(self) -> dict[str, Any]:
         from ..models.extended_agent_span_record_with_children import ExtendedAgentSpanRecordWithChildren
-        from ..models.extended_control_span_record import ExtendedControlSpanRecord
-        from ..models.extended_llm_span_record import ExtendedLlmSpanRecord
+        from ..models.extended_control_span_record_input import ExtendedControlSpanRecordInput
+        from ..models.extended_llm_span_record_input import ExtendedLlmSpanRecordInput
         from ..models.extended_retriever_span_record_with_children import ExtendedRetrieverSpanRecordWithChildren
         from ..models.extended_tool_span_record_with_children import ExtendedToolSpanRecordWithChildren
         from ..models.extended_trace_record_with_children_files_type_0 import ExtendedTraceRecordWithChildrenFilesType0
@@ -198,13 +198,13 @@ class ExtendedTraceRecordWithChildren:
                     spans_item = spans_item_data.to_dict()
                 elif isinstance(spans_item_data, ExtendedWorkflowSpanRecordWithChildren):
                     spans_item = spans_item_data.to_dict()
-                elif isinstance(spans_item_data, ExtendedLlmSpanRecord):
+                elif isinstance(spans_item_data, ExtendedLlmSpanRecordInput):
                     spans_item = spans_item_data.to_dict()
                 elif isinstance(spans_item_data, ExtendedToolSpanRecordWithChildren):
                     spans_item = spans_item_data.to_dict()
                 elif isinstance(spans_item_data, ExtendedRetrieverSpanRecordWithChildren):
                     spans_item = spans_item_data.to_dict()
-                elif isinstance(spans_item_data, ExtendedControlSpanRecord):
+                elif isinstance(spans_item_data, ExtendedControlSpanRecordInput):
                     spans_item = spans_item_data.to_dict()
                 else:
                     spans_item = spans_item_data.to_dict()
@@ -538,8 +538,9 @@ class ExtendedTraceRecordWithChildren:
     @classmethod
     def from_dict(cls: type[T], src_dict: Mapping[str, Any]) -> T:
         from ..models.extended_agent_span_record_with_children import ExtendedAgentSpanRecordWithChildren
-        from ..models.extended_control_span_record import ExtendedControlSpanRecord
+        from ..models.extended_control_span_record_input import ExtendedControlSpanRecordInput
         from ..models.extended_http_span_record_with_children import ExtendedHttpSpanRecordWithChildren
+        from ..models.extended_llm_span_record_input import ExtendedLlmSpanRecordInput
         from ..models.extended_retriever_span_record_with_children import ExtendedRetrieverSpanRecordWithChildren
         from ..models.extended_tool_span_record_with_children import ExtendedToolSpanRecordWithChildren
         from ..models.extended_trace_record_with_children_annotation_aggregates import (
@@ -582,9 +583,9 @@ class ExtendedTraceRecordWithChildren:
         spans: (
             list[
                 ExtendedAgentSpanRecordWithChildren
-                | ExtendedControlSpanRecord
+                | ExtendedControlSpanRecordInput
                 | ExtendedHttpSpanRecordWithChildren
-                | ExtendedLlmSpanRecord
+                | ExtendedLlmSpanRecordInput
                 | ExtendedRetrieverSpanRecordWithChildren
                 | ExtendedToolSpanRecordWithChildren
                 | ExtendedWorkflowSpanRecordWithChildren
@@ -599,9 +600,9 @@ class ExtendedTraceRecordWithChildren:
                     data: object,
                 ) -> (
                     ExtendedAgentSpanRecordWithChildren
-                    | ExtendedControlSpanRecord
+                    | ExtendedControlSpanRecordInput
                     | ExtendedHttpSpanRecordWithChildren
-                    | ExtendedLlmSpanRecord
+                    | ExtendedLlmSpanRecordInput
                     | ExtendedRetrieverSpanRecordWithChildren
                     | ExtendedToolSpanRecordWithChildren
                     | ExtendedWorkflowSpanRecordWithChildren
@@ -681,7 +682,7 @@ class ExtendedTraceRecordWithChildren:
                     try:
                         if not isinstance(data, dict):
                             raise TypeError()
-                        spans_item_type_2 = ExtendedLlmSpanRecord.from_dict(data)
+                        spans_item_type_2 = ExtendedLlmSpanRecordInput.from_dict(data)
 
                         return spans_item_type_2
                     except:  # noqa: E722
@@ -705,7 +706,7 @@ class ExtendedTraceRecordWithChildren:
                     try:
                         if not isinstance(data, dict):
                             raise TypeError()
-                        spans_item_type_5 = ExtendedControlSpanRecord.from_dict(data)
+                        spans_item_type_5 = ExtendedControlSpanRecordInput.from_dict(data)
 
                         return spans_item_type_5
                     except:  # noqa: E722

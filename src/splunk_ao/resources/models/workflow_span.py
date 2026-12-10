@@ -13,11 +13,11 @@ if TYPE_CHECKING:
     from ..models.agent_span import AgentSpan
     from ..models.control_result import ControlResult
     from ..models.control_span import ControlSpan
-    from ..models.document import Document
+    from ..models.document_input import DocumentInput
     from ..models.file_content_part import FileContentPart
     from ..models.http_span import HttpSpan
     from ..models.llm_span import LlmSpan
-    from ..models.message import Message
+    from ..models.message_input import MessageInput
     from ..models.metrics import Metrics
     from ..models.retriever_span import RetrieverSpan
     from ..models.text_content_part import TextContentPart
@@ -34,14 +34,14 @@ class WorkflowSpan:
     """
     Attributes:
         type_ (Literal['workflow'] | Unset): Type of the trace, span or session. Default: 'workflow'.
-        input_ (list[FileContentPart | TextContentPart] | list[Message] | str | Unset): Input to the trace or span.
+        input_ (list[FileContentPart | TextContentPart] | list[MessageInput] | str | Unset): Input to the trace or span.
             Default: ''.
-        redacted_input (list[FileContentPart | TextContentPart] | list[Message] | None | str | Unset): Redacted input of
-            the trace or span.
-        output (ControlResult | list[Document] | list[FileContentPart | TextContentPart] | Message | None | str |
-            Unset): Output of the trace or span.
-        redacted_output (ControlResult | list[Document] | list[FileContentPart | TextContentPart] | Message | None | str
-            | Unset): Redacted output of the trace or span.
+        redacted_input (list[FileContentPart | TextContentPart] | list[MessageInput] | None | str | Unset): Redacted
+            input of the trace or span.
+        output (ControlResult | list[DocumentInput] | list[FileContentPart | TextContentPart] | MessageInput | None |
+            str | Unset): Output of the trace or span.
+        redacted_output (ControlResult | list[DocumentInput] | list[FileContentPart | TextContentPart] | MessageInput |
+            None | str | Unset): Redacted output of the trace or span.
         name (str | Unset): Name of the trace, span or session. Default: ''.
         created_at (datetime.datetime | Unset): Timestamp of the trace or span's creation.
         user_metadata (WorkflowSpanUserMetadata | Unset): Metadata associated with this trace or span.
@@ -62,13 +62,25 @@ class WorkflowSpan:
     """
 
     type_: Literal["workflow"] | Unset = "workflow"
-    input_: list[FileContentPart | TextContentPart] | list[Message] | str | Unset = ""
-    redacted_input: list[FileContentPart | TextContentPart] | list[Message] | None | str | Unset = UNSET
-    output: ControlResult | list[Document] | list[FileContentPart | TextContentPart] | Message | None | str | Unset = (
-        UNSET
-    )
+    input_: list[FileContentPart | TextContentPart] | list[MessageInput] | str | Unset = ""
+    redacted_input: list[FileContentPart | TextContentPart] | list[MessageInput] | None | str | Unset = UNSET
+    output: (
+        ControlResult
+        | list[DocumentInput]
+        | list[FileContentPart | TextContentPart]
+        | MessageInput
+        | None
+        | str
+        | Unset
+    ) = UNSET
     redacted_output: (
-        ControlResult | list[Document] | list[FileContentPart | TextContentPart] | Message | None | str | Unset
+        ControlResult
+        | list[DocumentInput]
+        | list[FileContentPart | TextContentPart]
+        | MessageInput
+        | None
+        | str
+        | Unset
     ) = UNSET
     name: str | Unset = ""
     created_at: datetime.datetime | Unset = UNSET
@@ -93,7 +105,7 @@ class WorkflowSpan:
         from ..models.control_result import ControlResult
         from ..models.control_span import ControlSpan
         from ..models.llm_span import LlmSpan
-        from ..models.message import Message
+        from ..models.message_input import MessageInput
         from ..models.retriever_span import RetrieverSpan
         from ..models.text_content_part import TextContentPart
         from ..models.tool_span import ToolSpan
@@ -149,7 +161,7 @@ class WorkflowSpan:
         output: dict[str, Any] | list[dict[str, Any]] | None | str | Unset
         if isinstance(self.output, Unset):
             output = UNSET
-        elif isinstance(self.output, Message):
+        elif isinstance(self.output, MessageInput):
             output = self.output.to_dict()
         elif isinstance(self.output, list):
             output = []
@@ -176,7 +188,7 @@ class WorkflowSpan:
         redacted_output: dict[str, Any] | list[dict[str, Any]] | None | str | Unset
         if isinstance(self.redacted_output, Unset):
             redacted_output = UNSET
-        elif isinstance(self.redacted_output, Message):
+        elif isinstance(self.redacted_output, MessageInput):
             redacted_output = self.redacted_output.to_dict()
         elif isinstance(self.redacted_output, list):
             redacted_output = []
@@ -351,11 +363,11 @@ class WorkflowSpan:
         from ..models.agent_span import AgentSpan
         from ..models.control_result import ControlResult
         from ..models.control_span import ControlSpan
-        from ..models.document import Document
+        from ..models.document_input import DocumentInput
         from ..models.file_content_part import FileContentPart
         from ..models.http_span import HttpSpan
         from ..models.llm_span import LlmSpan
-        from ..models.message import Message
+        from ..models.message_input import MessageInput
         from ..models.metrics import Metrics
         from ..models.retriever_span import RetrieverSpan
         from ..models.text_content_part import TextContentPart
@@ -368,7 +380,7 @@ class WorkflowSpan:
         if type_ != "workflow" and not isinstance(type_, Unset):
             raise ValueError(f"type must match const 'workflow', got '{type_}'")
 
-        def _parse_input_(data: object) -> list[FileContentPart | TextContentPart] | list[Message] | str | Unset:
+        def _parse_input_(data: object) -> list[FileContentPart | TextContentPart] | list[MessageInput] | str | Unset:
             if isinstance(data, Unset):
                 return data
             try:
@@ -377,7 +389,7 @@ class WorkflowSpan:
                 input_type_1 = []
                 _input_type_1 = data
                 for input_type_1_item_data in _input_type_1:
-                    input_type_1_item = Message.from_dict(input_type_1_item_data)
+                    input_type_1_item = MessageInput.from_dict(input_type_1_item_data)
 
                     input_type_1.append(input_type_1_item)
 
@@ -413,13 +425,13 @@ class WorkflowSpan:
                 return input_type_2
             except:  # noqa: E722
                 pass
-            return cast(list[FileContentPart | TextContentPart] | list[Message] | str | Unset, data)
+            return cast(list[FileContentPart | TextContentPart] | list[MessageInput] | str | Unset, data)
 
         input_ = _parse_input_(d.pop("input", UNSET))
 
         def _parse_redacted_input(
             data: object,
-        ) -> list[FileContentPart | TextContentPart] | list[Message] | None | str | Unset:
+        ) -> list[FileContentPart | TextContentPart] | list[MessageInput] | None | str | Unset:
             if data is None:
                 return data
             if isinstance(data, Unset):
@@ -430,7 +442,7 @@ class WorkflowSpan:
                 redacted_input_type_1 = []
                 _redacted_input_type_1 = data
                 for redacted_input_type_1_item_data in _redacted_input_type_1:
-                    redacted_input_type_1_item = Message.from_dict(redacted_input_type_1_item_data)
+                    redacted_input_type_1_item = MessageInput.from_dict(redacted_input_type_1_item_data)
 
                     redacted_input_type_1.append(redacted_input_type_1_item)
 
@@ -466,13 +478,21 @@ class WorkflowSpan:
                 return redacted_input_type_2
             except:  # noqa: E722
                 pass
-            return cast(list[FileContentPart | TextContentPart] | list[Message] | None | str | Unset, data)
+            return cast(list[FileContentPart | TextContentPart] | list[MessageInput] | None | str | Unset, data)
 
         redacted_input = _parse_redacted_input(d.pop("redacted_input", UNSET))
 
         def _parse_output(
             data: object,
-        ) -> ControlResult | list[Document] | list[FileContentPart | TextContentPart] | Message | None | str | Unset:
+        ) -> (
+            ControlResult
+            | list[DocumentInput]
+            | list[FileContentPart | TextContentPart]
+            | MessageInput
+            | None
+            | str
+            | Unset
+        ):
             if data is None:
                 return data
             if isinstance(data, Unset):
@@ -480,7 +500,7 @@ class WorkflowSpan:
             try:
                 if not isinstance(data, dict):
                     raise TypeError()
-                output_type_1 = Message.from_dict(data)
+                output_type_1 = MessageInput.from_dict(data)
 
                 return output_type_1
             except:  # noqa: E722
@@ -491,7 +511,7 @@ class WorkflowSpan:
                 output_type_2 = []
                 _output_type_2 = data
                 for output_type_2_item_data in _output_type_2:
-                    output_type_2_item = Document.from_dict(output_type_2_item_data)
+                    output_type_2_item = DocumentInput.from_dict(output_type_2_item_data)
 
                     output_type_2.append(output_type_2_item)
 
@@ -536,7 +556,13 @@ class WorkflowSpan:
             except:  # noqa: E722
                 pass
             return cast(
-                ControlResult | list[Document] | list[FileContentPart | TextContentPart] | Message | None | str | Unset,
+                ControlResult
+                | list[DocumentInput]
+                | list[FileContentPart | TextContentPart]
+                | MessageInput
+                | None
+                | str
+                | Unset,
                 data,
             )
 
@@ -544,7 +570,15 @@ class WorkflowSpan:
 
         def _parse_redacted_output(
             data: object,
-        ) -> ControlResult | list[Document] | list[FileContentPart | TextContentPart] | Message | None | str | Unset:
+        ) -> (
+            ControlResult
+            | list[DocumentInput]
+            | list[FileContentPart | TextContentPart]
+            | MessageInput
+            | None
+            | str
+            | Unset
+        ):
             if data is None:
                 return data
             if isinstance(data, Unset):
@@ -552,7 +586,7 @@ class WorkflowSpan:
             try:
                 if not isinstance(data, dict):
                     raise TypeError()
-                redacted_output_type_1 = Message.from_dict(data)
+                redacted_output_type_1 = MessageInput.from_dict(data)
 
                 return redacted_output_type_1
             except:  # noqa: E722
@@ -563,7 +597,7 @@ class WorkflowSpan:
                 redacted_output_type_2 = []
                 _redacted_output_type_2 = data
                 for redacted_output_type_2_item_data in _redacted_output_type_2:
-                    redacted_output_type_2_item = Document.from_dict(redacted_output_type_2_item_data)
+                    redacted_output_type_2_item = DocumentInput.from_dict(redacted_output_type_2_item_data)
 
                     redacted_output_type_2.append(redacted_output_type_2_item)
 
@@ -608,7 +642,13 @@ class WorkflowSpan:
             except:  # noqa: E722
                 pass
             return cast(
-                ControlResult | list[Document] | list[FileContentPart | TextContentPart] | Message | None | str | Unset,
+                ControlResult
+                | list[DocumentInput]
+                | list[FileContentPart | TextContentPart]
+                | MessageInput
+                | None
+                | str
+                | Unset,
                 data,
             )
 

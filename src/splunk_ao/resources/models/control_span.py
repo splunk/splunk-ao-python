@@ -16,7 +16,7 @@ if TYPE_CHECKING:
     from ..models.control_span_dataset_metadata import ControlSpanDatasetMetadata
     from ..models.control_span_user_metadata import ControlSpanUserMetadata
     from ..models.file_content_part import FileContentPart
-    from ..models.message import Message
+    from ..models.message_input import MessageInput
     from ..models.metrics import Metrics
     from ..models.text_content_part import TextContentPart
 
@@ -29,10 +29,10 @@ class ControlSpan:
     """
     Attributes:
         type_ (Literal['control'] | Unset): Type of the trace, span or session. Default: 'control'.
-        input_ (list[FileContentPart | TextContentPart] | list[Message] | str | Unset): Input to the trace or span.
+        input_ (list[FileContentPart | TextContentPart] | list[MessageInput] | str | Unset): Input to the trace or span.
             Default: ''.
-        redacted_input (list[FileContentPart | TextContentPart] | list[Message] | None | str | Unset): Redacted input of
-            the trace or span.
+        redacted_input (list[FileContentPart | TextContentPart] | list[MessageInput] | None | str | Unset): Redacted
+            input of the trace or span.
         output (ControlResult | None | Unset): Output of the trace or span.
         redacted_output (ControlResult | None | Unset): Redacted output of the trace or span.
         name (str | Unset): Name of the trace, span or session. Default: ''.
@@ -63,8 +63,8 @@ class ControlSpan:
     """
 
     type_: Literal["control"] | Unset = "control"
-    input_: list[FileContentPart | TextContentPart] | list[Message] | str | Unset = ""
-    redacted_input: list[FileContentPart | TextContentPart] | list[Message] | None | str | Unset = UNSET
+    input_: list[FileContentPart | TextContentPart] | list[MessageInput] | str | Unset = ""
+    redacted_input: list[FileContentPart | TextContentPart] | list[MessageInput] | None | str | Unset = UNSET
     output: ControlResult | None | Unset = UNSET
     redacted_output: ControlResult | None | Unset = UNSET
     name: str | Unset = ""
@@ -338,7 +338,7 @@ class ControlSpan:
         from ..models.control_span_dataset_metadata import ControlSpanDatasetMetadata
         from ..models.control_span_user_metadata import ControlSpanUserMetadata
         from ..models.file_content_part import FileContentPart
-        from ..models.message import Message
+        from ..models.message_input import MessageInput
         from ..models.metrics import Metrics
         from ..models.text_content_part import TextContentPart
 
@@ -347,7 +347,7 @@ class ControlSpan:
         if type_ != "control" and not isinstance(type_, Unset):
             raise ValueError(f"type must match const 'control', got '{type_}'")
 
-        def _parse_input_(data: object) -> list[FileContentPart | TextContentPart] | list[Message] | str | Unset:
+        def _parse_input_(data: object) -> list[FileContentPart | TextContentPart] | list[MessageInput] | str | Unset:
             if isinstance(data, Unset):
                 return data
             try:
@@ -356,7 +356,7 @@ class ControlSpan:
                 input_type_1 = []
                 _input_type_1 = data
                 for input_type_1_item_data in _input_type_1:
-                    input_type_1_item = Message.from_dict(input_type_1_item_data)
+                    input_type_1_item = MessageInput.from_dict(input_type_1_item_data)
 
                     input_type_1.append(input_type_1_item)
 
@@ -392,13 +392,13 @@ class ControlSpan:
                 return input_type_2
             except:  # noqa: E722
                 pass
-            return cast(list[FileContentPart | TextContentPart] | list[Message] | str | Unset, data)
+            return cast(list[FileContentPart | TextContentPart] | list[MessageInput] | str | Unset, data)
 
         input_ = _parse_input_(d.pop("input", UNSET))
 
         def _parse_redacted_input(
             data: object,
-        ) -> list[FileContentPart | TextContentPart] | list[Message] | None | str | Unset:
+        ) -> list[FileContentPart | TextContentPart] | list[MessageInput] | None | str | Unset:
             if data is None:
                 return data
             if isinstance(data, Unset):
@@ -409,7 +409,7 @@ class ControlSpan:
                 redacted_input_type_1 = []
                 _redacted_input_type_1 = data
                 for redacted_input_type_1_item_data in _redacted_input_type_1:
-                    redacted_input_type_1_item = Message.from_dict(redacted_input_type_1_item_data)
+                    redacted_input_type_1_item = MessageInput.from_dict(redacted_input_type_1_item_data)
 
                     redacted_input_type_1.append(redacted_input_type_1_item)
 
@@ -445,7 +445,7 @@ class ControlSpan:
                 return redacted_input_type_2
             except:  # noqa: E722
                 pass
-            return cast(list[FileContentPart | TextContentPart] | list[Message] | None | str | Unset, data)
+            return cast(list[FileContentPart | TextContentPart] | list[MessageInput] | None | str | Unset, data)
 
         redacted_input = _parse_redacted_input(d.pop("redacted_input", UNSET))
 

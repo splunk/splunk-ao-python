@@ -27,6 +27,7 @@ T = TypeVar("T", bound="LogRecordsQueryResponse")
 class LogRecordsQueryResponse:
     """
     Attributes:
+        num_records (int): number of records
         starting_token (int | Unset):  Default: 0.
         limit (int | Unset):  Default: 100.
         paginated (bool | Unset):  Default: False.
@@ -37,6 +38,7 @@ class LogRecordsQueryResponse:
             ExtendedTraceRecord | ExtendedWorkflowSpanRecord] | Unset): records matching the query
     """
 
+    num_records: int
     starting_token: int | Unset = 0
     limit: int | Unset = 100
     paginated: bool | Unset = False
@@ -67,6 +69,8 @@ class LogRecordsQueryResponse:
         from ..models.extended_tool_span_record import ExtendedToolSpanRecord
         from ..models.extended_trace_record import ExtendedTraceRecord
         from ..models.extended_workflow_span_record import ExtendedWorkflowSpanRecord
+
+        num_records = self.num_records
 
         starting_token = self.starting_token
 
@@ -114,7 +118,7 @@ class LogRecordsQueryResponse:
 
         field_dict: dict[str, Any] = {}
         field_dict.update(self.additional_properties)
-        field_dict.update({})
+        field_dict.update({"num_records": num_records})
         if starting_token is not UNSET:
             field_dict["starting_token"] = starting_token
         if limit is not UNSET:
@@ -136,6 +140,8 @@ class LogRecordsQueryResponse:
         from ..models.extended_http_span_record import ExtendedHttpSpanRecord
 
         d = dict(src_dict)
+        num_records = d.pop("num_records")
+
         starting_token = d.pop("starting_token", UNSET)
 
         limit = d.pop("limit", UNSET)
@@ -331,6 +337,7 @@ class LogRecordsQueryResponse:
                 records.append(records_item)
 
         log_records_query_response = cls(
+            num_records=num_records,
             starting_token=starting_token,
             limit=limit,
             paginated=paginated,

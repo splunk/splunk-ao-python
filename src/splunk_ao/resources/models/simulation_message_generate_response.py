@@ -7,7 +7,7 @@ from attrs import define as _attrs_define
 from attrs import field as _attrs_field
 
 if TYPE_CHECKING:
-    from ..models.message import Message
+    from ..models.message_input import MessageInput
 
 
 T = TypeVar("T", bound="SimulationMessageGenerateResponse")
@@ -17,11 +17,11 @@ T = TypeVar("T", bound="SimulationMessageGenerateResponse")
 class SimulationMessageGenerateResponse:
     """
     Attributes:
-        message (Message):
+        message (MessageInput):
         conversation_ended (bool):
     """
 
-    message: Message
+    message: MessageInput
     conversation_ended: bool
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
 
@@ -38,10 +38,10 @@ class SimulationMessageGenerateResponse:
 
     @classmethod
     def from_dict(cls: type[T], src_dict: Mapping[str, Any]) -> T:
-        from ..models.message import Message
+        from ..models.message_input import MessageInput
 
         d = dict(src_dict)
-        message = Message.from_dict(d.pop("message"))
+        message = MessageInput.from_dict(d.pop("message"))
 
         conversation_ended = d.pop("conversation_ended")
 

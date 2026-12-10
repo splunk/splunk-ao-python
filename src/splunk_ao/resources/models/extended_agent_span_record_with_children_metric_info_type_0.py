@@ -13,8 +13,8 @@ if TYPE_CHECKING:
     from ..models.metric_not_applicable import MetricNotApplicable
     from ..models.metric_not_computed import MetricNotComputed
     from ..models.metric_pending import MetricPending
-    from ..models.metric_roll_up import MetricRollUp
-    from ..models.metric_success import MetricSuccess
+    from ..models.metric_roll_up_input import MetricRollUpInput
+    from ..models.metric_success_input import MetricSuccessInput
 
 
 T = TypeVar("T", bound="ExtendedAgentSpanRecordWithChildrenMetricInfoType0")
@@ -32,8 +32,8 @@ class ExtendedAgentSpanRecordWithChildrenMetricInfoType0:
         | MetricNotApplicable
         | MetricNotComputed
         | MetricPending
-        | MetricRollUp
-        | MetricSuccess,
+        | MetricRollUpInput
+        | MetricSuccessInput,
     ] = _attrs_field(init=False, factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
@@ -43,7 +43,7 @@ class ExtendedAgentSpanRecordWithChildrenMetricInfoType0:
         from ..models.metric_not_applicable import MetricNotApplicable
         from ..models.metric_not_computed import MetricNotComputed
         from ..models.metric_pending import MetricPending
-        from ..models.metric_success import MetricSuccess
+        from ..models.metric_success_input import MetricSuccessInput
 
         field_dict: dict[str, Any] = {}
         for prop_name, prop in self.additional_properties.items():
@@ -55,7 +55,7 @@ class ExtendedAgentSpanRecordWithChildrenMetricInfoType0:
                 field_dict[prop_name] = prop.to_dict()
             elif isinstance(prop, MetricNotApplicable):
                 field_dict[prop_name] = prop.to_dict()
-            elif isinstance(prop, MetricSuccess):
+            elif isinstance(prop, MetricSuccessInput):
                 field_dict[prop_name] = prop.to_dict()
             elif isinstance(prop, MetricError):
                 field_dict[prop_name] = prop.to_dict()
@@ -74,8 +74,8 @@ class ExtendedAgentSpanRecordWithChildrenMetricInfoType0:
         from ..models.metric_not_applicable import MetricNotApplicable
         from ..models.metric_not_computed import MetricNotComputed
         from ..models.metric_pending import MetricPending
-        from ..models.metric_roll_up import MetricRollUp
-        from ..models.metric_success import MetricSuccess
+        from ..models.metric_roll_up_input import MetricRollUpInput
+        from ..models.metric_success_input import MetricSuccessInput
 
         d = dict(src_dict)
         extended_agent_span_record_with_children_metric_info_type_0 = cls()
@@ -92,8 +92,8 @@ class ExtendedAgentSpanRecordWithChildrenMetricInfoType0:
                 | MetricNotApplicable
                 | MetricNotComputed
                 | MetricPending
-                | MetricRollUp
-                | MetricSuccess
+                | MetricRollUpInput
+                | MetricSuccessInput
             ):
                 try:
                     if not isinstance(data, dict):
@@ -130,7 +130,7 @@ class ExtendedAgentSpanRecordWithChildrenMetricInfoType0:
                 try:
                     if not isinstance(data, dict):
                         raise TypeError()
-                    additional_property_type_4 = MetricSuccess.from_dict(data)
+                    additional_property_type_4 = MetricSuccessInput.from_dict(data)
 
                     return additional_property_type_4
                 except:  # noqa: E722
@@ -153,7 +153,7 @@ class ExtendedAgentSpanRecordWithChildrenMetricInfoType0:
                     pass
                 if not isinstance(data, dict):
                     raise TypeError()
-                additional_property_type_7 = MetricRollUp.from_dict(data)
+                additional_property_type_7 = MetricRollUpInput.from_dict(data)
 
                 return additional_property_type_7
 
@@ -177,8 +177,8 @@ class ExtendedAgentSpanRecordWithChildrenMetricInfoType0:
         | MetricNotApplicable
         | MetricNotComputed
         | MetricPending
-        | MetricRollUp
-        | MetricSuccess
+        | MetricRollUpInput
+        | MetricSuccessInput
     ):
         return self.additional_properties[key]
 
@@ -191,8 +191,8 @@ class ExtendedAgentSpanRecordWithChildrenMetricInfoType0:
         | MetricNotApplicable
         | MetricNotComputed
         | MetricPending
-        | MetricRollUp
-        | MetricSuccess,
+        | MetricRollUpInput
+        | MetricSuccessInput,
     ) -> None:
         self.additional_properties[key] = value
 

@@ -15,11 +15,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   for `simulations.NAME_CACHE_TTL_SECONDS` (default 300 seconds).
 - Add `InvalidResponseError`. The simulations client raises it when a successful response does not match the API
   contract. The error holds the locations and types of the violations, never the response body.
+- OTLP `start_trace()` declares optional name, metadata, tags, and dataset context. Parentless SDK operations
+  export the same frozen declaration and retain their sibling relationships.
 
 ### Changed
 
 - Regenerate the low-level API client from the current Client API contract. The regeneration adds the simulation
-  endpoints. It also changes these generated types and endpoints:
+  endpoints and `GET /crosslink/lookup`. It also changes these generated types and endpoints:
+  - A request model that has a different response schema now has the `Input` suffix, for example `DocumentInput`.
+    Request bodies that hold log messages take `MessageInput`. `Message` is the response model.
   - `CreateScorerRequest.defaults` and `UpdateScorerRequest.defaults` now take a `ScorerDefaultsRequest`.
   - `ScorerResponse.latest_version` and `ScorerResponse.default_version` are now `ScorerCatalogVersionResponse`.
   - `BillingUsageResponse` is removed.
@@ -31,6 +35,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - On HTTP 409, the generated scorer-settings and metric-settings endpoints return a `MetricSettingsConflictResponse`
     and no longer raise `ConflictError`. `update_scorer_settings()` and `ScorerSettings.create()` still raise
     `ConflictError`.
+- Use the return value of OTLP `start_trace()` to tell whether it opened a local envelope. Call `conclude()`
+  to close the envelope when one is returned. With an existing SDK-owned scope, `start_trace()` returns
+  `None`. It warns when a declaration already exists or it skips supplied fields because the logger has no open root.
+  A bare call under an upstream root can open a local envelope without a warning.
+
+### Deprecated
+
+- On the OTLP path, passing `input` or `redacted_input` to `start_trace()`, or passing `output` or `redacted_output`
+  to `conclude()` when closing a manually started trace, emits `DeprecationWarning`. Supply these values on operation
+  spans. Hook-backed loggers continue to accept them on the envelope.
+- Public `start_trace(created_at=..., duration_ns=..., external_id=...)` accepts but ignores these values and emits
+  `DeprecationWarning`, including for hook-backed callers. Use metadata for business identifiers.
+
+### Fixed
+
+- Workflow and agent decorators preserve mapped metadata and tags on their operation spans, including continuations.
+- `add_retriever_span()` omits the redacted output attribute when `redacted_output` is omitted or `None`.
+  Explicit redacted results, including an empty list, are still exported.
 
 ## [0.8.1]
 
