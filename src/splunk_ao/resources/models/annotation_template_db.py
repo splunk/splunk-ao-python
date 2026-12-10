@@ -28,6 +28,7 @@ class AnnotationTemplateDB:
     Attributes:
         name (str):
         include_explanation (bool):
+        required (bool):
         constraints (ChoiceConstraints | LikeDislikeConstraints | ScoreConstraints | StarConstraints | TagsConstraints |
             TextConstraints | TreeChoiceDBConstraints):
         id (str):
@@ -40,6 +41,7 @@ class AnnotationTemplateDB:
 
     name: str
     include_explanation: bool
+    required: bool
     constraints: (
         ChoiceConstraints
         | LikeDislikeConstraints
@@ -68,6 +70,8 @@ class AnnotationTemplateDB:
         name = self.name
 
         include_explanation = self.include_explanation
+
+        required = self.required
 
         constraints: dict[str, Any]
         if isinstance(self.constraints, LikeDislikeConstraints):
@@ -108,6 +112,7 @@ class AnnotationTemplateDB:
             {
                 "name": name,
                 "include_explanation": include_explanation,
+                "required": required,
                 "constraints": constraints,
                 "id": id,
                 "created_at": created_at,
@@ -135,6 +140,8 @@ class AnnotationTemplateDB:
         name = d.pop("name")
 
         include_explanation = d.pop("include_explanation")
+
+        required = d.pop("required")
 
         def _parse_constraints(
             data: object,
@@ -230,6 +237,7 @@ class AnnotationTemplateDB:
         annotation_template_db = cls(
             name=name,
             include_explanation=include_explanation,
+            required=required,
             constraints=constraints,
             id=id,
             created_at=created_at,

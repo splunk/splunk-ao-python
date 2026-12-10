@@ -1,20 +1,20 @@
 # A script to generate log streams
 
 # Load the dataset.json
-from datetime import datetime
 import json
 import uuid
+from datetime import datetime
 
-from splunk_ao import splunk_ao_context
-
-from app import chat_with_llm, chat_history
+from app import chat_history, chat_with_llm
 
 # Load environment variables from .env file
 from dotenv import load_dotenv
 
+from splunk_ao import splunk_ao_context
+
 load_dotenv(override=True)
 
-with open("../dataset.json", "r", encoding="utf-8") as f:
+with open("../dataset.json", encoding="utf-8") as f:
     dataset_content = json.load(f)
 
 print(f"Starting to log {len(dataset_content)} interactions...")
@@ -37,7 +37,7 @@ for row in dataset_content:
     logger.start_session(session_name, external_id=str(uuid.uuid4()))
 
     # Start a trace for the user input
-    logger.start_trace(name="Conversation step", input=user_input)
+    logger.start_trace(name="Conversation step")
 
     # Call the chat_with_llm function to get a response from the LLM
     response = chat_with_llm(user_input)
@@ -46,7 +46,7 @@ for row in dataset_content:
 
     # Conclude and flush the logger after each interaction
     # so that a new trace is started each time
-    logger.conclude(output=response)
+    logger.conclude()
     logger.flush()
 
     # Wait for a random time between 20-60 seconds before the next interaction

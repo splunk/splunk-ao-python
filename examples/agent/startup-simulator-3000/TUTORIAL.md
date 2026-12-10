@@ -33,10 +33,10 @@ python --version
 
 # Create and activate virtual environment
 
-# Windows instructions: 
+# Windows instructions:
 venv\Scripts\activate
 
-# Mac instructions 
+# Mac instructions
 python -m venv venv
 source venv/bin/activate  # On Windows: venv\Scripts\activate
 
@@ -211,7 +211,7 @@ logger = SplunkAOLogger(
     project=os.environ.get("SPLUNK_AO_PROJECT"),
     agent_stream=os.environ.get("SPLUNK_AO_AGENT_STREAM")
 )
-trace = logger.start_trace(f"Generate startup pitch - {mode} mode")
+logger.start_trace(name=f"Generate startup pitch - {mode} mode")
 ```
 
 3. **Agent Creation**
@@ -223,7 +223,11 @@ agent = SimpleAgent(llm_provider=llm_provider, mode=mode)
 4. **Task Execution**
 ```python
 task = f"Generate a startup pitch for {industry} targeting {audience} with word '{random_word}'"
+logger.add_workflow_span(input=task, name="Generate startup pitch")
 result = await agent.run(task, industry=industry, audience=audience, random_word=random_word)
+logger.conclude(output=result)  # Workflow span
+logger.conclude()  # Trace
+logger.flush()
 ```
 
 ### Tool Execution Example
@@ -235,26 +239,27 @@ class StartupSimulatorTool(BaseTool):
     async def execute(self, industry: str, audience: str, random_word: str, hn_context: str = "") -> str:
         # 1. Log inputs
         inputs = {"industry": industry, "audience": audience, "random_word": random_word}
-        
+
         # 2. Create prompt
         prompt = f"Generate a creative startup pitch for {industry} targeting {audience}..."
-        
+
         # 3. Call OpenAI API
         response = client.chat.completions.create(
             messages=[{"role": "user", "content": prompt}],
             model="gpt-4"
         )
-        
+
         # 4. Format output
+        pitch = response.choices[0].message.content
         output = {
-            "pitch": response.choices[0].message.content,
+            "pitch": pitch,
             "character_count": len(pitch),
             "timestamp": datetime.now().isoformat()
         }
-        
+
         # 5. Log to Splunk AO
-        logger.conclude(output=json.dumps(output), duration_ns=0)
-        
+        logger.add_tool_span(input=json.dumps(inputs), output=json.dumps(output), name="Startup simulator")
+
         return json.dumps(output)
 ```
 
@@ -274,7 +279,7 @@ class MyNewTool(BaseTool):
         super().__init__()
         self.name = "my_new_tool"
         self.description = "Description of what this tool does"
-    
+
     @classmethod
     def get_metadata(cls) -> ToolMetadata:
         return ToolMetadata(
@@ -293,7 +298,7 @@ class MyNewTool(BaseTool):
                 "description": "Tool output"
             }
         )
-    
+
     async def execute(self, input_param: str) -> str:
         # Your tool logic here
         result = f"Processed: {input_param}"
@@ -385,7 +390,7 @@ echo $SPLUNK_AO_PROJECT
 #### 4. Port conflicts
 ```bash
 # Change port in app.py
-app.run(debug=True, host='0.0.0.0', port=2022)  # Change 2021 to 2022
+app.run(port=2022)  # Change 2021 to 2022
 ```
 
 ### Debug Mode
@@ -399,7 +404,7 @@ ENABLE_LOGGING=true
 ### Splunk AO Dashboard
 
 If you have Splunk AO set up, you can view:
-- Tool execution traces
+- Tool execution spans
 - LLM call metrics
 - Performance analytics
 - Error tracking
@@ -488,4 +493,4 @@ You now have a solid foundation for building AI-powered applications with custom
 
 **Happy Coding! 🚀**
 
-*This tutorial demonstrates building AI agents from scratch. For more information, explore the `agent_framework/` directory to understand the custom architecture.* 
+*This tutorial demonstrates building AI agents from scratch. For more information, explore the `agent_framework/` directory to understand the custom architecture.*

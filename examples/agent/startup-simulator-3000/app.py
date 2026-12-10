@@ -3,13 +3,14 @@
 import asyncio
 import json
 import os
-from dotenv import load_dotenv
-from flask import Flask, render_template, request, jsonify
-from flask_cors import CORS
+
 from agent import SimpleAgent
-from agent_framework.llm.openai_provider import OpenAIProvider
 from agent_framework.llm.models import LLMConfig
+from agent_framework.llm.openai_provider import OpenAIProvider
 from agent_framework.utils.logging import get_splunk_ao_logger
+from dotenv import load_dotenv
+from flask import Flask, Response, jsonify, render_template, request
+from flask_cors import CORS
 
 # Load environment variables
 load_dotenv()
@@ -19,13 +20,13 @@ CORS(app)
 
 
 @app.route("/")
-def index():
+def index() -> str:
     """Serve the main page"""
     return render_template("index.html")
 
 
 @app.route("/api/generate", methods=["POST"])
-def generate_startup():
+def generate_startup() -> Response | tuple[Response, int]:
     """API endpoint to generate startup pitch with individual Splunk AO trace"""
     try:
         data = request.json
@@ -38,12 +39,7 @@ def generate_startup():
         api_request = {
             "endpoint": "/api/generate",
             "method": "POST",
-            "inputs": {
-                "industry": industry,
-                "audience": audience,
-                "random_word": random_word,
-                "mode": mode,
-            },
+            "inputs": {"industry": industry, "audience": audience, "random_word": random_word, "mode": mode},
         }
         print(f"API Request: {json.dumps(api_request, indent=2)}")
 
@@ -53,9 +49,12 @@ def generate_startup():
         # Get the centralized Splunk AO logger instance
         logger = get_splunk_ao_logger()
 
-        # Start individual trace for this request if logger is available
+        # Open a workflow for the API request
+        owns_trace = logger is not None and logger.current_parent() is None
         if logger:
-            logger.start_trace(f"Generate startup pitch - {mode} mode - {industry} targeting {audience}")
+            if owns_trace:
+                logger.start_trace(name=f"Generate startup pitch - {mode} mode")
+            logger.add_workflow_span(input=json.dumps(api_request), name=f"Generate startup pitch - {mode} mode")
 
         try:
             # Add LLM span for request processing if logger is available
@@ -92,7 +91,9 @@ def generate_startup():
                 "status": "success",
                 "result_length": len(final_output),
                 "mode": mode,
-                "agent_result_preview": (str(agent_result)[:200] + "..." if len(str(agent_result)) > 200 else str(agent_result)),
+                "agent_result_preview": (
+                    str(agent_result)[:200] + "..." if len(str(agent_result)) > 200 else str(agent_result)
+                ),
             }
             print(f"API Response: {json.dumps(api_response, indent=2)}")
 
@@ -108,8 +109,10 @@ def generate_startup():
                     duration_ns=0,
                 )
 
-                # Conclude the trace successfully and flush immediately
-                logger.conclude(output=final_output, duration_ns=0)
+                # Record the request result on its workflow
+                logger.conclude(output=final_output)
+                if owns_trace:
+                    logger.conclude()
                 logger.flush()
 
             return jsonify({"result": final_output})
@@ -127,8 +130,10 @@ def generate_startup():
                     duration_ns=0,
                 )
 
-                # Conclude the trace with error and flush immediately
-                logger.conclude(output=str(e), duration_ns=0)
+                # Record the error on the workflow
+                logger.conclude(output=str(e), status_code=500)
+                if owns_trace:
+                    logger.conclude()
                 logger.flush()
 
             raise e
@@ -162,9 +167,8 @@ async def run_agent(industry: str, audience: str, random_word: str, mode: str = 
             f"incorporate relevant trends from the HackerNews stories."
         )
 
-    # Run the agent with individual parameters (Splunk AO logging handled by individual traces)
-    result = await agent.run(task, industry=industry, audience=audience, random_word=random_word)
-    return result
+    # Run the agent with individual parameters (the agent workflow joins the request trace)
+    return await agent.run(task, industry=industry, audience=audience, random_word=random_word)
 
 
 if __name__ == "__main__":
@@ -175,7 +179,7 @@ if __name__ == "__main__":
 
     print("🔍 Splunk AO Configuration:")
     print(f"   Project: {project_id}")
-    print(f"   Log Stream: {log_stream}")
+    print(f"   Log Stream: {agent_stream}")
     print(f"   API Key: {'✅ Set' if api_key else '❌ Not Set'}")
 
     if not os.environ.get("OPENAI_API_KEY"):
@@ -185,4 +189,4 @@ if __name__ == "__main__":
     if not api_key:
         print("Warning: SPLUNK_AO_API_KEY not set. Splunk AO logging will be disabled.")
 
-    app.run(debug=True, host="0.0.0.0", port=2021)
+    app.run(port=2021)

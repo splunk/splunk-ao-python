@@ -2,6 +2,7 @@ import re
 from unittest.mock import Mock, patch
 from uuid import uuid4
 
+import httpx
 import pytest
 
 from splunk_ao.resources.models import HTTPValidationError, LogRecordsQueryResponse, ValidationError
@@ -11,7 +12,22 @@ FIXED_PROJECT_ID = str(uuid4())
 
 
 def _log_records_query_response_factory(records: list) -> LogRecordsQueryResponse:
-    return LogRecordsQueryResponse(records=records)
+    response = LogRecordsQueryResponse.from_dict({"num_records": len(records)})
+    response.records = records
+    return response
+
+
+@pytest.mark.parametrize("record_type, search", [("spans", get_spans), ("traces", get_traces), ("sessions", get_sessions)])
+def test_search_parses_successful_http_response(respx_mock, record_type, search):
+    route = respx_mock.post(f"http://fake.test:8088/projects/{FIXED_PROJECT_ID}/{record_type}/search").mock(
+        return_value=httpx.Response(200, json={"num_records": 0, "records": []})
+    )
+
+    result = search(project_id=FIXED_PROJECT_ID)
+
+    assert route.called
+    assert isinstance(result, LogRecordsQueryResponse)
+    assert result.records == []
 
 
 @pytest.mark.parametrize(

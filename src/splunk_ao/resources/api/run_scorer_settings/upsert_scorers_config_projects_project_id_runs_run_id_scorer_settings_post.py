@@ -18,6 +18,7 @@ from splunk_ao.utils.headers_data import get_scorer_capabilities_header, get_sdk
 
 from ... import errors
 from ...models.http_validation_error import HTTPValidationError
+from ...models.metric_settings_conflict_response import MetricSettingsConflictResponse
 from ...models.run_scorer_settings_patch_request import RunScorerSettingsPatchRequest
 from ...models.run_scorer_settings_response import RunScorerSettingsResponse
 from ...types import Response
@@ -43,11 +44,18 @@ def _get_kwargs(project_id: str, run_id: str, *, body: RunScorerSettingsPatchReq
     return _kwargs
 
 
-def _parse_response(*, client: ApiClient, response: httpx.Response) -> HTTPValidationError | RunScorerSettingsResponse:
+def _parse_response(
+    *, client: ApiClient, response: httpx.Response
+) -> HTTPValidationError | MetricSettingsConflictResponse | RunScorerSettingsResponse:
     if response.status_code == 200:
         response_200 = RunScorerSettingsResponse.from_dict(response.json())
 
         return response_200
+
+    if response.status_code == 409:
+        response_409 = MetricSettingsConflictResponse.from_dict(response.json())
+
+        return response_409
 
     if response.status_code == 422:
         response_422 = HTTPValidationError.from_dict(response.json())
@@ -74,7 +82,7 @@ def _parse_response(*, client: ApiClient, response: httpx.Response) -> HTTPValid
 
 def _build_response(
     *, client: ApiClient, response: httpx.Response
-) -> Response[HTTPValidationError | RunScorerSettingsResponse]:
+) -> Response[HTTPValidationError | MetricSettingsConflictResponse | RunScorerSettingsResponse]:
     return Response(
         status_code=HTTPStatus(response.status_code),
         content=response.content,
@@ -85,7 +93,7 @@ def _build_response(
 
 def sync_detailed(
     project_id: str, run_id: str, *, client: ApiClient, body: RunScorerSettingsPatchRequest
-) -> Response[HTTPValidationError | RunScorerSettingsResponse]:
+) -> Response[HTTPValidationError | MetricSettingsConflictResponse | RunScorerSettingsResponse]:
     """Upsert Scorers Config
 
      Enable or disable a run's scorers, recomputing metrics for any newly enabled ones.
@@ -110,7 +118,7 @@ def sync_detailed(
         httpx.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        Response[HTTPValidationError | RunScorerSettingsResponse]
+        Response[HTTPValidationError | MetricSettingsConflictResponse | RunScorerSettingsResponse]
     """
 
     kwargs = _get_kwargs(project_id=project_id, run_id=run_id, body=body)
@@ -122,7 +130,7 @@ def sync_detailed(
 
 def sync(
     project_id: str, run_id: str, *, client: ApiClient, body: RunScorerSettingsPatchRequest
-) -> Optional[HTTPValidationError | RunScorerSettingsResponse]:
+) -> Optional[HTTPValidationError | MetricSettingsConflictResponse | RunScorerSettingsResponse]:
     """Upsert Scorers Config
 
      Enable or disable a run's scorers, recomputing metrics for any newly enabled ones.
@@ -147,7 +155,7 @@ def sync(
         httpx.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        HTTPValidationError | RunScorerSettingsResponse
+        HTTPValidationError | MetricSettingsConflictResponse | RunScorerSettingsResponse
     """
 
     return sync_detailed(project_id=project_id, run_id=run_id, client=client, body=body).parsed
@@ -155,7 +163,7 @@ def sync(
 
 async def asyncio_detailed(
     project_id: str, run_id: str, *, client: ApiClient, body: RunScorerSettingsPatchRequest
-) -> Response[HTTPValidationError | RunScorerSettingsResponse]:
+) -> Response[HTTPValidationError | MetricSettingsConflictResponse | RunScorerSettingsResponse]:
     """Upsert Scorers Config
 
      Enable or disable a run's scorers, recomputing metrics for any newly enabled ones.
@@ -180,7 +188,7 @@ async def asyncio_detailed(
         httpx.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        Response[HTTPValidationError | RunScorerSettingsResponse]
+        Response[HTTPValidationError | MetricSettingsConflictResponse | RunScorerSettingsResponse]
     """
 
     kwargs = _get_kwargs(project_id=project_id, run_id=run_id, body=body)
@@ -192,7 +200,7 @@ async def asyncio_detailed(
 
 async def asyncio(
     project_id: str, run_id: str, *, client: ApiClient, body: RunScorerSettingsPatchRequest
-) -> Optional[HTTPValidationError | RunScorerSettingsResponse]:
+) -> Optional[HTTPValidationError | MetricSettingsConflictResponse | RunScorerSettingsResponse]:
     """Upsert Scorers Config
 
      Enable or disable a run's scorers, recomputing metrics for any newly enabled ones.
@@ -217,7 +225,7 @@ async def asyncio(
         httpx.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        HTTPValidationError | RunScorerSettingsResponse
+        HTTPValidationError | MetricSettingsConflictResponse | RunScorerSettingsResponse
     """
 
     return (await asyncio_detailed(project_id=project_id, run_id=run_id, client=client, body=body)).parsed

@@ -234,6 +234,11 @@ def retrieve_documents(query: str) -> list[str]:
 retrieve_documents(query="history")
 ```
 
+When logging a retriever manually with `add_retriever_span()`, pass
+`redacted_output` to include a redacted document list alongside the retrieved
+documents. Omitting it or passing `None` leaves the redacted output unset.
+An explicit empty list records an empty redacted result.
+
 Create a tool span:
 
 ```python
@@ -265,7 +270,7 @@ from splunk_ao.logger import SplunkAOLogger
 
 logger = SplunkAOLogger(project="gen-ai-project", agent_stream="production")
 try:
-    logger.start_trace("Say this is a test")
+    logger.start_trace(name="Test conversation")
     logger.add_llm_span(
         input="Say this is a test",
         output="Hello, this is a test",
@@ -275,7 +280,7 @@ try:
         total_tokens=13,
         duration_ns=1000,
     )
-    logger.conclude(output="Hello, this is a test", duration_ns=1000)
+    logger.conclude()
 finally:
     logger.terminate()
 ```
@@ -285,6 +290,50 @@ batch processor. They do not conclude an active operation and are not required
 for normal scheduled export. `terminate()` drains completed spans and shuts
 down resources owned by `SplunkAOLogger`; it does not turn unfinished manual
 spans into completed spans.
+
+On the OTLP path, `start_trace()` declares optional `name`, `metadata`, `tags`,
+`dataset_input`, `dataset_output`, and `dataset_metadata` for the current OTel
+trace. The first explicit call freezes supplied values, including explicit
+empty values, as version 1 `splunk_ao.trace.*` attributes. Backend trace-field
+projection requires compatible Go OTel ingestion.
+
+With no active trace, `start_trace()` opens a local envelope. Call
+`conclude()` to close it. Top-level operations in that envelope share a trace
+ID and have no OTel parent. Each exports the same frozen declaration, so
+either can supply the trace fields when ingested separately. Nested operations
+keep their parent and export their own operation attributes.
+
+When the SDK already owns an open root, `start_trace()` sets its fields and
+returns `None`. The code that opened the root still owns its lifecycle.
+
+When the logger has no open root in the active trace, `start_trace()` logs a
+warning only if it skips supplied declaration fields. If the logger has no
+local scope, it opens one for operations such as `add_llm_span()` and returns
+it for the caller to close with `conclude()`. Those operations join the
+existing trace.
+
+Supply actual input, output, and any redacted versions on operation spans.
+The backend derives the trace's operation I/O from its real spans. For OTLP,
+`start_trace(input=..., redacted_input=...)` and passing `output` or
+`redacted_output` to `conclude()` when closing a manually started trace are
+deprecated. Loggers using an `ingestion_hook` still open and return an
+envelope that accepts those I/O arguments.
+Dataset context supplied when opening an envelope also uses the ordinary
+span dataset attributes inherited by operations. A declaration on an already
+open root sets dataset fields only on the trace. Give span-level evaluators
+ground truth through the ordinary span dataset attributes.
+
+Declare trace fields before any parentless operation exports. On an SDK-owned
+trace, a call with every field omitted still creates an empty declaration.
+A duplicate declaration on that open trace logs a warning and returns
+`None`. This also applies when `@log` or an integration opened the SDK root.
+
+The `start_trace()` arguments `created_at`, `duration_ns`, and `external_id`
+are deprecated and ignored, including with an `ingestion_hook`. Actual operation
+timing APIs are unchanged. The backend uses the OTel trace ID for correlation;
+put business identifiers in metadata instead. No artificial span, sampling
+override, or separate network call is added. Without an exported real operation,
+the declaration is not delivered.
 
 #### Using Agent Observability context with Agent Control
 

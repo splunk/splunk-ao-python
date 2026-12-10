@@ -109,14 +109,16 @@ class TestProjects:
             get_project_projects_project_id_get.assert_called_once_with(project_id="123", client=ANY)
             assert result is None
 
-    def test_get_project_by_id_parses_configure_rate_limit_permission(
+    def test_get_project_by_id_parses_project_permissions(
         self, respx_mock: MockRouter, project_response: dict
     ) -> None:
-        # Given: a project whose permissions include configure_rate_limit
+        # Given: a project whose permissions include evaluator actions
         project_id = project_response["id"]
         project_response["permissions"] = [
             {"action": "delete", "allowed": True},
             {"action": "configure_rate_limit", "allowed": True},
+            {"action": "create_evaluator", "allowed": True},
+            {"action": "update_evaluator_cost_cap", "allowed": False},
         ]
         route = respx_mock.get(f"http://fake.test:8088/projects/{project_id}").mock(
             return_value=httpx.Response(200, json=project_response)
@@ -130,7 +132,12 @@ class TestProjects:
         assert project is not None
         assert project.id == project_id
         assert project.permissions is not None
-        assert [p.action for p in project.permissions] == [ProjectAction.DELETE, ProjectAction.CONFIGURE_RATE_LIMIT]
+        assert [(permission.action, permission.allowed) for permission in project.permissions] == [
+            (ProjectAction.DELETE, True),
+            (ProjectAction.CONFIGURE_RATE_LIMIT, True),
+            (ProjectAction.CREATE_EVALUATOR, True),
+            (ProjectAction.UPDATE_EVALUATOR_COST_CAP, False),
+        ]
 
     def test_create_project_posts_body_without_example_templates(
         self, respx_mock: MockRouter, project_response: dict

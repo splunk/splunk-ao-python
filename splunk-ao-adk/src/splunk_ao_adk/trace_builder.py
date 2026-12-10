@@ -152,6 +152,15 @@ class TraceBuilder(TracesLogger):
             return v
         return str(v)
 
+    def _start_trace_envelope(
+        self,
+        input: str | dict[str, Any],
+        name: str | None = None,
+        metadata: dict[str, MetadataValue] | None = None,
+    ) -> LoggedTrace:
+        """Open the trace envelope expected by the SDK's integration handler."""
+        return self.start_trace(input=input, name=name, metadata=metadata)
+
     def start_trace(
         self,
         input: str | dict[str, Any],

@@ -6,27 +6,25 @@ https://agent-observability-docs.splunk.com/how-to-guides/basics/log-mcp-server-
 """
 
 import asyncio
+import json
 import os
-
 from datetime import datetime
 
 from anthropic import Anthropic, omit
-from anthropic.types import Message
-
+from anthropic.types import Message, MessageParam
 from dotenv import load_dotenv
+from mcp_client import MCPClient
 
 from splunk_ao import splunk_ao_context
-
-from mcp_client import MCPClient
 
 load_dotenv()  # load environment variables from .env
 
 anthropic = Anthropic()
-message_history = []
+message_history: list[MessageParam] = []
 mcp_client = MCPClient()
 
 
-def call_llm(messages, use_tools: bool = True) -> Message:
+def call_llm(messages: list[MessageParam], use_tools: bool = True) -> Message:
     """
     Call the LLM with the provided query and return
     the response text
@@ -66,69 +64,71 @@ async def process_query(query: str) -> str:
 
     # Start a Splunk AO Logger trace
     splunk_ao_logger = splunk_ao_context.get_logger_instance()
-    splunk_ao_logger.start_trace(
-        input=query,
-        name="MCP Chatbot Query",
-    )
+    splunk_ao_logger.start_trace(name="MCP Chatbot Query")
+    splunk_ao_logger.add_workflow_span(input=query, name="Process MCP chatbot query")
 
-    message_history.append({"role": "user", "content": query})
+    try:
+        message_history.append({"role": "user", "content": query})
 
-    # Call the LLM
-    response = call_llm(message_history)
+        # Call the LLM
+        response = call_llm(message_history)
 
-    # Process the response
-    final_text = []
+        # Process the response
+        final_text = []
 
-    for content in response.content:
-        if content.type == "text":
-            # Save the text response to the message history
-            message_history.append({"role": "assistant", "content": content.text})
-            final_text.append(content.text)
-        elif content.type == "tool_use":
-            # Get the tool start time
-            tool_start_time_ns = datetime.now().timestamp() * 1_000_000_000
+        for content in response.content:
+            if content.type == "text":
+                # Save the text response to the message history
+                message_history.append({"role": "assistant", "content": content.text})
+                final_text.append(content.text)
+            elif content.type == "tool_use":
+                # Get the tool start time
+                tool_start_time_ns = datetime.now().timestamp() * 1_000_000_000
 
-            # Execute tool call
-            result = await mcp_client.call_tool(content.name, content.input)
+                # Execute tool call
+                result = await mcp_client.call_tool(content.name, content.input)
 
-            # Log the tool call
-            splunk_ao_logger.add_tool_span(
-                input=query,
-                output=result.content[0].text,
-                name=content.name,
-                tool_call_id=content.id,
-                duration_ns=int((datetime.now().timestamp() * 1_000_000_000) - tool_start_time_ns),
-            )
+                # Log the tool call
+                splunk_ao_logger.add_tool_span(
+                    input=json.dumps(content.input),
+                    output=result.content[0].text,
+                    name=content.name,
+                    tool_call_id=content.id,
+                    duration_ns=int((datetime.now().timestamp() * 1_000_000_000) - tool_start_time_ns),
+                )
 
-            final_text.append(f"[Calling tool {content.name}" + f"with args {content.input}]")
+                final_text.append(f"[Calling tool {content.name}" + f"with args {content.input}]")
 
-            # Create a copy of the messages
-            # And add the tool response
-            messages = message_history.copy()
-            if hasattr(content, "text") and content.text:
-                messages.append({"role": "assistant", "content": content.text})
-            messages.append({"role": "user", "content": result.content})
+                # Create a copy of the messages
+                # And add the tool response
+                messages = message_history.copy()
+                if hasattr(content, "text") and content.text:
+                    messages.append({"role": "assistant", "content": content.text})
+                messages.append({"role": "user", "content": result.content})
 
-            # Call the LLM without tools for the final response
-            response = call_llm(messages, use_tools=False)
+                # Call the LLM without tools for the final response
+                response = call_llm(messages, use_tools=False)
 
-            # Add the response to the original message history
-            message_history.append({"role": "assistant", "content": response.content[0].text})
+                # Add the response to the original message history
+                message_history.append({"role": "assistant", "content": response.content[0].text})
 
-            final_text.append(response.content[0].text)
+                final_text.append(response.content[0].text)
 
-    # Conclude and flush the trace
-    splunk_ao_logger.conclude(
-        output="\n".join(final_text),
-        duration_ns=int((datetime.now().timestamp() * 1_000_000_000) - start_time_ns),
-    )
-    splunk_ao_logger.flush()
+        result_text = "\n".join(final_text)
+    except (Exception, asyncio.CancelledError) as exc:
+        splunk_ao_logger.conclude(output=str(exc), status_code=500)
+        raise
+    else:
+        splunk_ao_logger.conclude(
+            output=result_text, duration_ns=int((datetime.now().timestamp() * 1_000_000_000) - start_time_ns)
+        )
+        return result_text
+    finally:
+        splunk_ao_logger.conclude()
+        splunk_ao_logger.flush()
 
-    # Return the final response text
-    return "\n".join(final_text)
 
-
-async def main():
+async def main() -> None:
     """Main function to run the chat loop"""
     # Connect to the MCP server
     await mcp_client.connect_to_server()
@@ -138,7 +138,7 @@ async def main():
     splunk_ao_context.start_session(f"MCP Chatbot Session - {current_time}")
 
     while True:
-        query = input("\nQuery: ").strip()
+        query = (await asyncio.to_thread(input, "\nQuery: ")).strip()
         if query.lower() == "quit":
             break
 
