@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.3.0
+
 ### Changed
 
 - Require Google ADK 2.14 or later within the 2.x series and `splunk-ao` 0.9.0 or later for compatible OTLP export.

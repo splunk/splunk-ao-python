@@ -1,6 +1,6 @@
 [project]
 name = "splunk-ao-adk"
-version = "0.2.0"
+version = "0.3.0"
 description = "Splunk AO observability integration for Google ADK"
 readme = "README.md"
 requires-python = ">=3.11,<3.15"
