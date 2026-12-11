@@ -26,7 +26,7 @@ from splunk_ao.resources.models.create_scorer_request import CreateScorerRequest
 from splunk_ao.resources.models.decision_level import DecisionLevel
 from splunk_ao.resources.models.input_type_enum import InputTypeEnum
 from splunk_ao.resources.models.output_type_enum import OutputTypeEnum
-from splunk_ao.resources.models.scorer_defaults import ScorerDefaults
+from splunk_ao.resources.models.scorer_defaults_request import ScorerDefaultsRequest
 from splunk_ao.resources.types import UNSET, Unset
 from splunk_ao.scorers import Scorers
 from splunk_ao.search import FilterType
@@ -251,7 +251,7 @@ class Evaluators:
             scorer_type=ScorerTypes.LLM,
             description=description,
             tags=tags,
-            defaults=ScorerDefaults(model_name=model_name, num_judges=num_judges, cot_enabled=cot_enabled),
+            defaults=ScorerDefaultsRequest(model_name=model_name, num_judges=num_judges, cot_enabled=cot_enabled),
             scoreable_node_types=[node_level],
             output_type=output_type,
             ground_truth=ground_truth,

@@ -11,11 +11,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Add `splunk_ao.simulations`, a client for scenario simulations. It has one function per endpoint: `start_run()`,
+  `start_session()`, `generate_message()` and `simulate_tool_call()`. Each function has an `async_` variant.
+- Resolve project and scenario names to IDs in `simulations.start_run()`. An in-memory cache keeps each resolved name
+  for `simulations.NAME_CACHE_TTL_SECONDS` (default 300 seconds).
+- Add `InvalidResponseError`. The simulations client raises it when a successful response does not match the API
+  contract. The error holds the locations and types of the violations, never the response body.
+- Add the keyword-only argument `include_response` to `SplunkAOAPIError`. Set it to `False` to keep the response body
+  out of the error text. `content` still holds the body.
+- Add the keyword-only arguments `message` and `include_response` to the HTTP status code path of `BadRequestError`,
+  `AuthenticationError`, `ForbiddenError`, `NotFoundError`, `ConflictError`, `RateLimitError` and `ServerError`. Use
+  `message` to replace the default message of the error type.
 - OTLP `start_trace()` declares optional name, metadata, tags, and dataset context. Parentless SDK operations
   export the same frozen declaration and retain their sibling relationships.
 
 ### Changed
 
+- Regenerate the low-level API client from the current Client API contract. The regeneration adds the simulation
+  endpoints and `GET /crosslink/lookup`. It also changes these generated types and endpoints:
+  - A request model that has a different response schema now has the `Input` suffix, for example `DocumentInput`.
+    Request bodies that hold log messages take `MessageInput`. `Message` is the response model.
+  - `CreateScorerRequest.defaults` and `UpdateScorerRequest.defaults` now take a `ScorerDefaultsRequest`.
+  - `ScorerResponse.latest_version` and `ScorerResponse.default_version` are now `ScorerCatalogVersionResponse`.
+  - `BillingUsageResponse` is removed.
+  - `AnnotationTemplateDB.required` is a required field. Parsing an annotation template from a server that does not
+    send it raises `KeyError`.
+  - `RunScorerSettingsPatchRequest` has a new `signals_novelty_enabled` field with the default `False`. A request that
+    does not set it to `UNSET` turns online Signals scoring off. `update_scorer_settings()` and
+    `ScorerSettings.create()` set it to `UNSET`, so they keep the current Signals setting.
+  - On HTTP 409, the generated scorer-settings and metric-settings endpoints return a `MetricSettingsConflictResponse`
+    and no longer raise `ConflictError`. `update_scorer_settings()` and `ScorerSettings.create()` still raise
+    `ConflictError`.
 - Use the return value of OTLP `start_trace()` to tell whether it opened a local envelope. Call `conclude()`
   to close the envelope when one is returned. With an existing SDK-owned scope, `start_trace()` returns
   `None`. It warns when a declaration already exists or it skips supplied fields because the logger has no open root.

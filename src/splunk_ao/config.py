@@ -1,7 +1,7 @@
 # mypy: disable-error-code=syntax
 # We need to ignore syntax errors until https://github.com/python/mypy/issues/17535 is resolved.
 import os
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, ClassVar, Optional
@@ -75,6 +75,18 @@ class O11yApiClient(_ControlPlaneApiClient):
             yield response
 
 
+# In-memory state that depends on the active configuration (for example, name-to-ID caches) registers a
+# hook here. SplunkAOConfig.reset() runs every hook, so a reset never serves state from the old configuration.
+# Modules register lazily, on first use, so importing them has no side effect.
+_reset_hooks: list[Callable[[], None]] = []
+
+
+def _register_reset_hook(hook: Callable[[], None]) -> None:
+    """Run ``hook`` on every ``SplunkAOConfig.reset()``. Registering the same hook again has no effect."""
+    if hook not in _reset_hooks:
+        _reset_hooks.append(hook)
+
+
 # Mapping of SPLUNK_AO_* → GALILEO_* env var pairs used by the bridge.
 # Defined at module level so both _bridge_env_vars() and reset() can reference
 # the same authoritative list without duplication.
@@ -135,6 +147,8 @@ class SplunkAOConfig(GalileoConfig):
         for _splunk_key, galileo_key in _BRIDGE:
             os.environ.pop(galileo_key, None)
         SplunkAOConfig._instance = None
+        for hook in tuple(_reset_hooks):
+            hook()
         super().reset()
 
     @classmethod

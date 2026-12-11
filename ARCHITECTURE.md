@@ -25,6 +25,7 @@ documentation; generated API references are produced by `scripts/create_docs.py`
 | Public facade | `__init__.py`, `__future__/` | Stable exports and compatibility aliases |
 | Object API | singular resource modules | Stateful create/get/update/delete workflows |
 | Service API | plural resource modules | Procedural operations and orchestration |
+| Simulations client | `simulations.py`, `schema/simulations.py` | One function per simulation endpoint, with input and response contract checks |
 | Generated transport | `resources/` | OpenAPI models and HTTP calls; generated as one unit |
 | Instrumentation | `logger/`, `decorator.py`, `handlers/`, `openai/` | Capture application operations and content |
 | Native OTel | `otel.py` | Span creation and processor registration for OTel users |
@@ -221,6 +222,14 @@ Configuration has compatibility state in more than one layer:
 Tests that mutate configuration must establish environment state before importing the SDK, then reset the environment,
 configuration facades, cached singletons, and exporter state. Never read or print real developer credentials in tests.
 
+In-memory state that depends on the active configuration registers a hook with `config._register_reset_hook()`.
+`SplunkAOConfig.reset()` runs every hook. Register the hook on first use, never at import. The simulations name cache
+uses this hook:
+
+- It maps `(API host, project name)` and `(API host, project ID, casefolded scenario name)` to IDs.
+- It is a thread-safe LRU of at most 1024 entries per map. Each entry expires after `NAME_CACHE_TTL_SECONDS`.
+- It never stores a failed lookup. When the API does not find a cached ID, the client evicts it and retries once.
+
 ## Error Model
 
 The SDK has two intentional failure policies:
@@ -277,6 +286,14 @@ change the source contract, template, or post-processing step and regenerate onl
 
 The generated client is not a deployment-aware public facade. Public operations should select deployment/auth through
 SDK configuration, then call the appropriate generated transport internally.
+
+`simulations.py` builds each request with the generated endpoint's `_get_kwargs()`. It sends the request through the
+configured `ApiClient` and reads the raw `httpx.Response`. It does not use the generated response parsing, for these
+reasons:
+
+- The client needs the status code and the nested `standard_error.error_code` to map errors and decide on retries.
+- The generated models keep IDs as `str` and do not check strict types, so the client validates responses itself.
+- Error and contract messages hold no response body, because a body can echo prompts.
 
 ## Test Architecture
 

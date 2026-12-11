@@ -109,6 +109,8 @@ CI supports Python 3.11–3.14; root CI also spans Linux, macOS, and Windows.
 - Singular modules (`project.py`, `dataset.py`, `experiment.py`, and peers) implement stateful object APIs. Plural modules
   (`projects.py`, `datasets.py`, `experiments.py`, and peers) implement procedural/service APIs. Preserve both.
 - `logger/`, `decorator.py`, `handlers/`, and `openai/` instrument applications. `otel.py` is the native OTel entry point.
+- `simulations.py` calls the simulation endpoints through generated `_get_kwargs()` and the configured `ApiClient`.
+  In-memory state that depends on configuration registers `config._register_reset_hook()` on first use, never at import.
 - `exporter/` owns deployment-aware OTLP export, span normalization, lifecycle, and diagnostics.
 - `config.py` bridges selected `SPLUNK_AO_*` variables to legacy `GALILEO_*` inputs used by `galileo-core`.
 - `galileo-core` is an external dependency. Do not edit or vendor it here; adapt at this repository's boundary.

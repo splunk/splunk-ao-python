@@ -1,15 +1,20 @@
 import uuid
 from unittest.mock import ANY, Mock, patch
 
+import pytest
+
+from splunk_ao.exceptions import ConflictError
 from splunk_ao.resources.models import (
     BaseScorerVersionResponse,
     ListScorersRequest,
     ListScorersResponse,
+    MetricSettingsConflictResponse,
+    RunScorerSettingsResponse,
     ScorerTypeFilter,
     ScorerTypeFilterOperator,
     ScorerTypes,
 )
-from splunk_ao.scorers import Scorers
+from splunk_ao.scorers import Scorers, ScorerSettings
 
 
 def list_scorers_all():
@@ -212,3 +217,26 @@ def test_list_with_multiple_types(mock_list_scorers: Mock) -> None:
     assert isinstance(type_filter, ScorerTypeFilter)
     assert type_filter.operator == ScorerTypeFilterOperator.ONE_OF
     assert type_filter.value == [ScorerTypes.LLM, ScorerTypes.CODE]
+
+
+@patch("splunk_ao.scorers.upsert_scorers_config_projects_project_id_runs_run_id_scorer_settings_post.sync")
+def test_scorer_settings_create_keeps_signals_setting(mock_upsert: Mock) -> None:
+    # Given: an API that saves the scorer settings
+    mock_upsert.return_value = Mock(spec=RunScorerSettingsResponse)
+
+    # When: scorer settings are created for a run
+    ScorerSettings().create(project_id=str(uuid.uuid4()), run_id=str(uuid.uuid4()), scorers=[])
+
+    # Then: the request omits the Signals flag, so the API keeps the current Signals setting
+    assert "signals_novelty_enabled" not in mock_upsert.call_args.kwargs["body"].to_dict()
+
+
+@patch("splunk_ao.scorers.upsert_scorers_config_projects_project_id_runs_run_id_scorer_settings_post.sync")
+def test_scorer_settings_create_raises_on_conflict(mock_upsert: Mock) -> None:
+    # Given: an API that rejects the settings with HTTP 409
+    mock_upsert.return_value = MetricSettingsConflictResponse(detail="Finish saving the executable version.")
+
+    # When / Then: the conflict raises ConflictError, with the API detail
+    with pytest.raises(ConflictError, match="Finish saving the executable version") as raised:
+        ScorerSettings().create(project_id=str(uuid.uuid4()), run_id=str(uuid.uuid4()), scorers=[])
+    assert raised.value.status_code == 409
