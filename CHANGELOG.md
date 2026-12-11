@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.0]
+
 ### Added
 
 - OTLP `start_trace()` declares optional name, metadata, tags, and dataset context. Parentless SDK operations
@@ -378,6 +380,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   unknown before an acknowledgement and after ordinary transport or non-2xx
   failures; it is not a delivery guarantee.
 
+[0.9.0]: https://pypi.org/project/splunk-ao/0.9.0/
 [0.8.1]: https://pypi.org/project/splunk-ao/0.8.1/
 [0.8.0]: https://pypi.org/project/splunk-ao/0.8.0/
 [0.7.0]: https://pypi.org/project/splunk-ao/0.7.0/
