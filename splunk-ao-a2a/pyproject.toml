@@ -1,6 +1,6 @@
 [project]
 name = "splunk-ao-a2a"
-version = "0.2.0"
+version = "0.3.0"
 description = "Splunk AO observability auto-instrumentation for A2A (Agent-to-Agent) protocol"
 readme = "README.md"
 requires-python = ">=3.11,<3.15"
