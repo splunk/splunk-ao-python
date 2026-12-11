@@ -114,6 +114,13 @@ client/server wrapping and message-context propagation.
 The SDK may add processors, but it must never silently replace the global tracer provider. The application owns the
 provider and calls `shutdown()`; SDK-owned logger/export resources use their own termination path.
 
+The OTLP HTTP exporter requires OpenTelemetry 1.45.2 or later. The SDK observes acknowledgements through the upstream
+transport and reports unfollowed redirects as failures. For Requests, the SDK passes a configured OTLP CA bundle per
+request so it takes precedence over the Requests CA environment variables. The upstream session handles proxy and
+client certificate configuration, and OpenTelemetry handles retries and shutdown.
+If the private transport hook is unavailable, the SDK delegates export to OpenTelemetry and reports acknowledgement
+health as unknown.
+
 ### Distributed context and HTTP transports
 
 Supported automatic propagation reuses upstream OpenTelemetry instrumentors rather than custom SDK HTTP wrappers.
@@ -254,6 +261,8 @@ Streaming, early close/cancellation, client/server parentage, and message metada
 
 ADK is independently released but handler-based (Path 1). Its plugin, observer, span tracker, manager, trace builder, and
 data conversion layers share session and lifecycle state; changes must preserve concurrency and cleanup behavior.
+The integration requires Google ADK 2.14 or later within the 2.x series. ADK's OpenTelemetry upper bound can constrain
+the version selected when the two packages are installed together.
 
 ### Agent Control
 
