@@ -4,7 +4,7 @@
 
 ### Changed
 
-- Require Google ADK 2.14 or later within the 2.x series and `splunk-ao` 0.8.2 or later for compatible OTLP export.
+- Require Google ADK 2.14 or later within the 2.x series and `splunk-ao` 0.9.0 or later for compatible OTLP export.
 - Update runner examples to register plugins on an ADK app and configure a session service.
 
 ### Fixed

@@ -4,7 +4,7 @@
 
 ### Changed
 
-- Require `splunk-ao` 0.8.2 or later for compatibility with the OpenTelemetry HTTP exporter.
+- Require `splunk-ao` 0.9.0 or later for compatibility with the OpenTelemetry HTTP exporter.
 
 ### Fixed
 

@@ -12,7 +12,7 @@ Splunk AO observability for [Google ADK](https://github.com/google/adk-python) a
 pip install splunk-ao-adk
 ```
 
-**Requirements** include Python 3.11+, `splunk-ao` 0.8.2 or later within the 0.x
+**Requirements** include Python 3.11+, `splunk-ao` 0.9.0 or later within the 0.x
 series, Google ADK 2.14 or later within the 2.x series, Splunk AO standalone or
 Splunk Observability Cloud credentials, and a [Google AI API key](https://aistudio.google.com/apikey).
 
