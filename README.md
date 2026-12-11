@@ -113,6 +113,8 @@ Routing configuration is shared by both deployments:
 | --- | --- |
 | `SPLUNK_AO_PROJECT` | Project name |
 | `SPLUNK_AO_AGENT_STREAM` | Agent Stream name |
+| `SPLUNK_AO_PROJECT_ID` | Project ID (use instead of `SPLUNK_AO_PROJECT`) |
+| `SPLUNK_AO_AGENT_STREAM_ID` | Agent Stream ID (use instead of `SPLUNK_AO_AGENT_STREAM`) |
 
 Configure Project and Agent Stream routing by name:
 
@@ -120,6 +122,19 @@ Configure Project and Agent Stream routing by name:
 export SPLUNK_AO_PROJECT="your-project-name"
 export SPLUNK_AO_AGENT_STREAM="your-agent-stream-name"
 ```
+
+Or by ID. Do not set both the name and the ID of the same Project or Agent
+Stream:
+
+```shell
+export SPLUNK_AO_PROJECT_ID="your-project-id"
+export SPLUNK_AO_AGENT_STREAM_ID="your-agent-stream-id"
+```
+
+Prefer IDs for long-lived deployments. An ID always identifies the same Project
+or Agent Stream. A name can come to mean a different one: if a Project is renamed
+and a new Project later takes the old name, telemetry routed by that name goes to
+the new Project.
 
 Explicit SDK arguments take precedence over the active `splunk_ao_context`,
 which takes precedence over environment variables. The deprecated
