@@ -1,6 +1,6 @@
 """Opt-in, best-effort name-to-id resolution for OTLP exporter routing.
 
-Runs only when `Configuration.resolve_routing_ids` (SPLUNK_AO_RESOLVE_ROUTING_IDS) is on.
+Runs only when SPLUNK_AO_RESOLVE_ROUTING_IDS is on (also settable as `Configuration.resolve_routing_ids`).
 Successes are cached until the SplunkAOConfig instance is replaced or cleared (a name is
 only unique within one org); failures are retried after a short TTL. Only one lookup per
 destination runs at a time: the caller that starts it waits up to the timeout, and callers
@@ -10,13 +10,13 @@ that arrive while it is still running get the names back at once.
 from __future__ import annotations
 
 import dataclasses
+import os
 import threading
 import time
 from collections.abc import Callable
 
 from splunk_ao.agent_streams import AgentStreams
 from splunk_ao.config import SplunkAOConfig
-from splunk_ao.configuration import Configuration
 from splunk_ao.deployment import DeploymentMode, O11yConfig, resolve_deployment
 from splunk_ao.exporter.config import RoutingAttrs
 from splunk_ao.projects import Projects
@@ -52,7 +52,8 @@ def resolve_missing_routing_ids(routing: RoutingAttrs, timeout: float = _LOOKUP_
     another caller's lookup for the same destination is still running, or when this
     caller's lookup takes longer than `timeout` seconds.
     """
-    if not Configuration.resolve_routing_ids:
+    # Read the variable directly: a Configuration read would load ./.env into os.environ.
+    if os.environ.get("SPLUNK_AO_RESOLVE_ROUTING_IDS", "").lower() not in ("true", "1", "t", "yes"):
         return routing
 
     project_missing = bool(routing.project_name) and routing.project_id is None
@@ -62,7 +63,16 @@ def resolve_missing_routing_ids(routing: RoutingAttrs, timeout: float = _LOOKUP_
     if not (project_missing or stream_missing):
         return routing
 
-    key = f"{routing.project_name}\x1f{routing.agent_stream_name}\x1f{routing.experiment_id}"
+    key = "\x1f".join(
+        str(value)
+        for value in (
+            routing.project_name,
+            routing.project_id,
+            routing.agent_stream_name,
+            routing.agent_stream_id,
+            routing.experiment_id,
+        )
+    )
     with _in_flight_lock:
         running = _in_flight.get(key)
         if running is not None and running[0].is_alive():

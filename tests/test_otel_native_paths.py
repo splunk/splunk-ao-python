@@ -1,6 +1,8 @@
 import dataclasses
+import os
 import warnings
 from collections.abc import Sequence
+from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -15,6 +17,7 @@ from opentelemetry.trace.status import Status, StatusCode
 
 from galileo_core.schemas.logging.span import WorkflowSpan
 from splunk_ao import get_tracing_headers
+from splunk_ao.configuration import Configuration
 from splunk_ao.decorator import (
     _agent_stream_context,
     _dataset_input_context,
@@ -234,6 +237,18 @@ def test_o11y_exporter_skips_the_lookup_unless_opted_in(monkeypatch: pytest.Monk
 
     projects.assert_not_called()
     assert factory.calls[0]["headers"] == {"X-SF-Token": "o11y-token", "project": "payments"}
+
+
+def test_o11y_exporter_does_not_load_dotenv_when_not_opted_in(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.delenv("SPLUNK_AO_RESOLVE_ROUTING_IDS", raising=False)
+    monkeypatch.delenv("SPLUNK_AO_API_KEY", raising=False)
+    (tmp_path / ".env").write_text("SPLUNK_AO_API_KEY=stale-standalone-key\n")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(Configuration, "_env_loaded", False)
+
+    build_exporter(DeploymentMode.O11Y, RecordingExporterFactory(), project="payments").shutdown()
+
+    assert "SPLUNK_AO_API_KEY" not in os.environ
 
 
 def test_standalone_exporter_does_not_resolve_ids() -> None:

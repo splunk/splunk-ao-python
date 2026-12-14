@@ -129,6 +129,25 @@ class TestTimeout:
         assert mock_projects.get.call_count == 1
 
 
+def test_running_lookup_does_not_hold_up_another_destination(mock_agent_streams: Mock) -> None:
+    release = threading.Event()
+
+    def get(*, name: str, project_id: str) -> Mock:
+        if project_id == "pA":
+            release.wait(5)
+        return Mock(id=f"{project_id}-stream")
+
+    mock_agent_streams.get.side_effect = get
+    try:
+        resolve_missing_routing_ids(RoutingAttrs(project_id="pA", agent_stream_name="s"), timeout=0.01)
+        result = resolve_missing_routing_ids(RoutingAttrs(project_id="pB", agent_stream_name="s"))
+    finally:
+        release.set()
+        _join_lookups()
+
+    assert result.agent_stream_id == "pB-stream"
+
+
 def test_no_lookup_when_the_opt_in_is_off(mock_projects: Mock, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("SPLUNK_AO_RESOLVE_ROUTING_IDS")
     routing = RoutingAttrs(project_name="proj")
