@@ -124,6 +124,8 @@ CI supports Python 3.11–3.14; root CI also spans Linux, macOS, and Windows.
 - Detection lives in `deployment.py::resolve_deployment()`. Never mix O11y and standalone variable sets.
 - Project/Agent Stream selection is name XOR ID. Precedence is explicit argument, active context, environment, then
   deployment defaults. Routing must agree in OTLP headers and Resource attributes.
+- The opt-in `SPLUNK_AO_RESOLVE_ROUTING_IDS` (O11y only) adds the IDs resolved from configured names, so headers and
+  Resource attributes carry both the name and the ID. Ingest routes by the ID when both are present.
 - `OTEL_RESOURCE_ATTRIBUTES` is not an SDK routing override. Remove reserved routing keys before merging it.
 - Configuration is stateful across `Configuration`, environment variables, and `SplunkAOConfig`; tests that change it
   must reset all affected state and singleton instances.

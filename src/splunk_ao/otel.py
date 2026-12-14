@@ -34,6 +34,7 @@ from splunk_ao.exporter import (
     resolve_routing,
 )
 from splunk_ao.exporter.diagnostics import get_export_health
+from splunk_ao.exporter.routing_resolution import resolve_missing_routing_ids
 from splunk_ao.session_context import get_effective_session_id
 
 logger = logging.getLogger(__name__)
@@ -72,7 +73,7 @@ def _resolve_routing(
     agent_stream_id: str | None,
     experiment_id: str | None,
 ) -> RoutingAttrs:
-    """Capture routing once for one exporter without resolving names to IDs."""
+    """Capture routing once for one exporter; O11y mode may add ids later (see __init__)."""
     return resolve_routing(
         deployment,
         project=project,
@@ -134,7 +135,10 @@ class SplunkAOOTLPExporter(SpanExporter):
         deployment = config.resolve_deployment()
         self._routing = _resolve_routing(deployment, project, project_id, agentstream, agent_stream_id, experiment_id)
         if deployment == DeploymentMode.O11Y:
-            self._delegate = build_o11y_exporter(O11yConfig.from_env(), self._routing, _exporter_factory, **kwargs)
+            # Opt-in (SPLUNK_AO_RESOLVE_ROUTING_IDS): adds ids so APM can link spans to AO.
+            self._delegate = build_o11y_exporter(
+                O11yConfig.from_env(), resolve_missing_routing_ids(self._routing), _exporter_factory, **kwargs
+            )
         else:
             self._delegate = build_standalone_exporter(
                 StandaloneConfig.from_env(), self._routing, _exporter_factory, **kwargs

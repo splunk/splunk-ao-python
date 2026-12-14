@@ -125,17 +125,19 @@ def resolve_routing(
 def resolve_exporter_config(endpoint: str, auth_header: tuple[str, str], routing: RoutingAttrs) -> ExporterConfig:
     """Resolve endpoint, authentication, and routing request headers."""
     headers = {auth_header[0]: auth_header[1]}
+    # A name and an id for the same destination are both sent; ingest routes by the id.
     if routing.project_name:
         headers["project"] = routing.project_name
-    elif routing.project_id:
+    if routing.project_id:
         headers["projectid"] = routing.project_id
 
     if routing.experiment_id:
         headers["experimentid"] = routing.experiment_id
-    elif routing.agent_stream_name:
-        headers["logstream"] = routing.agent_stream_name
-    elif routing.agent_stream_id:
-        headers["logstreamid"] = routing.agent_stream_id
+    else:
+        if routing.agent_stream_name:
+            headers["logstream"] = routing.agent_stream_name
+        if routing.agent_stream_id:
+            headers["logstreamid"] = routing.agent_stream_id
 
     return ExporterConfig(endpoint=endpoint, headers=headers)
 
@@ -145,15 +147,16 @@ def routing_resource_attributes(routing: RoutingAttrs) -> dict[str, str]:
     attributes: dict[str, str] = {}
     if routing.project_name:
         attributes["splunk_ao.project.name"] = routing.project_name
-    elif routing.project_id:
+    if routing.project_id:
         attributes["splunk_ao.project.id"] = routing.project_id
 
     if routing.experiment_id:
         attributes["splunk_ao.experiment.id"] = routing.experiment_id
-    elif routing.agent_stream_name:
-        attributes["splunk_ao.logstream.name"] = routing.agent_stream_name
-    elif routing.agent_stream_id:
-        attributes["splunk_ao.logstream.id"] = routing.agent_stream_id
+    else:
+        if routing.agent_stream_name:
+            attributes["splunk_ao.logstream.name"] = routing.agent_stream_name
+        if routing.agent_stream_id:
+            attributes["splunk_ao.logstream.id"] = routing.agent_stream_id
 
     return attributes
 
