@@ -193,7 +193,9 @@ Routing is transport metadata, not an ordinary per-span override:
 1. Resolve Project and Agent Stream by name XOR ID.
 2. Apply precedence: explicit call, active `splunk_ao_context`, environment, deployment default.
 3. Capture routing when the exporter is built.
-4. Stamp the authoritative selection in both request headers and OTel Resource attributes.
+4. Stamp the authoritative selection in both request headers and OTel Resource attributes. With the opt-in
+   `SPLUNK_AO_RESOLVE_ROUTING_IDS` in O11y mode, `exporter/routing_resolution.py` first adds the IDs for configured
+   names, waiting at most 2 seconds. Both the name and the ID are then stamped, and ingest routes by the ID.
 5. Ignore/remove conflicting reserved keys from `OTEL_RESOURCE_ATTRIBUTES`.
 
 Changing routing requires tests for precedence, name/ID exclusivity, headers, Resource attributes, and both deployment

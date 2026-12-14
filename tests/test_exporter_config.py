@@ -48,13 +48,13 @@ def test_standalone_exporter_project_header() -> None:
     assert result.headers["project"] == "proj1"
 
 
-def test_standalone_exporter_project_name_precedes_populated_id() -> None:
+def test_standalone_exporter_sends_both_project_headers_when_name_and_id_are_known() -> None:
+    # Only the opt-in id resolution produces both; ingest then routes by the id.
     result = resolve_standalone_exporter_config(
         make_standalone_cfg(), routing=make_routing(project_name="proj1", project_id="pid1")
     )
 
-    assert result.headers["project"] == "proj1"
-    assert "projectid" not in result.headers
+    assert (result.headers["project"], result.headers["projectid"]) == ("proj1", "pid1")
 
 
 def test_standalone_exporter_project_id_header() -> None:
@@ -107,18 +107,19 @@ def test_routing_resource_attributes_match_id_headers() -> None:
     assert cfg.headers["logstreamid"] == attrs["splunk_ao.logstream.id"] == "lsid"
 
 
-def test_routing_resource_attributes_keep_both_name_and_id_while_headers_use_the_name() -> None:
+def test_routing_keeps_both_name_and_id_in_headers_and_resource_attributes() -> None:
     routing = make_routing(project_name="p", project_id="pid", agent_stream_name="ls", agent_stream_id="lsid")
     cfg = resolve_standalone_exporter_config(make_standalone_cfg(), routing)
+    attrs = routing_resource_attributes(routing)
 
-    assert routing_resource_attributes(routing) == {
+    assert attrs == {
         "splunk_ao.project.name": "p",
         "splunk_ao.project.id": "pid",
         "splunk_ao.logstream.name": "ls",
         "splunk_ao.logstream.id": "lsid",
     }
-    assert "projectid" not in cfg.headers
-    assert "logstreamid" not in cfg.headers
+    assert (cfg.headers["project"], cfg.headers["projectid"]) == ("p", "pid")
+    assert (cfg.headers["logstream"], cfg.headers["logstreamid"]) == ("ls", "lsid")
 
 
 def test_routing_resource_attributes_prioritize_experiment() -> None:

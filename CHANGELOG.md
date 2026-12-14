@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Opt-in `SPLUNK_AO_RESOLVE_ROUTING_IDS` for Splunk Observability Cloud. When routing is configured by name, the
+  SDK looks up the Project and Agent Stream IDs when the exporter or logger starts, waiting at most 2 seconds, and
+  sends them with the names in the request headers and as `splunk_ao.project.id` / `splunk_ao.logstream.id`
+  Resource attributes, so APM can link spans to Agent Observability. Ingest routes by the ID when both are present.
+  Off by default.
+
 ## [0.9.0]
 
 ### Added

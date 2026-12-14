@@ -136,13 +136,6 @@ or Agent Stream. A name can come to mean a different one: if a Project is rename
 and a new Project later takes the old name, telemetry routed by that name goes to
 the new Project.
 
-In Splunk Observability Cloud, when you route by name, the SDK looks up the
-matching IDs once when the exporter starts, waiting at most 2 seconds, and adds
-them to your spans so APM can link to Agent Observability. The lookup uses
-`SPLUNK_AO_O11Y_API_TOKEN` when it is set, and otherwise the ingest token, which
-may lack API access. Set the ID variables above to skip the lookup.
-If the lookup fails or times out, spans are still sent, tagged with the names only.
-
 Explicit SDK arguments take precedence over the active `splunk_ao_context`,
 which takes precedence over environment variables. The deprecated
 `SPLUNK_AO_LOG_STREAM` variable remains a compatibility alias; use
@@ -155,6 +148,31 @@ additional destination.
 Routing is SDK configuration, not a general OpenTelemetry Resource setting. Do
 not set Agent Observability routing in `OTEL_RESOURCE_ATTRIBUTES`. Use the
 supported SDK arguments, context, or `SPLUNK_AO_*` environment variables.
+
+**Resolving IDs from names (opt-in).** APM links a span to Agent Observability
+more reliably by ID than by name. If you route by name in Splunk Observability
+Cloud, you can have the SDK find the IDs for you. The simplest option is still to
+set the ID variables above.
+
+```shell
+export SPLUNK_AO_RESOLVE_ROUTING_IDS="true"
+```
+
+With this on, the SDK:
+
+- Looks up the Project and Agent Stream IDs for the configured names once, when the
+  exporter or logger starts, and waits at most 2 seconds.
+- Sends both the name and the ID, in the request headers and on the spans.
+- Leaves Standalone deployments unchanged.
+
+Ingest routes by the ID when both are present. At startup the ID and the name
+point to the same Project. If the Project is renamed and a new Project later
+takes the old name while your process is running, spans keep going to the
+original Project, not to the new one.
+
+The lookup uses `SPLUNK_AO_O11Y_API_TOKEN` when it is set, and otherwise the
+ingest token, which may lack API access. If the lookup fails or takes longer than
+2 seconds, spans are still sent, with the names only.
 
 Set a meaningful OpenTelemetry service name when you want traces to appear
 under a recognizable service in APM:

@@ -440,7 +440,8 @@ class SplunkAOLogger(TracesLogger):
             self._traces_client = self._create_traces_client()
 
         if self._deployment == DeploymentMode.O11Y:
-            # Ids let APM link spans to AO; only the exported span tags use them.
+            # Opt-in (SPLUNK_AO_RESOLVE_ROUTING_IDS): adds ids so APM can link spans to AO.
+            # They go only to the exporter and span tags, not to this logger's project_id.
             routing = resolve_missing_routing_ids(routing)
         self._resource = create_otel_resource(routing)
         self._converter = SpanConverter()

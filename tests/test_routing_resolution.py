@@ -15,7 +15,8 @@ from splunk_ao.exporter.routing_resolution import (
 
 
 @pytest.fixture(autouse=True)
-def reset_routing_resolution_caches():
+def reset_routing_resolution_caches(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setenv("SPLUNK_AO_RESOLVE_ROUTING_IDS", "true")
     _reset_caches_for_tests()
     yield
     _reset_caches_for_tests()
@@ -31,6 +32,12 @@ def mock_projects():
 def mock_agent_streams():
     with patch("splunk_ao.exporter.routing_resolution.AgentStreams") as mock:
         yield mock.return_value
+
+
+def _join_lookups() -> None:
+    for worker in threading.enumerate():
+        if worker.name == "splunk-ao-routing-ids":
+            worker.join(5)
 
 
 def _after_failure_ttl():
@@ -100,12 +107,34 @@ class TestTimeout:
 
         resolve_missing_routing_ids(routing, timeout=0.01)
         release.set()
-        for worker in threading.enumerate():
-            if worker.name == "splunk-ao-routing-ids":
-                worker.join(5)
+        _join_lookups()
         result = resolve_missing_routing_ids(routing)
 
         assert (result.project_id, mock_projects.get.call_count) == ("late-id", 1)
+
+    def test_caller_during_a_running_lookup_does_not_wait_or_start_another(self, mock_projects: Mock) -> None:
+        release = threading.Event()
+        mock_projects.get.side_effect = lambda **_: release.wait(5) and Mock(id="late-id")
+        routing = RoutingAttrs(project_name="proj")
+
+        try:
+            resolve_missing_routing_ids(routing, timeout=0.01)
+            started = time.monotonic()
+            assert resolve_missing_routing_ids(routing, timeout=5) == routing
+            assert time.monotonic() - started < 1
+        finally:
+            release.set()
+            _join_lookups()
+
+        assert mock_projects.get.call_count == 1
+
+
+def test_no_lookup_when_the_opt_in_is_off(mock_projects: Mock, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("SPLUNK_AO_RESOLVE_ROUTING_IDS")
+    routing = RoutingAttrs(project_name="proj")
+
+    assert resolve_missing_routing_ids(routing) == routing
+    mock_projects.get.assert_not_called()
 
 
 class TestCaching:
@@ -145,11 +174,37 @@ class TestCaching:
 
         assert result.project_id == "org-b-project"
 
+    def test_cache_is_dropped_when_config_is_cleared(self, mock_projects: Mock) -> None:
+        mock_projects.get.side_effect = [Mock(id="org-a-project"), Mock(id="org-b-project")]
+
+        with patch.object(SplunkAOConfig, "_instance", object()):
+            resolve_missing_routing_ids(RoutingAttrs(project_name="proj"))
+        # Configuration.reset() leaves the instance as None until the next build.
+        with patch.object(SplunkAOConfig, "_instance", None):
+            result = resolve_missing_routing_ids(RoutingAttrs(project_name="proj"))
+
+        assert result.project_id == "org-b-project"
+
+    def test_lookup_result_is_dropped_when_config_is_replaced_mid_lookup(self, mock_projects: Mock) -> None:
+        org_a = object()
+
+        def replace_config_then_answer(**_: object) -> Mock:
+            SplunkAOConfig._instance = object()
+            return Mock(id="org-a-project")
+
+        mock_projects.get.side_effect = replace_config_then_answer
+        with patch.object(SplunkAOConfig, "_instance", org_a):
+            result = resolve_missing_routing_ids(RoutingAttrs(project_name="proj"))
+
+        assert result.project_id is None
+
 
 class TestFailureLogging:
     @pytest.fixture(autouse=True)
     def o11y(self, monkeypatch: pytest.MonkeyPatch):
         monkeypatch.delenv("SPLUNK_AO_O11Y_API_TOKEN", raising=False)
+        monkeypatch.setenv("SPLUNK_AO_REALM", "us1")
+        monkeypatch.setenv("SPLUNK_AO_O11Y_TOKEN", "ingest-token")
         with patch("splunk_ao.exporter.routing_resolution.resolve_deployment", return_value=DeploymentMode.O11Y):
             yield
 

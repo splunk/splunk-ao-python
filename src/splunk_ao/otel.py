@@ -73,7 +73,7 @@ def _resolve_routing(
     agent_stream_id: str | None,
     experiment_id: str | None,
 ) -> RoutingAttrs:
-    """Capture routing once for one exporter without resolving names to IDs."""
+    """Capture routing once for one exporter; O11y mode may add ids later (see __init__)."""
     return resolve_routing(
         deployment,
         project=project,
@@ -135,7 +135,7 @@ class SplunkAOOTLPExporter(SpanExporter):
         deployment = config.resolve_deployment()
         self._routing = _resolve_routing(deployment, project, project_id, agentstream, agent_stream_id, experiment_id)
         if deployment == DeploymentMode.O11Y:
-            # Ids let APM link spans to AO; only the exported span tags use them.
+            # Opt-in (SPLUNK_AO_RESOLVE_ROUTING_IDS): adds ids so APM can link spans to AO.
             self._delegate = build_o11y_exporter(
                 O11yConfig.from_env(), resolve_missing_routing_ids(self._routing), _exporter_factory, **kwargs
             )

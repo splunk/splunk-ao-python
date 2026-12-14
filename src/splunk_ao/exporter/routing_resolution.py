@@ -1,21 +1,23 @@
-"""Best-effort name-to-id resolution for OTLP exporter routing.
+"""Opt-in, best-effort name-to-id resolution for OTLP exporter routing.
 
-Successes are cached until the SplunkAOConfig instance is replaced (a name is only
-unique within one org); failures are retried after a short TTL. A lookup that
-outruns the timeout finishes in the background and fills the cache for later calls.
+Runs only when `Configuration.resolve_routing_ids` (SPLUNK_AO_RESOLVE_ROUTING_IDS) is on.
+Successes are cached until the SplunkAOConfig instance is replaced or cleared (a name is
+only unique within one org); failures are retried after a short TTL. Only one lookup per
+destination runs at a time: the caller that starts it waits up to the timeout, and callers
+that arrive while it is still running get the names back at once.
 """
 
 from __future__ import annotations
 
 import dataclasses
-import os
 import threading
 import time
 from collections.abc import Callable
 
 from splunk_ao.agent_streams import AgentStreams
 from splunk_ao.config import SplunkAOConfig
-from splunk_ao.deployment import DeploymentMode, resolve_deployment
+from splunk_ao.configuration import Configuration
+from splunk_ao.deployment import DeploymentMode, O11yConfig, resolve_deployment
 from splunk_ao.exporter.config import RoutingAttrs
 from splunk_ao.projects import Projects
 from splunk_ao.utils.log_config import get_logger
@@ -38,12 +40,21 @@ _agent_stream_ids: dict[str, tuple[str | None, float | None]] = {}
 _warned_keys: set[str] = set()
 _cache_config: object | None = None
 
+# destination key -> (lookup thread, its result once done)
+_in_flight: dict[str, tuple[threading.Thread, list[RoutingAttrs]]] = {}
+_in_flight_lock = threading.Lock()
+
 
 def resolve_missing_routing_ids(routing: RoutingAttrs, timeout: float = _LOOKUP_TIMEOUT_SECONDS) -> RoutingAttrs:
     """Fill in missing project/agent-stream ids from their names. Never raises.
 
-    Waits at most `timeout` seconds; on timeout the routing is returned unchanged.
+    Returns the routing unchanged when the opt-in is off, when nothing is missing, when
+    another caller's lookup for the same destination is still running, or when this
+    caller's lookup takes longer than `timeout` seconds.
     """
+    if not Configuration.resolve_routing_ids:
+        return routing
+
     project_missing = bool(routing.project_name) and routing.project_id is None
     stream_missing = (
         routing.experiment_id is None and bool(routing.agent_stream_name) and routing.agent_stream_id is None
@@ -51,19 +62,22 @@ def resolve_missing_routing_ids(routing: RoutingAttrs, timeout: float = _LOOKUP_
     if not (project_missing or stream_missing):
         return routing
 
-    result: list[RoutingAttrs] = []
-    worker = threading.Thread(
-        target=lambda: result.append(_resolve_missing_ids(routing)), name="splunk-ao-routing-ids", daemon=True
-    )
-    worker.start()
+    key = f"{routing.project_name}\x1f{routing.agent_stream_name}\x1f{routing.experiment_id}"
+    with _in_flight_lock:
+        running = _in_flight.get(key)
+        if running is not None and running[0].is_alive():
+            return routing
+        result: list[RoutingAttrs] = []
+        worker = threading.Thread(
+            target=lambda: result.append(_resolve_missing_ids(routing)), name="splunk-ao-routing-ids", daemon=True
+        )
+        _in_flight[key] = (worker, result)
+        worker.start()
+
     worker.join(timeout)
     if result:
         return result[0]
-    _log_failure(
-        f"timeout\x1f{routing.project_name}\x1f{routing.agent_stream_name}",
-        "Resolving routing ids took longer than %ss; exporting with names only.",
-        timeout,
-    )
+    _log_failure(f"timeout\x1f{key}", "Resolving routing ids took longer than %ss; exporting with names only.", timeout)
     return routing
 
 
@@ -94,11 +108,12 @@ def _resolve_missing_ids(routing: RoutingAttrs) -> RoutingAttrs:
 def _drop_caches_if_config_replaced() -> None:
     global _cache_config
     current = SplunkAOConfig._instance
-    # None: not built yet; the first lookup builds it and owns what it caches.
-    if current is not None and current is not _cache_config:
-        if _cache_config is not None:
-            _reset_caches()
-        _cache_config = current
+    if current is _cache_config:
+        return
+    # Replaced or cleared (reset() sets None); a first build (None -> instance) keeps what's cached.
+    if _cache_config is not None:
+        _reset_caches()
+    _cache_config = current
 
 
 def _cached_resolve(
@@ -107,7 +122,11 @@ def _cached_resolve(
     entry = cache.get(key)
     if entry is not None and (entry[1] is None or entry[1] > time.monotonic()):
         return entry[0]
+    owner = SplunkAOConfig._instance
     value = resolve()
+    if owner is not None and SplunkAOConfig._instance is not owner:
+        # The config was replaced mid-lookup, so the result may belong to the previous org.
+        return None
     cache[key] = (value, None if value is not None else time.monotonic() + _FAILURE_CACHE_TTL_SECONDS)
     _drop_caches_if_config_replaced()
     return value
@@ -123,10 +142,10 @@ def _log_failure(key: str, message: str, *args: object, exc_info: bool = False) 
 
 def _missing_api_token_hint() -> str:
     try:
-        is_o11y = resolve_deployment() == DeploymentMode.O11Y
+        missing = resolve_deployment() == DeploymentMode.O11Y and O11yConfig.from_env().o11y_api_token is None
     except Exception:
         return ""
-    return _NO_API_ACCESS_HINT if is_o11y and not os.environ.get("SPLUNK_AO_O11Y_API_TOKEN") else ""
+    return _NO_API_ACCESS_HINT if missing else ""
 
 
 def _resolve_project_id(project_name: str) -> str | None:
@@ -177,6 +196,8 @@ def _reset_caches_for_tests() -> None:
     global _cache_config
     _reset_caches()
     _cache_config = None
+    with _in_flight_lock:
+        _in_flight.clear()
 
 
 __all__ = ["resolve_missing_routing_ids"]

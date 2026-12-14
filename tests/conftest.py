@@ -156,16 +156,6 @@ def _clear_otel_test_context() -> None:
 
 
 @pytest.fixture(autouse=True)
-def skip_routing_id_lookup() -> Generator[None, None, None]:
-    """Keep exporter tests off the Projects/AgentStreams API; resolver tests call it directly."""
-    with (
-        patch("splunk_ao.otel.resolve_missing_routing_ids", side_effect=lambda routing: routing),
-        patch("splunk_ao.logger.logger.resolve_missing_routing_ids", side_effect=lambda routing: routing),
-    ):
-        yield
-
-
-@pytest.fixture(autouse=True)
 def reset_otel_test_context() -> Generator[None, None, None]:
     _clear_otel_test_context()
     _session_id_context.set(None)

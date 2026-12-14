@@ -122,6 +122,17 @@ _CONFIGURATION_KEYS = [
         parser=lambda v: v.lower() in ("true", "1", "t", "yes"),
     ),
     ConfigKey(
+        name="resolve_routing_ids",
+        env_var="SPLUNK_AO_RESOLVE_ROUTING_IDS",
+        description=(
+            "In Splunk Observability Cloud, look up the project and agent stream IDs for configured "
+            "names at startup and send them with the names; ingest then routes by ID"
+        ),
+        default=False,
+        value_type=bool,
+        parser=lambda v: v.lower() in ("true", "1", "t", "yes"),
+    ),
+    ConfigKey(
         name="log_level",
         env_var="SPLUNK_AO_LOG_LEVEL",
         description="Python logging level for SDK output (DEBUG, INFO, WARNING, ERROR, CRITICAL)",
