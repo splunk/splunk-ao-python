@@ -50,6 +50,7 @@ from splunk_ao.exporter import (
     resolve_routing,
 )
 from splunk_ao.exporter.diagnostics import get_export_health
+from splunk_ao.exporter.routing_resolution import resolve_missing_routing_ids
 from splunk_ao.logger.control import ControlAppliesTo, ControlCheckStage, ControlResult
 from splunk_ao.logger.trace_metadata import TraceAttributes, capture_trace_attributes
 from splunk_ao.projects import Projects
@@ -438,6 +439,9 @@ class SplunkAOLogger(TracesLogger):
         elif self.project_id and (self.agent_stream_id or self.experiment_id):
             self._traces_client = self._create_traces_client()
 
+        if self._deployment == DeploymentMode.O11Y:
+            # Ids let APM link spans to AO; only the exported span tags use them.
+            routing = resolve_missing_routing_ids(routing)
         self._resource = create_otel_resource(routing)
         self._converter = SpanConverter()
         if _sink is not None:

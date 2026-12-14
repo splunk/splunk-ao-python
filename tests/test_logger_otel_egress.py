@@ -1,4 +1,5 @@
 import asyncio
+import dataclasses
 import json
 import warnings
 from collections.abc import Generator
@@ -945,6 +946,29 @@ def test_o11y_names_build_routing_without_eager_lookup(
     assert logger._resource.attributes["splunk_ao.logstream.name"] == "stream"
     init_project.assert_not_called()
     init_log_stream.assert_not_called()
+    logger.terminate()
+
+
+def test_o11y_logger_tags_spans_with_resolved_ids(
+    monkeypatch: pytest.MonkeyPatch, recording_sink: RecordingSink
+) -> None:
+    configure_o11y(monkeypatch)
+
+    with patch(
+        "splunk_ao.logger.logger.resolve_missing_routing_ids",
+        side_effect=lambda routing: dataclasses.replace(
+            routing, project_id="resolved-project-id", agent_stream_id="resolved-stream-id"
+        ),
+    ):
+        logger = SplunkAOLogger(project="project", agent_stream="stream", _sink=recording_sink)
+
+    attributes = logger._resource.attributes
+    assert attributes["splunk_ao.project.name"] == "project"
+    assert attributes["splunk_ao.project.id"] == "resolved-project-id"
+    assert attributes["splunk_ao.logstream.name"] == "stream"
+    assert attributes["splunk_ao.logstream.id"] == "resolved-stream-id"
+    # The resolved ids only tag spans; they don't switch on the legacy traces client.
+    assert (logger.project_id, logger._traces_client) == (None, None)
     logger.terminate()
 
 

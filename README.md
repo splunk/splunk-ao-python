@@ -136,6 +136,13 @@ or Agent Stream. A name can come to mean a different one: if a Project is rename
 and a new Project later takes the old name, telemetry routed by that name goes to
 the new Project.
 
+In Splunk Observability Cloud, when you route by name, the SDK looks up the
+matching IDs once when the exporter starts, waiting at most 2 seconds, and adds
+them to your spans so APM can link to Agent Observability. The lookup uses
+`SPLUNK_AO_O11Y_API_TOKEN` when it is set, and otherwise the ingest token, which
+may lack API access. Set the ID variables above to skip the lookup.
+If the lookup fails or times out, spans are still sent, tagged with the names only.
+
 Explicit SDK arguments take precedence over the active `splunk_ao_context`,
 which takes precedence over environment variables. The deprecated
 `SPLUNK_AO_LOG_STREAM` variable remains a compatibility alias; use

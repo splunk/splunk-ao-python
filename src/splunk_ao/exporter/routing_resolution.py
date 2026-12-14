@@ -1,13 +1,15 @@
 """Best-effort name-to-id resolution for OTLP exporter routing.
 
 Successes are cached until the SplunkAOConfig instance is replaced (a name is only
-unique within one org); failures are retried after a short TTL.
+unique within one org); failures are retried after a short TTL. A lookup that
+outruns the timeout finishes in the background and fills the cache for later calls.
 """
 
 from __future__ import annotations
 
 import dataclasses
 import os
+import threading
 import time
 from collections.abc import Callable
 
@@ -21,6 +23,7 @@ from splunk_ao.utils.log_config import get_logger
 logger = get_logger(__name__)
 
 _FAILURE_CACHE_TTL_SECONDS = 300.0
+_LOOKUP_TIMEOUT_SECONDS = 2.0
 
 _NO_API_ACCESS_HINT = (
     " If this is a permission error, the O11y ingest token is being used for the lookup and may lack API"
@@ -36,8 +39,35 @@ _warned_keys: set[str] = set()
 _cache_config: object | None = None
 
 
-def resolve_missing_routing_ids(routing: RoutingAttrs) -> RoutingAttrs:
-    """Fill in missing project/agent-stream ids from their names. Never raises."""
+def resolve_missing_routing_ids(routing: RoutingAttrs, timeout: float = _LOOKUP_TIMEOUT_SECONDS) -> RoutingAttrs:
+    """Fill in missing project/agent-stream ids from their names. Never raises.
+
+    Waits at most `timeout` seconds; on timeout the routing is returned unchanged.
+    """
+    project_missing = bool(routing.project_name) and routing.project_id is None
+    stream_missing = (
+        routing.experiment_id is None and bool(routing.agent_stream_name) and routing.agent_stream_id is None
+    )
+    if not (project_missing or stream_missing):
+        return routing
+
+    result: list[RoutingAttrs] = []
+    worker = threading.Thread(
+        target=lambda: result.append(_resolve_missing_ids(routing)), name="splunk-ao-routing-ids", daemon=True
+    )
+    worker.start()
+    worker.join(timeout)
+    if result:
+        return result[0]
+    _log_failure(
+        f"timeout\x1f{routing.project_name}\x1f{routing.agent_stream_name}",
+        "Resolving routing ids took longer than %ss; exporting with names only.",
+        timeout,
+    )
+    return routing
+
+
+def _resolve_missing_ids(routing: RoutingAttrs) -> RoutingAttrs:
     _drop_caches_if_config_replaced()
 
     project_name = routing.project_name

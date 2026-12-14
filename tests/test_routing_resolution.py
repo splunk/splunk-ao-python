@@ -1,3 +1,4 @@
+import threading
 import time
 from unittest.mock import Mock, patch
 
@@ -79,6 +80,32 @@ def test_skips_agent_stream_for_experiment_routing(mock_projects: Mock, mock_age
     resolve_missing_routing_ids(RoutingAttrs(project_name="proj", agent_stream_name="stream", experiment_id="exp"))
 
     mock_agent_streams.get.assert_not_called()
+
+
+class TestTimeout:
+    def test_slow_lookup_keeps_name_only_routing(self, mock_projects: Mock) -> None:
+        release = threading.Event()
+        mock_projects.get.side_effect = lambda **_: release.wait(5) and Mock(id="late-id")
+        routing = RoutingAttrs(project_name="proj")
+
+        try:
+            assert resolve_missing_routing_ids(routing, timeout=0.01) == routing
+        finally:
+            release.set()
+
+    def test_slow_lookup_fills_the_cache_once_it_finishes(self, mock_projects: Mock) -> None:
+        release = threading.Event()
+        mock_projects.get.side_effect = lambda **_: release.wait(5) and Mock(id="late-id")
+        routing = RoutingAttrs(project_name="proj")
+
+        resolve_missing_routing_ids(routing, timeout=0.01)
+        release.set()
+        for worker in threading.enumerate():
+            if worker.name == "splunk-ao-routing-ids":
+                worker.join(5)
+        result = resolve_missing_routing_ids(routing)
+
+        assert (result.project_id, mock_projects.get.call_count) == ("late-id", 1)
 
 
 class TestCaching:

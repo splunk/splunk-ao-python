@@ -1,3 +1,4 @@
+import dataclasses
 import warnings
 from collections.abc import Sequence
 from unittest.mock import MagicMock, patch
@@ -204,6 +205,28 @@ def test_o11y_exporter_supports_id_and_experiment_routing() -> None:
         "headers": {"X-SF-Token": "o11y-token", "projectid": "project-id", "experimentid": "experiment-id"},
     }
     exporter.shutdown()
+
+
+def test_o11y_exporter_tags_spans_with_resolved_ids_and_routes_by_name() -> None:
+    factory = RecordingExporterFactory()
+    with patch(
+        "splunk_ao.otel.resolve_missing_routing_ids",
+        side_effect=lambda routing: dataclasses.replace(routing, project_id="resolved-project-id"),
+    ):
+        exporter = build_exporter(DeploymentMode.O11Y, factory, project="payments")
+
+    exporter.export((make_span(),))
+    resource = factory.exporter.spans[0].resource.attributes
+    assert (resource["splunk_ao.project.name"], resource["splunk_ao.project.id"]) == ("payments", "resolved-project-id")
+    assert factory.calls[0]["headers"] == {"X-SF-Token": "o11y-token", "project": "payments"}
+    exporter.shutdown()
+
+
+def test_standalone_exporter_does_not_resolve_ids() -> None:
+    with patch("splunk_ao.otel.resolve_missing_routing_ids") as resolve:
+        build_exporter(DeploymentMode.STANDALONE, RecordingExporterFactory(), project="payments").shutdown()
+
+    resolve.assert_not_called()
 
 
 def test_o11y_exporter_allows_auth_only_routing() -> None:

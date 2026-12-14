@@ -141,19 +141,24 @@ def resolve_exporter_config(endpoint: str, auth_header: tuple[str, str], routing
 
 
 def routing_resource_attributes(routing: RoutingAttrs) -> dict[str, str]:
-    """Build Resource attributes matching the routing request headers."""
+    """Build Resource attributes for the routing destination.
+
+    Unlike the request headers, a name and an id for the same destination are
+    both kept, so APM can link a span by either.
+    """
     attributes: dict[str, str] = {}
     if routing.project_name:
         attributes["splunk_ao.project.name"] = routing.project_name
-    elif routing.project_id:
+    if routing.project_id:
         attributes["splunk_ao.project.id"] = routing.project_id
 
     if routing.experiment_id:
         attributes["splunk_ao.experiment.id"] = routing.experiment_id
-    elif routing.agent_stream_name:
-        attributes["splunk_ao.logstream.name"] = routing.agent_stream_name
-    elif routing.agent_stream_id:
-        attributes["splunk_ao.logstream.id"] = routing.agent_stream_id
+    else:
+        if routing.agent_stream_name:
+            attributes["splunk_ao.logstream.name"] = routing.agent_stream_name
+        if routing.agent_stream_id:
+            attributes["splunk_ao.logstream.id"] = routing.agent_stream_id
 
     return attributes
 

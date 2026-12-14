@@ -107,6 +107,20 @@ def test_routing_resource_attributes_match_id_headers() -> None:
     assert cfg.headers["logstreamid"] == attrs["splunk_ao.logstream.id"] == "lsid"
 
 
+def test_routing_resource_attributes_keep_both_name_and_id_while_headers_use_the_name() -> None:
+    routing = make_routing(project_name="p", project_id="pid", agent_stream_name="ls", agent_stream_id="lsid")
+    cfg = resolve_standalone_exporter_config(make_standalone_cfg(), routing)
+
+    assert routing_resource_attributes(routing) == {
+        "splunk_ao.project.name": "p",
+        "splunk_ao.project.id": "pid",
+        "splunk_ao.logstream.name": "ls",
+        "splunk_ao.logstream.id": "lsid",
+    }
+    assert "projectid" not in cfg.headers
+    assert "logstreamid" not in cfg.headers
+
+
 def test_routing_resource_attributes_prioritize_experiment() -> None:
     attrs = routing_resource_attributes(
         make_routing(project_name="p", agent_stream_name="ls", agent_stream_id="lsid", experiment_id="exp")
