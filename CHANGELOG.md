@@ -7,13 +7,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Fixed
-
-- Avoid event loop pool self-deadlocks during lazy project and agent stream resolution in
-  `start_session()`, `async_start_session()`, and `async_ingest_traces()`.
-
-## [0.9.0]
-
 ### Added
 
 - Add `splunk_ao.simulations`, a client for scenario simulations. It has one function per endpoint: `start_run()`,
@@ -31,31 +24,54 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Add the keyword-only arguments `message` and `include_response` to the HTTP status code path of `BadRequestError`,
   `AuthenticationError`, `ForbiddenError`, `NotFoundError`, `ConflictError`, `RateLimitError` and `ServerError`. Use
   `message` to replace the default message of the error type.
-- OTLP `start_trace()` declares optional name, metadata, tags, and dataset context. Parentless SDK operations
-  export the same frozen declaration and retain their sibling relationships.
 
 ### Changed
 
 - Regenerate the low-level API client from the current Client API contract. The regeneration adds the simulation
   endpoints and `GET /crosslink/lookup`. It also changes these generated types and endpoints:
+  - Request bodies that hold log messages take the new `MessageInput`. `Message` is the response model.
+  - The span models that 0.9.0 dropped are back, for example `LlmSpan`, `AgentSpan` and `LogSpanUpdateRequest`. So is
+    `PATCH /projects/{project_id}/spans/{span_id}`.
+  - The span, session and annotation queue record endpoints parse their record types again. In 0.9.0, they parse only
+    `HTTPValidationError`.
+  - `Model` has the new optional field `exact_alternative_names`.
+
+### Fixed
+
+- Avoid event loop pool self-deadlocks during lazy project and agent stream resolution in
+  `start_session()`, `async_start_session()`, and `async_ingest_traces()`.
+- `update_scorer_settings()` and `ScorerSettings.create()` keep the current Signals setting again. In 0.9.0, each call
+  turns online Signals scoring off.
+- `update_scorer_settings()` and `ScorerSettings.create()` raise `ConflictError` on HTTP 409 again. Its `content` holds
+  the original response body, also when the body has no `detail` or is not JSON. In 0.9.0, they return a
+  `MetricSettingsConflictResponse`, or fail when the body has no `detail` or is not JSON.
+- The control-plane API client builds a new async HTTP client for each event loop on a thread. A second
+  `asyncio.run()` no longer reuses the connections of a closed event loop.
+
+## [0.9.0]
+
+### Added
+
+- OTLP `start_trace()` declares optional name, metadata, tags, and dataset context. Parentless SDK operations
+  export the same frozen declaration and retain their sibling relationships.
+
+### Changed
+
+- Use the return value of OTLP `start_trace()` to tell whether it opened a local envelope. Call `conclude()`
+  to close the envelope when one is returned. With an existing SDK-owned scope, `start_trace()` returns
+  `None`. It warns when a declaration already exists or it skips supplied fields because the logger has no open root.
+  A bare call under an upstream root can open a local envelope without a warning.
+- Regenerate the low-level API client from the Client API contract. This changes these generated types and endpoints:
   - A request model that has a different response schema now has the `Input` suffix, for example `DocumentInput`.
-    Request bodies that hold log messages take `MessageInput`. `Message` is the response model.
   - `CreateScorerRequest.defaults` and `UpdateScorerRequest.defaults` now take a `ScorerDefaultsRequest`.
   - `ScorerResponse.latest_version` and `ScorerResponse.default_version` are now `ScorerCatalogVersionResponse`.
   - `BillingUsageResponse` is removed.
   - `AnnotationTemplateDB.required` is a required field. Parsing an annotation template from a server that does not
     send it raises `KeyError`.
   - `RunScorerSettingsPatchRequest` has a new `signals_novelty_enabled` field with the default `False`. A request that
-    does not set it to `UNSET` turns online Signals scoring off. `update_scorer_settings()` and
-    `ScorerSettings.create()` set it to `UNSET`, so they keep the current Signals setting.
+    does not set it to `UNSET` turns online Signals scoring off.
   - On HTTP 409, the generated scorer-settings and metric-settings endpoints return a `MetricSettingsConflictResponse`
-    and no longer raise `ConflictError`. `update_scorer_settings()` and `ScorerSettings.create()` still raise
-    `ConflictError`. Its `content` holds the original response body, also when the body has no `detail` or is not
-    JSON.
-- Use the return value of OTLP `start_trace()` to tell whether it opened a local envelope. Call `conclude()`
-  to close the envelope when one is returned. With an existing SDK-owned scope, `start_trace()` returns
-  `None`. It warns when a declaration already exists or it skips supplied fields because the logger has no open root.
-  A bare call under an upstream root can open a local envelope without a warning.
+    and no longer raise `ConflictError`.
 
 ### Deprecated
 
@@ -67,8 +83,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- The control-plane API client builds a new async HTTP client for each event loop on a thread. A second
-  `asyncio.run()` no longer reuses the connections of a closed event loop.
 - Workflow and agent decorators preserve mapped metadata and tags on their operation spans, including continuations.
 - `add_retriever_span()` omits the redacted output attribute when `redacted_output` is omitted or `None`.
   Explicit redacted results, including an empty list, are still exported.

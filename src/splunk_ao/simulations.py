@@ -16,6 +16,8 @@ Examples
 ...     messages: list[Message] = []
 ...     while True:
 ...         generated = simulations.generate_message(session, messages=messages)
+...         if generated.conversation_ended and not generated.message.content:
+...             break  # The conversation used its last turn. There is no message to answer.
 ...         messages.append(generated.message)
 ...         with splunk_ao_context(session_id=str(session.simulation_session_id)):
 ...             reply = my_agent.answer(generated.message.content)  # Your agent keeps its own state.

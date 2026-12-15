@@ -717,6 +717,8 @@ for _ in range(run.actor_brief_count):
     messages: list[Message] = []
     while True:
         generated = simulations.generate_message(session, messages=messages)
+        if generated.conversation_ended and not generated.message.content:
+            break  # The conversation used its last turn. There is no message to answer.
         messages.append(generated.message)
         with splunk_ao_context(session_id=str(session.simulation_session_id)):
             reply = my_agent.answer(generated.message.content)  # Your agent keeps its own state.
@@ -725,8 +727,9 @@ for _ in range(run.actor_brief_count):
             break
 ```
 
-- When `generated.conversation_ended` is `True`, `generated.message` is the actor's last message. Your agent answers
-  it, and then the session loop stops.
+- When `generated.conversation_ended` is `True`, the session loop stops after this message:
+  - If `generated.message` has content, it is the actor's last message. Your agent answers it.
+  - If `generated.message` is empty, the conversation used its last turn. Do not send the empty message to your agent.
 - With an empty `messages` list, the actor speaks first. If your agent opens the conversation, start `messages` with
   its greeting as an `assistant` message.
 - `simulate_tool_call(session, tool_name="lookup_order", arguments={"id": 7})` returns the simulated output of a
