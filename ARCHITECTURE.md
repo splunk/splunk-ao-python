@@ -215,13 +215,19 @@ Configuration has compatibility state in more than one layer:
 Tests that mutate configuration must establish environment state before importing the SDK, then reset the environment,
 configuration facades, cached singletons, and exporter state. Never read or print real developer credentials in tests.
 
-In-memory state that depends on the active configuration registers a hook with `config._register_reset_hook()`.
-`SplunkAOConfig.reset()` runs every hook. Register the hook on first use, never at import. The simulations name cache
-uses this hook:
+In-memory state that depends on the active configuration lives in `_sdk_state` of the configured `ApiClient`
+(`config._ControlPlaneApiClient`). Each new configuration, after `SplunkAOConfig.reset()` or from
+`SplunkAOConfig.get(**kwargs)`, builds a new client, so this state never crosses to other credentials. Token refresh
+keeps the client and its state. The simulations name cache uses this state:
 
-- It maps `(API host, project name)` and `(API host, project ID, casefolded scenario name)` to IDs.
+- It maps the project name, and the `(project ID, casefolded scenario name)` pair, to IDs.
+- The name lookups and the run start use the same client.
 - It is a thread-safe LRU of at most 1024 entries per map. Each entry expires after `NAME_CACHE_TTL_SECONDS`.
 - It never stores a failed lookup. When the API does not find a cached ID, the client evicts it and retries once.
+
+galileo-core keeps one `httpx.AsyncClient` per thread. Its connections belong to the event loop that opened them.
+`_ControlPlaneApiClient.async_client` builds a new `AsyncClient` when the running event loop of the thread changes, for
+example at a second `asyncio.run()`.
 
 ## Error Model
 

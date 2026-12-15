@@ -1,13 +1,14 @@
 # mypy: disable-error-code=syntax
 # We need to ignore syntax errors until https://github.com/python/mypy/issues/17535 is resolved.
+import asyncio
 import os
-from collections.abc import Callable, Iterator
+from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, ClassVar, Optional
 
-from httpx import Response
-from pydantic import Field, SecretStr, ValidationInfo, field_validator, model_validator
+from httpx import AsyncClient, Response
+from pydantic import Field, PrivateAttr, SecretStr, ValidationInfo, field_validator, model_validator
 from pydantic_core import Url
 
 from galileo_core.constants.request_method import RequestMethod
@@ -34,6 +35,30 @@ def _suppress_control_plane_http() -> Iterator[None]:
 
 class _ControlPlaneApiClient(ApiClient):
     """Keep SDK-owned HTTP requests out of application telemetry."""
+
+    # State that SDK modules keep for this client, such as the simulation name caches. A new configuration, for example
+    # after a credential change, builds a new client with empty state.
+    _sdk_state: dict[str, Any] = PrivateAttr(default_factory=dict)
+
+    @property
+    def async_client(self) -> AsyncClient:
+        """Return the AsyncClient of this thread, built again when the running event loop changes.
+
+        galileo-core keeps one AsyncClient per thread. Its connections belong to the event loop that opened them, so a
+        later loop on the same thread, for example the loop of a second ``asyncio.run()``, must not reuse it.
+        """
+        try:
+            loop = asyncio.get_running_loop()
+        except RuntimeError:
+            return super().async_client
+        state = self.thread_local
+        if getattr(state, "splunk_ao_client_loop", None) is not loop:
+            # The client of the previous loop cannot be closed from this loop, so drop it. Store the loop itself, not
+            # its id(), because Python can reuse the id of a collected loop.
+            if hasattr(state, "client"):
+                del state.client
+            state.splunk_ao_client_loop = loop
+        return super().async_client
 
     async def arequest(self, method: RequestMethod, path: str, *args: Any, **kwargs: Any) -> Any:
         with _suppress_control_plane_http():
@@ -73,18 +98,6 @@ class O11yApiClient(_ControlPlaneApiClient):
     def stream_request(self, method: RequestMethod, path: str, *args: Any, **kwargs: Any) -> Iterator[Response]:
         with super().stream_request(method, self._prefixed(path), *args, **kwargs) as response:
             yield response
-
-
-# In-memory state that depends on the active configuration (for example, name-to-ID caches) registers a
-# hook here. SplunkAOConfig.reset() runs every hook, so a reset never serves state from the old configuration.
-# Modules register lazily, on first use, so importing them has no side effect.
-_reset_hooks: list[Callable[[], None]] = []
-
-
-def _register_reset_hook(hook: Callable[[], None]) -> None:
-    """Run ``hook`` on every ``SplunkAOConfig.reset()``. Registering the same hook again has no effect."""
-    if hook not in _reset_hooks:
-        _reset_hooks.append(hook)
 
 
 # Mapping of SPLUNK_AO_* → GALILEO_* env var pairs used by the bridge.
@@ -147,8 +160,6 @@ class SplunkAOConfig(GalileoConfig):
         for _splunk_key, galileo_key in _BRIDGE:
             os.environ.pop(galileo_key, None)
         SplunkAOConfig._instance = None
-        for hook in tuple(_reset_hooks):
-            hook()
         super().reset()
 
     @classmethod

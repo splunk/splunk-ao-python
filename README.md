@@ -714,16 +714,17 @@ for _ in range(run.actor_brief_count):
   `gen_ai.conversation.id`.
 - Each function has an `async_` variant, for example `await simulations.async_generate_message(...)`.
 - `start_run()` takes `project_name` or `project_id`. Without either, it uses `SPLUNK_AO_PROJECT_ID` or
-  `SPLUNK_AO_PROJECT`. It takes `scenario_name` or `scenario_id`.
+  `SPLUNK_AO_PROJECT`. It takes `scenario_name` or `scenario_id`. Project and scenario IDs must be version 4 UUIDs.
 - The SDK caches each resolved project and scenario name in memory for `simulations.NAME_CACHE_TTL_SECONDS` (default
-  300). Set it to `0` to disable the cache. `SplunkAOConfig.reset()` clears the cache.
+  300). Set it to `0` to disable the cache. Each configuration has its own cache, so a new configuration, for example
+  after `SplunkAOConfig.reset()`, starts with an empty cache.
 - A new session can take a short time to become visible. `generate_message()` and `simulate_tool_call()` retry after
   each delay in `simulations.SESSION_LOOKUP_RETRY_DELAYS_SECONDS`.
 - Invalid inputs raise `ValueError` before the SDK sends a request. API failures raise the SDK API
   errors, for example `NotFoundError` or `ConflictError`. A response that breaks the API contract raises
   `InvalidResponseError`.
-- Your credentials need permission to create simulation runs in the project. A scenario name lookup also needs read
-  access to scenarios.
+- Your credentials need permission to create simulation runs in the project. A project name lookup also needs read
+  access to projects, and a scenario name lookup needs read access to scenarios.
 
 ### Sessions
 

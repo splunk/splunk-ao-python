@@ -1,11 +1,14 @@
+import asyncio
 import os
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
+from httpx import AsyncClient
+from pydantic import SecretStr
 from test_support.config import fast_config_validation
 
-from splunk_ao.config import _BRIDGE, SplunkAOConfig
+from splunk_ao.config import _BRIDGE, SplunkAOConfig, _ControlPlaneApiClient
 from splunk_ao.shared.exceptions import ConfigurationError
 
 # Auth env vars cleared in tests that exercise the missing-auth guard.
@@ -385,3 +388,24 @@ def test_set_home_dir_rejects_non_directory(tmp_path) -> None:
     # When/Then: passing it as home_dir raises ValueError
     with pytest.raises(ValueError):
         SplunkAOConfig.set_home_dir(a_file)
+
+
+# ---------------------------------------------------------------------------
+# Control-plane async client
+# ---------------------------------------------------------------------------
+
+
+def test_async_client_is_rebuilt_for_each_event_loop() -> None:
+    # Given: a control-plane API client
+    client = _ControlPlaneApiClient(host="http://fake.test:8088", jwt_token=SecretStr("token"))
+
+    async def two_reads() -> tuple[AsyncClient, AsyncClient]:
+        return client.async_client, client.async_client
+
+    # When: one event loop reads the async client twice, and a later event loop on the same thread reads it again
+    first, again = asyncio.run(two_reads())
+    later, _ = asyncio.run(two_reads())
+
+    # Then: one loop reuses its client, and the later loop gets a new client
+    assert first is again
+    assert later is not first

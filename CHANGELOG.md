@@ -12,7 +12,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Add `splunk_ao.simulations`, a client for scenario simulations. It has one function per endpoint: `start_run()`,
   `start_session()`, `generate_message()` and `simulate_tool_call()`. Each function has an `async_` variant.
 - Resolve project and scenario names to IDs in `simulations.start_run()`. An in-memory cache keeps each resolved name
-  for `simulations.NAME_CACHE_TTL_SECONDS` (default 300 seconds).
+  for `simulations.NAME_CACHE_TTL_SECONDS` (default 300 seconds). Each configuration has its own cache.
+- The simulations functions require version 4 UUIDs for project and scenario IDs. They raise `ValueError` before the
+  request for another version. Run and session IDs can have any version.
+- Simulations errors hold SDK text only. They never copy a field of the API response into the error text. `content`
+  holds the response body.
 - Add `InvalidResponseError`. The simulations client raises it when a successful response does not match the API
   contract. The error holds the locations and types of the violations, never the response body.
 - Add the keyword-only argument `include_response` to `SplunkAOAPIError`. Set it to `False` to keep the response body
@@ -39,7 +43,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     `ScorerSettings.create()` set it to `UNSET`, so they keep the current Signals setting.
   - On HTTP 409, the generated scorer-settings and metric-settings endpoints return a `MetricSettingsConflictResponse`
     and no longer raise `ConflictError`. `update_scorer_settings()` and `ScorerSettings.create()` still raise
-    `ConflictError`.
+    `ConflictError`. Its `content` holds the original response body, also when the body has no `detail` or is not
+    JSON.
 - Use the return value of OTLP `start_trace()` to tell whether it opened a local envelope. Call `conclude()`
   to close the envelope when one is returned. With an existing SDK-owned scope, `start_trace()` returns
   `None`. It warns when a declaration already exists or it skips supplied fields because the logger has no open root.
@@ -55,6 +60,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The control-plane API client builds a new async HTTP client for each event loop on a thread. A second
+  `asyncio.run()` no longer reuses the connections of a closed event loop.
 - Workflow and agent decorators preserve mapped metadata and tags on their operation spans, including continuations.
 - `add_retriever_span()` omits the redacted output attribute when `redacted_output` is omitted or `None`.
   Explicit redacted results, including an empty list, are still exported.
