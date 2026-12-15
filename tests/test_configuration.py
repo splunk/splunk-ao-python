@@ -11,6 +11,12 @@ from splunk_ao.configuration import _CONFIGURATION_KEYS, VALID_LOG_LEVELS, Confi
 from splunk_ao.shared.exceptions import ConfigurationError
 
 
+@pytest.fixture(autouse=True)
+def isolate_config_directory(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep environment-file discovery inside the test's temporary directory."""
+    monkeypatch.chdir(tmp_path)
+
+
 class TestParseLogLevel:
     """Test suite for parse_log_level()."""
 
@@ -244,7 +250,7 @@ class TestConfigurationEnvFileLoading:
         capture_logs: tuple[logging.Logger, StringIO],
     ) -> None:
         """Test that malformed .env file logs error but doesn't crash the application."""
-        _, agent_stream = capture_logs
+        _, _agent_stream = capture_logs
 
         # Create malformed env file (will cause parsing to fail)
         mock_env_file.write_text("INVALID_LINE_WITHOUT_EQUALS\n")
@@ -313,7 +319,7 @@ class TestConfigurationConnect:
         capture_logs: tuple[logging.Logger, StringIO],
     ) -> None:
         """Test connect() raises ConfigurationError when API key is missing."""
-        _, agent_stream = capture_logs
+        _, _agent_stream = capture_logs
 
         # Set only console URL
         monkeypatch.setenv("SPLUNK_AO_CONSOLE_URL", "https://app.splunkao.ai")

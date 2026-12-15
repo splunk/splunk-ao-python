@@ -1,10 +1,10 @@
+import gzip
 from contextvars import ContextVar
 from unittest.mock import AsyncMock, Mock
 
 import pytest
 from opentelemetry import trace
 from opentelemetry.exporter.otlp.proto.grpc.trace_exporter import OTLPSpanExporter as GrpcExporter
-from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter as HttpExporter
 from opentelemetry.proto.collector.trace.v1.trace_service_pb2 import ExportTraceServiceRequest
 from opentelemetry.sdk.resources import Resource
 from opentelemetry.sdk.trace import TracerProvider
@@ -123,7 +123,7 @@ def test_reuse_existing_processor_without_adding_exporter(pipeline, monkeypatch)
         provider.shutdown()
 
 
-def test_upstream_defaults_and_trace_specific_options(monkeypatch):
+def test_upstream_grpc_default(monkeypatch):
     for option in ("ENDPOINT", "PROTOCOL", "HEADERS"):
         monkeypatch.delenv(f"OTEL_EXPORTER_OTLP_{option}", raising=False)
         monkeypatch.delenv(f"OTEL_EXPORTER_OTLP_TRACES_{option}", raising=False)
@@ -132,27 +132,6 @@ def test_upstream_defaults_and_trace_specific_options(monkeypatch):
     try:
         assert isinstance(exporter.delegate, GrpcExporter)
         assert exporter.delegate._endpoint == "localhost:4317"
-    finally:
-        exporter.shutdown()
-
-    monkeypatch.setenv("OTEL_EXPORTER_OTLP_PROTOCOL", "grpc")
-    monkeypatch.setenv("OTEL_EXPORTER_OTLP_TRACES_PROTOCOL", "http/protobuf")
-    monkeypatch.setenv("OTEL_EXPORTER_OTLP_ENDPOINT", "https://unused.example.test")
-    monkeypatch.setenv("OTEL_EXPORTER_OTLP_TRACES_ENDPOINT", "https://gateway.example.test/custom")
-    monkeypatch.setenv("OTEL_EXPORTER_OTLP_HEADERS", "x-gateway-token=unused")
-    monkeypatch.setenv("OTEL_EXPORTER_OTLP_TRACES_HEADERS", "x-gateway-token=configured")
-    monkeypatch.setenv("OTEL_EXPORTER_OTLP_TIMEOUT", "9")
-    monkeypatch.setenv("OTEL_EXPORTER_OTLP_TRACES_TIMEOUT", "2")
-    monkeypatch.setenv("OTEL_EXPORTER_OTLP_TRACES_COMPRESSION", "gzip")
-    monkeypatch.setenv("OTEL_EXPORTER_OTLP_TRACES_CERTIFICATE", "/example/gateway-ca.pem")
-    exporter = build_otel_pipeline_exporter(RoutingAttrs())
-    try:
-        assert isinstance(exporter.delegate, HttpExporter)
-        assert exporter.delegate._endpoint == "https://gateway.example.test/custom"
-        assert exporter.delegate._headers == {"x-gateway-token": "configured"}
-        assert exporter.delegate._timeout == 2
-        assert exporter.delegate._compression.value == "gzip"
-        assert exporter.delegate._certificate_file == "/example/gateway-ca.pem"
     finally:
         exporter.shutdown()
 
@@ -167,12 +146,20 @@ def test_export_flag_is_opt_in(monkeypatch):
         use_otel_pipeline()
 
 
-def test_otlp_http_sends_protobuf_and_receiver_headers(pipeline, monkeypatch, requests_mock):
+def test_otlp_http_sends_protobuf_with_trace_specific_options(pipeline, monkeypatch, requests_mock):
     endpoint = "https://gateway.example.test/tenant/otlp"
+    monkeypatch.setenv("OTEL_EXPORTER_OTLP_PROTOCOL", "grpc")
+    monkeypatch.setenv("OTEL_EXPORTER_OTLP_ENDPOINT", "https://unused.example.test")
+    monkeypatch.setenv("OTEL_EXPORTER_OTLP_HEADERS", "x-gateway-token=unused")
+    monkeypatch.setenv("OTEL_EXPORTER_OTLP_TIMEOUT", "9")
     monkeypatch.setenv("OTEL_EXPORTER_OTLP_TRACES_ENDPOINT", endpoint)
     monkeypatch.setenv("OTEL_EXPORTER_OTLP_TRACES_PROTOCOL", "http/protobuf")
     monkeypatch.setenv("OTEL_EXPORTER_OTLP_TRACES_HEADERS", "x-gateway-token=receiver-token")
-    monkeypatch.setenv("OTEL_EXPORTER_OTLP_TRACES_COMPRESSION", "none")
+    monkeypatch.setenv("OTEL_EXPORTER_OTLP_TRACES_TIMEOUT", "2")
+    monkeypatch.setenv("OTEL_EXPORTER_OTLP_TRACES_COMPRESSION", "gzip")
+    monkeypatch.setenv("OTEL_EXPORTER_OTLP_TRACES_CERTIFICATE", "/example/gateway-ca.pem")
+    monkeypatch.delenv("REQUESTS_CA_BUNDLE", raising=False)
+    monkeypatch.delenv("CURL_CA_BUNDLE", raising=False)
     receiver = requests_mock.post(endpoint, content=b"")
     provider = TracerProvider()
     provider.add_span_processor(otel.SplunkAOSpanProcessor(project_id=PROJECT, SpanProcessor=SimpleSpanProcessor))
@@ -185,9 +172,12 @@ def test_otlp_http_sends_protobuf_and_receiver_headers(pipeline, monkeypatch, re
     assert receiver.call_count == 1
     request = receiver.last_request
     assert request.headers["content-type"] == "application/x-protobuf"
+    assert request.headers["content-encoding"] == "gzip"
     assert request.headers["x-gateway-token"] == "receiver-token"
     assert "splunk-ao-api-key" not in request.headers
-    (resource,) = ExportTraceServiceRequest.FromString(request.body).resource_spans
+    assert 0 < request.timeout <= 2
+    assert request.verify == "/example/gateway-ca.pem"
+    (resource,) = ExportTraceServiceRequest.FromString(gzip.decompress(request.body)).resource_spans
     (scope,) = resource.scope_spans
     (span,) = scope.spans
     assert span.name == "OTLP operation"
