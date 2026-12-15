@@ -37,6 +37,9 @@ pip install "splunk-ao[distributed-tracing]"
 
 Other available extras include `crewai`, `middleware`, and `all`.
 
+The SDK requires OpenTelemetry 1.45.2 or later. The native Google ADK integration
+requires Google ADK 2.14 or later within the 2.x series.
+
 ### Setup
 
 Environment variables differ based on your Agent Observability deployment:
@@ -414,6 +417,20 @@ configuration described in [Setup](#setup). It registers a
 `BatchSpanProcessor`. Default logger-owned and caller-owned processors honor
 the standard `OTEL_BSP_*` batch processor environment variables.
 
+The OTLP HTTP exporter drops an entire batch if its serialized request exceeds
+64 MiB before compression. Batches are limited by span count, so a few large
+spans can cause other spans in the same batch to be dropped. To reduce the
+number of spans per batch, set `OTEL_BSP_MAX_EXPORT_BATCH_SIZE` before starting
+your application, for example:
+
+```bash
+export OTEL_BSP_MAX_EXPORT_BATCH_SIZE=128
+```
+
+The default is 512 spans. Choose a value that works for your span sizes; a
+smaller batch does not help if a single span exceeds the request size limit.
+In that case, reduce the amount of data recorded on the span.
+
 If your application needs another processor or exporter, register it through
 the standard OpenTelemetry extension points. For example, to send the same
 spans to an additional custom exporter:
@@ -511,6 +528,10 @@ A successful HTTP response can still acknowledge that some or all spans were
 rejected. The SDK emits a sanitized, rate-limited error for those
 acknowledgements and one informational message after recovery. Export failures
 never fail the instrumented application or business request.
+
+The SDK treats HTTP redirects as export failures. Configure the final OTLP
+endpoint URL for collectors behind a proxy. An explicit OTLP CA bundle takes
+precedence over `REQUESTS_CA_BUNDLE` and `CURL_CA_BUNDLE`.
 
 The processor returned by `add_splunk_ao_span_processor()` exposes the latest
 receiver acknowledgement as `processor.export_health`. Its `healthy` value is:

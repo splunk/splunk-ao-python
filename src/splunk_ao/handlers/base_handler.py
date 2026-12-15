@@ -287,7 +287,7 @@ class SplunkAOBaseHandler:
             self._owned_root = self._splunk_ao_logger.add_agent_span(**root_kwargs)
         else:
             self._owned_root = self._splunk_ao_logger.add_workflow_span(**root_kwargs)
-        if self._owned_root is not None:
+        if self._owned_root is not None and not getattr(self._splunk_ao_logger, "_ingestion_hook", None):
             self._splunk_ao_logger._set_otel_display_name(
                 self._owned_root, root_node.span_params.get("_otel_display_name")
             )

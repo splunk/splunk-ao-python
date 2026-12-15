@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Avoid event loop pool self-deadlocks during lazy project and agent stream resolution in
+  `start_session()`, `async_start_session()`, and `async_ingest_traces()`.
+
+## [0.9.0]
+
 ### Added
 
 - Add `splunk_ao.simulations`, a client for scenario simulations. It has one function per endpoint: `start_run()`,
@@ -65,6 +72,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Workflow and agent decorators preserve mapped metadata and tags on their operation spans, including continuations.
 - `add_retriever_span()` omits the redacted output attribute when `redacted_output` is omitted or `None`.
   Explicit redacted results, including an empty list, are still exported.
+- Preserve precedence for an explicit OTLP CA bundle when Requests also has an environment CA bundle.
+- Report unfollowed OTLP HTTP redirects as export failures with a rate-limited diagnostic.
+- Keep the SDK usable when OpenTelemetry's private acknowledgement transport hook is unavailable.
+
+### Security
+
+- Require OpenTelemetry 1.45.2 or later for OTLP HTTP certificate validation and W3C trace-context parsing fixes.
+- Preserve OTLP rejection diagnostics with the HTTP transport introduced in OpenTelemetry 1.45.
 
 ## [0.8.1]
 
@@ -403,6 +418,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   unknown before an acknowledgement and after ordinary transport or non-2xx
   failures; it is not a delivery guarantee.
 
+[0.9.0]: https://pypi.org/project/splunk-ao/0.9.0/
 [0.8.1]: https://pypi.org/project/splunk-ao/0.8.1/
 [0.8.0]: https://pypi.org/project/splunk-ao/0.8.0/
 [0.7.0]: https://pypi.org/project/splunk-ao/0.7.0/

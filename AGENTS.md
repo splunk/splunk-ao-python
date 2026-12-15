@@ -91,10 +91,10 @@ not the main API documentation contract.
 
 | Area | Stack and responsibility |
 |---|---|
-| `src/splunk_ao/` | Python 3.11–3.14, Pydantic v2, OpenTelemetry 1.38, `galileo-core` 4.x; public SDK |
+| `src/splunk_ao/` | Python 3.11–3.14, Pydantic v2, OpenTelemetry 1.45.2+, `galileo-core` 4.x; public SDK |
 | `tests/` | pytest 9, xdist, respx, socket blocking, timeout and coverage plugins |
 | `splunk-ao-a2a/` | Independently released native-OTel A2A instrumentation; uv/Hatch |
-| `splunk-ao-adk/` | Independently released Google ADK handler integration; uv/Hatch |
+| `splunk-ao-adk/` | Independently released Google ADK 2.14+ handler integration; uv/Hatch |
 | `splunk-ao-migration-tool/` | uv workspace; `splunk-ao-migrate` CLI built from `splunk_ao_migrate/pyproject.toml` |
 | `src/splunk_ao/resources/` | OpenAPI-generated transport client; never hand-edit |
 

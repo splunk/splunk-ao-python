@@ -72,3 +72,49 @@ jobs:
       - name: Run Tests
         if: always()
         run: poetry run invoke test-report-xml
+
+  opentelemetry-floor:
+    name: OpenTelemetry minimum versions
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+
+      - name: Set up Python 3.11
+        id: floor-python
+        uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6
+        with:
+          python-version: "3.11"
+
+      - name: Install Poetry
+        run: pipx install poetry==2.4.1
+
+      - name: Install test dependencies
+        run: |
+          poetry env use "${{ steps.floor-python.outputs.python-path }}"
+          poetry install --no-root --extras distributed-tracing
+
+      - name: Install minimum OpenTelemetry versions
+        run: |
+          poetry run python -m pip install \
+            'opentelemetry-api==1.45.2' \
+            'opentelemetry-sdk==1.45.2' \
+            'opentelemetry-exporter-otlp-proto-http==1.45.2' \
+            'opentelemetry-instrumentation-aiohttp-client==0.66b2' \
+            'opentelemetry-instrumentation-fastapi==0.66b2' \
+            'opentelemetry-instrumentation-httpx==0.66b2' \
+            'opentelemetry-instrumentation-requests==0.66b2' \
+            'opentelemetry-instrumentation-starlette==0.66b2'
+          poetry run python -m pip check
+
+      - name: Test exporter and HTTP instrumentation at the floor
+        run: >-
+          poetry run pytest -n 0
+          tests/test_exporter_diagnostics.py
+          tests/test_exporter_config.py
+          tests/test_otel_native_paths.py
+          tests/test_http_instrumentation.py
