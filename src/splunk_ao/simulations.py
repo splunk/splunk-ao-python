@@ -9,7 +9,7 @@ contract.
 
 Examples
 --------
->>> from splunk_ao import Message, MessageRole, simulations, splunk_ao_context
+>>> from splunk_ao import Message, MessageRole, simulations
 >>> run = simulations.start_run(scenario_name="Refund request", project_name="my-project")
 >>> for _ in range(run.actor_brief_count):
 ...     session = simulations.start_session(run)
@@ -17,7 +17,7 @@ Examples
 ...     while True:
 ...         generated = simulations.generate_message(session, messages=messages)
 ...         messages.append(generated.message)
-...         with splunk_ao_context(session_id=str(session.simulation_session_id)):
+...         with simulations.session_context(session):
 ...             reply = my_agent.answer(generated.message.content)  # Your agent keeps its own state.
 ...         messages.append(Message(role=MessageRole.assistant, content=reply))
 ...         if generated.conversation_ended:
@@ -30,28 +30,20 @@ import logging
 import threading
 import time
 from collections import OrderedDict
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Annotated, Any, NoReturn, TypeVar
 from uuid import UUID
 
 import httpx
-from pydantic import (
-    BaseModel,
-    ConfigDict,
-    Field,
-    StrictBool,
-    StrictInt,
-    StrictStr,
-    TypeAdapter,
-    ValidationError,
-    field_validator,
-)
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictStr, TypeAdapter, ValidationError, field_validator
 from pydantic_core import PydanticCustomError
 
 from galileo_core.helpers.api_client import ApiClient
 from galileo_core.schemas.logging.llm import Message as CoreMessage
 from splunk_ao.config import SplunkAOConfig, _register_reset_hook
+from splunk_ao.decorator import splunk_ao_context
 from splunk_ao.exceptions import (
     AuthenticationError,
     BadRequestError,
@@ -99,8 +91,10 @@ from splunk_ao.schema.simulations import (
     StartedVia,
     StringToolResult,
 )
+from splunk_ao.session_context import set_session_context
 from splunk_ao.shared.exceptions import _resolve_project_identifiers
 from splunk_ao.shared.project_resolver import _resolve_project
+from splunk_ao.simulation_context import simulation_span_context
 
 __all__ = [
     "NAME_CACHE_TTL_SECONDS",
@@ -119,6 +113,7 @@ __all__ = [
     "async_start_run",
     "async_start_session",
     "generate_message",
+    "session_context",
     "simulate_tool_call",
     "start_run",
     "start_session",
@@ -181,11 +176,8 @@ _MESSAGES_ADAPTER: TypeAdapter[list[CoreMessage]] = TypeAdapter(list[CoreMessage
 # --- Response contract -------------------------------------------------------------------------------------------
 
 
-class _RunStartWire(BaseModel):
+class _RunStartWire(SimulationRun):
     model_config = ConfigDict(extra="ignore")
-
-    simulation_run_id: UUID
-    actor_brief_count: Annotated[StrictInt, Field(ge=0)]
 
 
 class _SessionStartWire(BaseModel):
@@ -764,11 +756,21 @@ def _run_from_response(response: httpx.Response, project: _ResolvedId, scenario:
         _ErrorContext(_START_RUN_ROUTE, _RUN_SIMULATIONS, project_id=project.value, scenario_id=scenario.value),
     )
     wire = _parse(_RunStartWire, response, _START_RUN_ROUTE)
+    if (wire.project_id, wire.scenario_id) != (project.value, scenario.value):
+        raise InvalidResponseError(
+            _START_RUN_ROUTE,
+            response.status_code,
+            reason="the response project or scenario ID does not match the request",
+        )
     return SimulationRun(
-        project_id=project.value,
-        scenario_id=scenario.value,
+        project_id=wire.project_id,
+        scenario_id=wire.scenario_id,
         simulation_run_id=wire.simulation_run_id,
         actor_brief_count=wire.actor_brief_count,
+        project_name=wire.project_name,
+        scenario_name=wire.scenario_name,
+        agent_stream_id=wire.agent_stream_id,
+        agent_stream_name=wire.agent_stream_name,
     )
 
 
@@ -794,6 +796,10 @@ def _session_from_response(response: httpx.Response, run: SimulationRun) -> Simu
         scenario_id=run.scenario_id,
         simulation_run_id=run.simulation_run_id,
         simulation_session_id=wire.simulation_session_id,
+        project_name=run.project_name,
+        scenario_name=run.scenario_name,
+        agent_stream_id=run.agent_stream_id,
+        agent_stream_name=run.agent_stream_name,
     )
 
 
@@ -1064,6 +1070,29 @@ async def async_start_run(
 
 
 # --- Sessions ----------------------------------------------------------------------------------------------------
+
+
+@contextmanager
+def session_context(session: SimulationSession, /) -> Iterator[None]:
+    """Route the agent's SDK telemetry to the scenario's agent stream for one session.
+
+    Use ``with`` around your agent call in synchronous or asynchronous code. The context selects the project,
+    stream, and session. The SDK logger and Splunk AO span processor add the simulation run and scenario IDs
+    to spans started in the block. The previous logging context is restored on exit.
+
+    Parameters
+    ----------
+    session : SimulationSession
+        The session returned by :func:`start_session` or :func:`async_start_session`.
+    """
+    _require_instance(session, SimulationSession, "session")
+    with (
+        splunk_ao_context(project=session.project_name, agent_stream=session.agent_stream_name),
+        simulation_span_context(session.simulation_run_id, session.scenario_id),
+    ):
+        # Keep the session on this execution context. The shared logger can outlive the simulation.
+        set_session_context(str(session.simulation_session_id))
+        yield
 
 
 def start_session(run: SimulationRun, /) -> SimulationSession:

@@ -79,6 +79,7 @@ from splunk_ao.schema.trace import (
     TracesIngestRequest,
 )
 from splunk_ao.session_context import clear_session_context, get_effective_session_id, set_session_context
+from splunk_ao.simulation_context import simulation_attributes
 from splunk_ao.traces import Traces
 from splunk_ao.utils.decorators import async_warn_catch_exception, nop_async, nop_sync, warn_catch_exception
 from splunk_ao.utils.env_helpers import _get_mode_or_default
@@ -115,6 +116,7 @@ class OtelIds:
     display_name: str | None = None
     emits_otlp: bool = True
     trace_attributes: TraceAttributes = ()
+    simulation_attributes: TraceAttributes = ()
     has_exported_operation: bool = False
 
 
@@ -542,6 +544,7 @@ class SplunkAOLogger(TracesLogger):
                 session_id=get_effective_session_id(self.session_id),
                 display_name=display_name,
                 emits_otlp=not self._ingestion_hook,
+                simulation_attributes=simulation_attributes(),
             )
             self._otel_ids[step.id] = ids
             return ids
@@ -705,6 +708,7 @@ class SplunkAOLogger(TracesLogger):
                 if parent_ids is not None and parent_ids.parent_span_context is None:
                     parent_ids.has_exported_operation = True
                     attributes = parent_ids.trace_attributes
+            attributes += ids.simulation_attributes
 
             self._sink.emit(
                 self._converter.convert_span(

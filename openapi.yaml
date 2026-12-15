@@ -11542,13 +11542,10 @@ paths:
       tags:
         - scenario_runs
       summary: Start Scenario Run
-      description: 'Start a simulation run of the scenario.
+      description: |-
+        Start a simulation run of the scenario.
 
-
-        The run executes a snapshot of the scenario as it is now. The response gives
-        the number of actor briefs in that
-
-        snapshot.'
+        The response includes the snapshot's brief count and the agent stream for the run's telemetry.
       operationId: start_scenario_run_projects__project_id__scenarios__scenario_id__runs_post
       security:
         - APIKeyHeader: []
@@ -47823,10 +47820,37 @@ components:
         actor_brief_count:
           type: integer
           title: Actor Brief Count
+        project_id:
+          type: string
+          format: uuid4
+          title: Project Id
+        project_name:
+          type: string
+          title: Project Name
+        scenario_id:
+          type: string
+          format: uuid4
+          title: Scenario Id
+        scenario_name:
+          type: string
+          title: Scenario Name
+        agent_stream_id:
+          type: string
+          format: uuid4
+          title: Agent Stream Id
+        agent_stream_name:
+          type: string
+          title: Agent Stream Name
       type: object
       required:
         - simulation_run_id
         - actor_brief_count
+        - project_id
+        - project_name
+        - scenario_id
+        - scenario_name
+        - agent_stream_id
+        - agent_stream_name
       title: ScenarioRunStartResponse
     ScenarioRunStartedVia:
       type: string

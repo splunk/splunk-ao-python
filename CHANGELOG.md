@@ -13,6 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `start_session()`, `generate_message()` and `simulate_tool_call()`. Each function has an `async_` variant.
 - Resolve project and scenario names to IDs in `simulations.start_run()`. An in-memory cache keeps each resolved name
   for `simulations.NAME_CACHE_TTL_SECONDS` (default 300 seconds).
+- Expose the scenario's agent stream on simulation runs and sessions. `simulations.session_context()` routes SDK spans
+  to that stream and adds the session, run, and scenario IDs.
 - Add `InvalidResponseError`. The simulations client raises it when a successful response does not match the API
   contract. The error holds the locations and types of the violations, never the response body.
 - Add the keyword-only argument `include_response` to `SplunkAOAPIError`. Set it to `False` to keep the response body
