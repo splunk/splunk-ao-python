@@ -138,6 +138,30 @@ def _get_or_init_list(context_var: ContextVar, default_factory: Callable = list)
     return value
 
 
+@contextmanager
+def _simulation_logging_context(project: str, agent_stream: str, session_id: str) -> Generator[None, None, None]:
+    """Scope a simulation without changing shared logger session state."""
+    mode = _get_mode_or_default(None)
+    with ExitStack() as restore:
+        restore.callback(_project_context.reset, _project_context.set(project))
+        restore.callback(_agent_stream_context.reset, _agent_stream_context.set(agent_stream))
+        restore.callback(_experiment_id_context.reset, _experiment_id_context.set(None))
+        restore.callback(_mode_context.reset, _mode_context.set(mode))
+        restore.callback(_trace_context.reset, _trace_context.set(None))
+        restore.callback(_span_stack_context.reset, _span_stack_context.set([]))
+        restore.callback(restore_session_selection, get_session_selection())
+        set_session_context(session_id)
+        try:
+            yield
+        finally:
+            try:
+                logger = SplunkAOLoggerSingleton().get_existing(project=project, agent_stream=agent_stream, mode=mode)
+                if logger is not None:
+                    logger.flush()
+            except Exception as error:
+                _logger.warning("Could not flush simulation spans: %s", type(error).__name__)
+
+
 class SplunkAODecorator:
     """
     Main decorator class that provides both decorator and context manager functionality

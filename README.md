@@ -714,8 +714,9 @@ for _ in range(run.actor_brief_count):
   its greeting as an `assistant` message.
 - `simulate_tool_call(session, tool_name="lookup_order", arguments={"id": 7})` returns the simulated output of a
   scenario tool. The result is a `StringToolResult`, `BooleanToolResult`, `NumberToolResult` or `ObjectToolResult`.
-- Use `with simulations.session_context(session)` for the same routing and session selection. The helper also adds
-  the simulation run and scenario IDs to SDK spans. The session ID is `gen_ai.conversation.id`.
+- Use `with simulations.session_context(session)` to select the scenario stream for SDK logger spans. SDK logger
+  and Splunk AO span processor spans carry the simulation run and scenario IDs. The session ID is
+  `gen_ai.conversation.id`. The span processor exports to its configured destination.
 - Each simulation endpoint has an `async_` variant, for example `await simulations.async_generate_message(...)`.
   Use the same `with` block around the agent call in asynchronous code.
 - `start_run()` takes `project_name` or `project_id`. Without either, it uses `SPLUNK_AO_PROJECT_ID` or

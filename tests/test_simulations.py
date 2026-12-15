@@ -824,6 +824,8 @@ class TestSessions:
         try:
             with simulations.session_context(SESSION):
                 assert answer() == "answer"
+                with simulations.session_context(SESSION):
+                    pass
             with splunk_ao_context(project=SESSION.project_name, agent_stream=SESSION.agent_stream_name):
                 assert answer() == "answer"
         finally:
@@ -847,15 +849,31 @@ class TestSessions:
     @pytest.mark.usefixtures("o11y_telemetry")
     async def test_simulation_context_isolates_concurrent_sessions(self) -> None:
         # Given: two overlapping tasks created from the same active context
-        second = SESSION.model_copy(update={"simulation_session_id": OTHER_SCENARIO_ID})
+        nested = SESSION.model_copy(
+            update={"simulation_session_id": OTHER_SCENARIO_ID, "agent_stream_name": "nested-stream"}
+        )
+        second = SESSION.model_copy(
+            update={
+                "simulation_session_id": OTHER_PROJECT_ID,
+                "project_name": "Other",
+                "agent_stream_name": "other-stream",
+            }
+        )
         first_entered, second_entered, first_exited = asyncio.Event(), asyncio.Event(), asyncio.Event()
 
         async def first_task() -> None:
-            with simulations.session_context(SESSION):
-                first_entered.set()
-                await second_entered.wait()
-                assert get_effective_session_id() == str(SESSION_ID)
-            first_exited.set()
+            try:
+                with simulations.session_context(SESSION):
+                    with simulations.session_context(nested):
+                        first_entered.set()
+                        await second_entered.wait()
+                        assert get_effective_session_id() == str(nested.simulation_session_id)
+                    assert splunk_ao_context.get_current_project() == SESSION.project_name
+                    assert splunk_ao_context.get_current_agent_stream() == SESSION.agent_stream_name
+                    assert get_effective_session_id() == str(SESSION_ID)
+            finally:
+                first_exited.set()
+            assert splunk_ao_context.get_current_project() == "Outer"
             assert get_effective_session_id() == "outer-session"
 
         async def second_task() -> None:
@@ -863,7 +881,9 @@ class TestSessions:
             with simulations.session_context(second):
                 second_entered.set()
                 await first_exited.wait()
+                assert splunk_ao_context.get_current_agent_stream() == second.agent_stream_name
                 assert get_effective_session_id() == str(second.simulation_session_id)
+            assert splunk_ao_context.get_current_project() == "Outer"
             assert get_effective_session_id() == "outer-session"
 
         # When: the first task exits before the second
@@ -873,8 +893,10 @@ class TestSessions:
             assert get_effective_session_id() == "outer-session"
 
     @pytest.mark.usefixtures("o11y_telemetry")
-    def test_simulation_context_restores_session_after_exception(self) -> None:
-        # Given: a session with a scenario agent stream
+    def test_simulation_context_restores_session_after_exception(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        # Given: API access without telemetry credentials and no cached logger
+        monkeypatch.delenv("SPLUNK_AO_O11Y_TOKEN")
+        monkeypatch.setenv("SPLUNK_AO_O11Y_API_TOKEN", "test-api-token")
         outer_selection = get_session_selection()
 
         # When: the agent raises inside the scope
@@ -883,6 +905,25 @@ class TestSessions:
 
         # Then: the caller's selection is restored
         assert get_session_selection() == outer_selection
+
+    @pytest.mark.usefixtures("o11y_telemetry")
+    def test_simulation_context_restores_scope_when_flush_fails(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        # Given: an agent failure followed by a failure in the cached logger's flush
+        flush = MagicMock(side_effect=RuntimeError("export failed"))
+        with splunk_ao_context(project="Outer", agent_stream="outer-stream", session_id="outer-session"):
+            with monkeypatch.context() as mocks:
+                mocks.setattr(logger_module.SplunkAOLogger, "flush", flush)
+
+                # When: the agent raises inside the simulation
+                with pytest.raises(ValueError, match="agent failed"), simulations.session_context(SESSION):
+                    splunk_ao_context.get_logger_instance()
+                    raise ValueError("agent failed")
+
+            # Then: the caller receives the agent failure and its original context
+            flush.assert_called_once()
+            assert splunk_ao_context.get_current_project() == "Outer"
+            assert splunk_ao_context.get_current_agent_stream() == "outer-stream"
+            assert get_effective_session_id() == "outer-session"
 
     @pytest.mark.parametrize(("make_response", "error", "match"), START_SESSION_ERROR_CASES)
     def test_start_session_errors(

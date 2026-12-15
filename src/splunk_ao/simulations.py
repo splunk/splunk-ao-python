@@ -43,7 +43,7 @@ from pydantic_core import PydanticCustomError
 from galileo_core.helpers.api_client import ApiClient
 from galileo_core.schemas.logging.llm import Message as CoreMessage
 from splunk_ao.config import SplunkAOConfig, _register_reset_hook
-from splunk_ao.decorator import splunk_ao_context
+from splunk_ao.decorator import _simulation_logging_context
 from splunk_ao.exceptions import (
     AuthenticationError,
     BadRequestError,
@@ -91,7 +91,6 @@ from splunk_ao.schema.simulations import (
     StartedVia,
     StringToolResult,
 )
-from splunk_ao.session_context import set_session_context
 from splunk_ao.shared.exceptions import _resolve_project_identifiers
 from splunk_ao.shared.project_resolver import _resolve_project
 from splunk_ao.simulation_context import simulation_span_context
@@ -1074,11 +1073,11 @@ async def async_start_run(
 
 @contextmanager
 def session_context(session: SimulationSession, /) -> Iterator[None]:
-    """Route the agent's SDK telemetry to the scenario's agent stream for one session.
+    """Route SDK logger spans to the scenario's agent stream for one session.
 
-    Use ``with`` around your agent call in synchronous or asynchronous code. The context selects the project,
-    stream, and session. The SDK logger and Splunk AO span processor add the simulation run and scenario IDs
-    to spans started in the block. The previous logging context is restored on exit.
+    The SDK logger and Splunk AO span processor add the session, simulation run, and scenario IDs to spans
+    started in the block. The span processor uses its configured export destination. The previous logging
+    context is restored on exit.
 
     Parameters
     ----------
@@ -1087,11 +1086,11 @@ def session_context(session: SimulationSession, /) -> Iterator[None]:
     """
     _require_instance(session, SimulationSession, "session")
     with (
-        splunk_ao_context(project=session.project_name, agent_stream=session.agent_stream_name),
+        _simulation_logging_context(
+            session.project_name, session.agent_stream_name, str(session.simulation_session_id)
+        ),
         simulation_span_context(session.simulation_run_id, session.scenario_id),
     ):
-        # Keep the session on this execution context. The shared logger can outlive the simulation.
-        set_session_context(str(session.simulation_session_id))
         yield
 
 

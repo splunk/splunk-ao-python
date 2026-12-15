@@ -113,7 +113,8 @@ OpenInference instrumentations can then flow directly to the backend. A2A follow
 client/server wrapping and message-context propagation.
 
 The SDK logger and `SplunkAOSpanProcessor` capture simulation run and scenario IDs from `simulations.session_context()`
-when the operation starts.
+when the operation starts. The helper selects the destination for SDK logger spans. The processor exports to its
+configured destination.
 
 The SDK may add processors, but it must never silently replace the global tracer provider. The application owns the
 provider and calls `shutdown()`; SDK-owned logger/export resources use their own termination path.
