@@ -104,6 +104,7 @@ jobs:
             'opentelemetry-api==1.45.2' \
             'opentelemetry-sdk==1.45.2' \
             'opentelemetry-exporter-otlp-proto-http==1.45.2' \
+            'opentelemetry-exporter-otlp-proto-grpc==1.45.2' \
             'opentelemetry-instrumentation-aiohttp-client==0.66b2' \
             'opentelemetry-instrumentation-fastapi==0.66b2' \
             'opentelemetry-instrumentation-httpx==0.66b2' \
@@ -117,4 +118,5 @@ jobs:
           tests/test_exporter_diagnostics.py
           tests/test_exporter_config.py
           tests/test_otel_native_paths.py
+          tests/test_otel_pipeline.py
           tests/test_http_instrumentation.py
