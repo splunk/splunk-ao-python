@@ -191,6 +191,69 @@ START_SESSION_ERROR_CASES = [
         f"Simulation run {RUN_ID} has no actor briefs",
         id="run-has-no-briefs",
     ),
+    pytest.param(
+        partial(_error, 404, simulations._BRIEF_NOT_FOUND),
+        NotFoundError,
+        "did not find a resource",
+        id="brief-not-found-without-session",
+    ),
+]
+
+GENERATE_MESSAGE_ERROR_CASES = [
+    pytest.param(
+        partial(_error, 409, simulations._RUN_ENDED_FOR_MESSAGES),
+        ConflictError,
+        f"Simulation run {RUN_ID} has ended. Start a new run.",
+        id="run-ended",
+    ),
+    pytest.param(
+        partial(_error, 404, simulations._RUN_NOT_FOUND),
+        NotFoundError,
+        f"Simulation run {RUN_ID} was not found",
+        id="run-not-found",
+    ),
+    pytest.param(
+        partial(_error, 404, simulations._SESSION_NOT_FOUND),
+        NotFoundError,
+        f"Simulation session {SESSION_ID} was not found",
+        id="session-not-found-after-retries",
+    ),
+    pytest.param(
+        partial(_error, 404, simulations._BRIEF_NOT_FOUND),
+        NotFoundError,
+        f"actor brief of simulation session {SESSION_ID} is no longer in scenario {SCENARIO_ID}. Start a new run.",
+        id="brief-not-found",
+    ),
+    pytest.param(
+        partial(_error, 422, 7015, detail="The selected model integration is unavailable to the simulation request."),
+        BadRequestError,
+        "messages: The selected model integration is unavailable",
+        id="forwarded-runners-error",
+    ),
+    pytest.param(
+        partial(_error, 502, 7003, detail="Could not connect to the simulation actor service."),
+        ServerError,
+        "messages: Could not connect to the simulation actor service",
+        id="actor-unreachable",
+    ),
+    pytest.param(
+        partial(_error, 504, 7004, detail="Actor inference timed out."),
+        ServerError,
+        "messages: Actor inference timed out",
+        id="actor-timed-out",
+    ),
+    pytest.param(
+        partial(_error, 502, 7005, detail="The simulation actor service returned an unexpected response."),
+        ServerError,
+        "messages: The simulation actor service returned an unexpected response",
+        id="actor-unexpected-response",
+    ),
+    pytest.param(
+        partial(_error, 503, detail="Internal details."),
+        ServerError,
+        r"failed to process the request to \S+/messages\. \(HTTP 503\)$",
+        id="server-error-without-code-omits-detail",
+    ),
 ]
 
 INVALID_START_RUN_ARGUMENTS = [
@@ -785,6 +848,17 @@ class TestGenerateMessage:
             simulations.generate_message(SESSION, messages=[])
         assert route.call_count == 1
 
+    @pytest.mark.parametrize(("make_response", "error", "match"), GENERATE_MESSAGE_ERROR_CASES)
+    def test_generate_message_errors(
+        self, respx_mock: MockRouter, make_response: ResponseFactory, error: type[Exception], match: str
+    ) -> None:
+        # Given: a session whose next message fails
+        respx_mock.post(MESSAGES_URL).mock(return_value=make_response())
+
+        # When / Then: the error is specific
+        with pytest.raises(error, match=match):
+            simulations.generate_message(SESSION, messages=[])
+
     @pytest.mark.parametrize(("body", "match"), MESSAGE_CONTRACT_VIOLATIONS)
     def test_message_contract_violations(self, respx_mock: MockRouter, body: dict[str, Any], match: str) -> None:
         # Given: a success response that breaks the message contract
@@ -1000,6 +1074,18 @@ class TestAsync:
         # When / Then: the async function raises the same error as the sync function
         with pytest.raises(error, match=match):
             await simulations.async_start_session(RUN)
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(("make_response", "error", "match"), GENERATE_MESSAGE_ERROR_CASES)
+    async def test_async_generate_message_errors(
+        self, respx_mock: MockRouter, make_response: ResponseFactory, error: type[Exception], match: str
+    ) -> None:
+        # Given: a session whose next message fails
+        respx_mock.post(MESSAGES_URL).mock(return_value=make_response())
+
+        # When / Then: the async function raises the same error as the sync function
+        with pytest.raises(error, match=match):
+            await simulations.async_generate_message(SESSION, messages=[])
 
     @pytest.mark.asyncio
     async def test_async_missing_session_raises_after_retries(self, respx_mock: MockRouter) -> None:

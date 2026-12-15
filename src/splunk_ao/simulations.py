@@ -156,12 +156,14 @@ _MAX_REPORTED_VALIDATION_ERRORS = 10
 _FEATURE_DISABLED = 13510
 _PROJECT_NOT_FOUND = 1006
 _SCENARIO_NOT_FOUND = 13600
+_BRIEF_NOT_FOUND = 13700
 _RUN_NOT_FOUND = 13800
 _SCENARIO_HAS_NO_BRIEFS = 13801
 _BRIEF_NOT_IN_RUN = 13850
 _SESSION_NOT_FOUND = 13851
 _RUN_ENDED = 13852
 _RUN_HAS_NO_BRIEFS = 13853
+_RUN_ENDED_FOR_MESSAGES = 13854
 
 # Route templates. Error messages use them, so the messages hold no request data.
 _QUERY_SCENARIOS_ROUTE = "/projects/{project_id}/scenarios/query"
@@ -593,11 +595,16 @@ def _raise_api_error(response: httpx.Response, context: _ErrorContext) -> NoRetu
             message = f"Simulation run {context.run_id} was not found in scenario {context.scenario_id}."
         elif code == _SESSION_NOT_FOUND:
             message = f"Simulation session {context.session_id} was not found in run {context.run_id}."
+        elif code == _BRIEF_NOT_FOUND and context.session_id is not None:
+            message = (
+                f"The actor brief of simulation session {context.session_id} is no longer in scenario "
+                f"{context.scenario_id}. Start a new run."
+            )
         else:
             message = f"The API did not find a resource for {context.route}{suffix}"
         raise _api_error(NotFoundError, status, content, message)
     if status == 409:
-        if code == _RUN_ENDED:
+        if code in (_RUN_ENDED, _RUN_ENDED_FOR_MESSAGES):
             message = f"Simulation run {context.run_id} has ended. Start a new run."
         else:
             message = f"The request to {context.route} conflicts with the current state{suffix}"
@@ -621,7 +628,11 @@ def _raise_api_error(response: httpx.Response, context: _ErrorContext) -> NoRetu
     if status == 429:
         raise _api_error(RateLimitError, status, content, "Rate limit exceeded. Wait before you retry.")
     if status >= 500:
-        raise _api_error(ServerError, status, content, f"The API failed to process the request to {context.route}.")
+        # Only a cataloged error, such as 504/7004 "Actor inference timed out.", adds its detail.
+        reason = suffix if code is not None else "."
+        raise _api_error(
+            ServerError, status, content, f"The API failed to process the request to {context.route}{reason}"
+        )
     raise _api_error(SplunkAOAPIError, status, content, f"The API returned an unexpected status for {context.route}.")
 
 
@@ -1146,7 +1157,7 @@ def generate_message(session: SimulationSession, /, *, messages: Sequence[CoreMe
         If ``session`` or an item of ``messages`` has the wrong type, ``messages`` is too large, or a message has
         content that the API does not accept. The SDK sends no request.
     NotFoundError
-        If the session or the run does not exist.
+        If the session, the run or the actor brief of the session does not exist.
     ConflictError
         If the run has ended.
     InvalidResponseError
@@ -1184,7 +1195,7 @@ async def async_generate_message(session: SimulationSession, /, *, messages: Seq
         If ``session`` or an item of ``messages`` has the wrong type, ``messages`` is too large, or a message has
         content that the API does not accept. The SDK sends no request.
     NotFoundError
-        If the session or the run does not exist.
+        If the session, the run or the actor brief of the session does not exist.
     ConflictError
         If the run has ended.
     InvalidResponseError
