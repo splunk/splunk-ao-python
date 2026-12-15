@@ -2412,7 +2412,9 @@ class SplunkAOLogger(TracesLogger):
             self._logger.info("Session started: session_id=%s, external_id=%s", self.session_id, external_id)
             return self.session_id
 
-        traces_client = self._ensure_session_crud_client()
+        # Routing uses synchronous API calls that can reenter async_run's pool.
+        # Keep this event loop free to execute those nested requests.
+        traces_client = await asyncio.to_thread(self._ensure_session_crud_client)
 
         if external_id and external_id.strip() != "":
             self._logger.info(f"Searching for session with external ID: {external_id} ...")
@@ -2579,7 +2581,8 @@ class SplunkAOLogger(TracesLogger):
         Can be used in combination with the `ingestion_hook` to ingest modified traces.
         """
         if self._traces_client is None:
-            self._traces_client = self._create_traces_client()
+            # Async ingestion hooks can run on an async_run pool thread too.
+            self._traces_client = await asyncio.to_thread(self._create_traces_client)
         await self._traces_client.ingest_traces(ingest_request)
 
     @nop_sync
