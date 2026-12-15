@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Avoid event loop pool self-deadlocks during lazy project and agent stream resolution in
+  `start_session()`, `async_start_session()`, and `async_ingest_traces()`.
+
 ## [0.9.0]
 
 ### Added

@@ -5,12 +5,13 @@ from collections.abc import Generator
 from contextvars import copy_context
 from datetime import UTC, datetime
 from typing import Literal
-from unittest.mock import MagicMock, Mock, patch
+from unittest.mock import AsyncMock, MagicMock, Mock, patch
 
 import pytest
 from opentelemetry import context, propagate, trace
 from opentelemetry.sdk.trace import ReadableSpan
 
+from galileo_core.helpers.execution import async_run
 from splunk_ao import log, splunk_ao_context
 from splunk_ao.deployment import DeploymentMode
 from splunk_ao.exceptions import SplunkAOLoggerException
@@ -19,6 +20,8 @@ from splunk_ao.logger import SplunkAOLogger
 from splunk_ao.openai import _wrap
 from splunk_ao.openai.models import OpenAiModuleDefinition
 from splunk_ao.schema.content_blocks import TextContentBlock
+from splunk_ao.schema.logged import LoggedTrace
+from splunk_ao.schema.trace import TracesIngestRequest
 from splunk_ao.shared.exceptions import MissingConfigurationError
 from splunk_ao.utils.singleton import SplunkAOLoggerSingleton
 
@@ -989,6 +992,73 @@ def test_o11y_name_session_client_is_resolved_lazily(
     init_project.assert_called_once()
     init_log_stream.assert_called_once()
     logger.terminate()
+
+
+@pytest.mark.parametrize("operation", ["sync_session", "async_session", "async_ingest"])
+def test_o11y_lazy_routing_allows_nested_request_on_calling_loop(
+    monkeypatch: pytest.MonkeyPatch, recording_sink: RecordingSink, operation: str
+) -> None:
+    # Given: unresolved routing and a nested request forced onto the calling event loop.
+    configure_o11y(monkeypatch)
+    logger = SplunkAOLogger(project="project", agent_stream="stream", _sink=recording_sink)
+    assert logger._traces_client is None
+    session_client = MagicMock()
+    session_client.create_session = AsyncMock(return_value={"id": "session-id"})
+    session_client.ingest_traces = AsyncMock()
+    calling_loop: asyncio.AbstractEventLoop | None = None
+    original_start = logger._start_or_get_session_async
+    request = TracesIngestRequest(traces=[LoggedTrace(input="question")])
+
+    async def resolve_project_id() -> str:
+        return "project-id"
+
+    def resolve_project() -> None:
+        assert calling_loop is not None
+        pending = asyncio.run_coroutine_threadsafe(resolve_project_id(), calling_loop)
+        # A timeout bounds the failure on the old code instead of leaking a deadlocked pool.
+        logger.project_id = pending.result(timeout=2)
+
+    def resolve_stream() -> None:
+        logger.agent_stream_id = "stream-id"
+
+    async def start_session(**kwargs) -> str:
+        nonlocal calling_loop
+        calling_loop = asyncio.get_running_loop()
+        return await original_start(**kwargs)
+
+    async def ingest() -> None:
+        nonlocal calling_loop
+        calling_loop = asyncio.get_running_loop()
+        await logger.async_ingest_traces(request)
+
+    with (
+        patch.object(logger, "_init_project", side_effect=resolve_project) as init_project,
+        patch.object(logger, "_init_agent_stream", side_effect=resolve_stream) as init_stream,
+        patch("splunk_ao.logger.logger.Traces", return_value=session_client),
+        patch.object(logger, "_start_or_get_session_async", side_effect=start_session),
+    ):
+        try:
+            # When: a public API resolves routing, then reuses the cached client.
+            for _ in range(2):
+                if operation == "sync_session":
+                    assert logger.start_session(name="session") == "session-id"
+                elif operation == "async_session":
+                    assert asyncio.run(logger.async_start_session(name="session")) == "session-id"
+                else:
+                    # Async ingestion hooks are also invoked on the async_run pool.
+                    async_run(ingest())
+
+            # Then: the nested request completed and routing was resolved only once.
+            init_project.assert_called_once()
+            init_stream.assert_called_once()
+            assert logger._traces_client is session_client
+            if operation == "async_ingest":
+                assert session_client.ingest_traces.await_count == 2
+            else:
+                assert session_client.create_session.await_count == 2
+                assert logger.session_id == "session-id"
+        finally:
+            logger.terminate()
 
 
 def test_o11y_no_routing_exports_but_explicit_session_fails(
