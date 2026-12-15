@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass
 
-from opentelemetry.sdk.trace import ReadableSpan, TracerProvider
+from opentelemetry.sdk.trace import ReadableSpan, SpanProcessor, TracerProvider
 from opentelemetry.sdk.trace.export import BatchSpanProcessor, SpanExporter
 
 from splunk_ao.exporter.diagnostics import ExportHealth, get_export_health
@@ -19,10 +19,10 @@ class BatchConfig:
 
 
 class SpanSink:
-    """SDK-owned abstraction over a batch processor and tracer provider."""
+    """Queue completed spans on an owned or application-provided processor."""
 
     def __init__(
-        self, processor: BatchSpanProcessor, provider: TracerProvider, exporter: SpanExporter | None = None
+        self, processor: SpanProcessor, provider: TracerProvider | None, exporter: SpanExporter | None = None
     ) -> None:
         self._processor = processor
         self._provider = provider
@@ -41,16 +41,19 @@ class SpanSink:
         self._processor.on_end(span)
 
     def force_flush(self, timeout_millis: int = 30000) -> bool:
-        """Drain all registered processors through the owned provider."""
+        """Drain the processors used by this sink."""
         if self._shutdown:
             raise RuntimeError("SpanSink is shut down")
+        if self._provider is None:
+            return self._processor.force_flush(timeout_millis)
         return self._provider.force_flush(timeout_millis)
 
     def shutdown(self) -> None:
         """Shut down the owned provider exactly once."""
         if not self._shutdown:
             self._shutdown = True
-            self._provider.shutdown()
+            if self._provider is not None:
+                self._provider.shutdown()
 
 
 def build_batch_processor(exporter: SpanExporter, config: BatchConfig | None = None) -> BatchSpanProcessor:

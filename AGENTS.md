@@ -122,6 +122,8 @@ CI supports Python 3.11–3.14; root CI also spans Linux, macOS, and Windows.
 | Standalone | `SPLUNK_AO_API_KEY` plus `SPLUNK_AO_CONSOLE_URL`; `SPLUNK_AO_API_URL` is optional |
 
 - Detection lives in `deployment.py::resolve_deployment()`. Never mix O11y and standalone variable sets.
+- `SPLUNK_AO_USE_OTEL_PIPELINE=true` sends telemetry through the OTel pipeline while preserving API authentication.
+  Use standard OTLP transport settings and keep AO credentials out of the receiver's request headers.
 - Project/Agent Stream selection is name XOR ID. Precedence is explicit argument, active context, environment, then
   deployment defaults. Routing must agree in OTLP headers and Resource attributes.
 - `OTEL_RESOURCE_ATTRIBUTES` is not an SDK routing override. Remove reserved routing keys before merging it.

@@ -4,12 +4,14 @@ import json
 import logging
 from collections.abc import Callable, Generator, Sequence
 from contextlib import contextmanager
-from contextvars import ContextVar
+from contextvars import Context, ContextVar
+from threading import Lock
 from typing import Any, Protocol, cast
 
 from opentelemetry import context, trace
 from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
 from opentelemetry.sdk.trace import ReadableSpan, Span, SpanProcessor
+from opentelemetry.sdk.trace import TracerProvider as SDKTracerProvider
 from opentelemetry.sdk.trace.export import BatchSpanProcessor, SpanExporter, SpanExportResult
 from opentelemetry.trace import Tracer
 
@@ -25,7 +27,7 @@ from splunk_ao.decorator import (
     _experiment_id_context,
     _project_context,
 )
-from splunk_ao.deployment import DeploymentMode, O11yConfig, StandaloneConfig
+from splunk_ao.deployment import DeploymentMode, O11yConfig, StandaloneConfig, resolve_deployment
 from splunk_ao.exporter import (
     ExportHealth,
     RoutingAttrs,
@@ -34,7 +36,9 @@ from splunk_ao.exporter import (
     resolve_routing,
 )
 from splunk_ao.exporter.diagnostics import get_export_health
+from splunk_ao.exporter.otel_pipeline import application_span_processor, build_otel_pipeline_exporter, use_otel_pipeline
 from splunk_ao.session_context import get_effective_session_id
+from splunk_ao.shared.exceptions import ConfigurationError
 
 logger = logging.getLogger(__name__)
 
@@ -54,6 +58,8 @@ class TracerProvider(Protocol):
 
 
 _TRACE_PROVIDER_CONTEXT_VAR: ContextVar[TracerProvider | None] = ContextVar("splunk_ao_trace_provider", default=None)
+_fallback_provider: SDKTracerProvider | None = None
+_fallback_provider_lock = Lock()
 
 _LEGACY_ROUTING_OPTIONS = {"logstream": "agentstream", "log_stream_id": "agent_stream_id"}
 
@@ -107,7 +113,7 @@ class SplunkAOOTLPExporter(SpanExporter):
         agent_stream_id: str | None = None,
         experiment_id: str | None = None,
         *,
-        _exporter_factory: Callable[..., SpanExporter] = OTLPSpanExporter,
+        _exporter_factory: Callable[..., SpanExporter] | None = None,
         **kwargs: Any,
     ) -> None:
         """
@@ -130,14 +136,18 @@ class SplunkAOOTLPExporter(SpanExporter):
             When configuration is not properly initialized with required credentials.
         """
         _reject_legacy_routing_options(kwargs)
-        config = SplunkAOConfig.get()
-        deployment = config.resolve_deployment()
+        export_via_otel = use_otel_pipeline()
+        deployment = resolve_deployment() if export_via_otel else SplunkAOConfig.get().resolve_deployment()
         self._routing = _resolve_routing(deployment, project, project_id, agentstream, agent_stream_id, experiment_id)
-        if deployment == DeploymentMode.O11Y:
-            self._delegate = build_o11y_exporter(O11yConfig.from_env(), self._routing, _exporter_factory, **kwargs)
+        if export_via_otel:
+            self._delegate = build_otel_pipeline_exporter(self._routing, _exporter_factory, **kwargs)
+        elif deployment == DeploymentMode.O11Y:
+            self._delegate = build_o11y_exporter(
+                O11yConfig.from_env(), self._routing, _exporter_factory or OTLPSpanExporter, **kwargs
+            )
         else:
             self._delegate = build_standalone_exporter(
-                StandaloneConfig.from_env(), self._routing, _exporter_factory, **kwargs
+                StandaloneConfig.from_env(), self._routing, _exporter_factory or OTLPSpanExporter, **kwargs
             )
 
         self.project = self._routing.project_name
@@ -191,7 +201,7 @@ class SplunkAOSpanProcessor(SpanProcessor):
         SpanProcessor: type | None = None,
         *,
         _exporter: SpanExporter | None = None,
-        _exporter_factory: Callable[..., SpanExporter] = OTLPSpanExporter,
+        _exporter_factory: Callable[..., SpanExporter] | None = None,
         **kwargs: Any,
     ) -> None:
         """
@@ -315,8 +325,44 @@ def _apply_dataset_attributes(
 
 
 @contextmanager
+def use_opentelemetry_pipeline(
+    tracer_provider: SDKTracerProvider, span_processor: SpanProcessor
+) -> Generator[None, None, None]:
+    """Use an application-owned provider and its already registered processor.
+
+    Enter before creating the SDK loggers that should use this pipeline. The
+    application owns provider shutdown. Native OTel routing follows the
+    provider's Resource. Converted logger spans carry their SDK routing.
+    """
+    if not use_otel_pipeline():
+        raise ConfigurationError("Set SPLUNK_AO_USE_OTEL_PIPELINE=true to reuse an OpenTelemetry pipeline.")
+    provider_token = _TRACE_PROVIDER_CONTEXT_VAR.set(tracer_provider)
+    processor_token = application_span_processor.set(span_processor)
+    try:
+        yield
+    finally:
+        application_span_processor.reset(processor_token)
+        _TRACE_PROVIDER_CONTEXT_VAR.reset(provider_token)
+
+
+def _get_fallback_provider() -> SDKTracerProvider:
+    """Initialize the SDK-owned native provider once without setting a global provider."""
+    global _fallback_provider
+    with _fallback_provider_lock:
+        if _fallback_provider is None:
+            # Capture environment routing instead of the first caller's active routing scope.
+            processor = Context().run(SplunkAOSpanProcessor)
+            provider = SDKTracerProvider()
+            provider.add_span_processor(processor)
+            _fallback_provider = provider
+        return _fallback_provider
+
+
+@contextmanager
 def start_splunk_ao_span(splunk_ao_span: SplunkAOSpan) -> Generator[trace.Span, Any, None]:
     tracer_provider = _TRACE_PROVIDER_CONTEXT_VAR.get()
+    if use_otel_pipeline() and (tracer_provider is None or isinstance(tracer_provider, trace.ProxyTracerProvider)):
+        tracer_provider = _get_fallback_provider()
     if tracer_provider is None:
         tracer_provider = trace.get_tracer_provider()
         _TRACE_PROVIDER_CONTEXT_VAR.set(cast(TracerProvider, tracer_provider))
