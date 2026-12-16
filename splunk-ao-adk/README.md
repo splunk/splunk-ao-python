@@ -66,7 +66,7 @@ For Splunk Observability Cloud:
 | Environment Variable | Description |
 |---------------------|-------------|
 | `SPLUNK_AO_REALM` | Observability Cloud realm (required) |
-| `SPLUNK_AO_O11Y_TOKEN` | O11y ingest token used for OTLP export (required) |
+| `SPLUNK_AO_O11Y_TOKEN` | O11y ingest token required for direct trace export to AO |
 | `SPLUNK_AO_O11Y_API_TOKEN` | Dedicated O11y API token used for session and other CRUD operations (optional) |
 | `SPLUNK_AO_PROJECT` | Project name |
 | `SPLUNK_AO_AGENT_STREAM` | Agent Stream name |
@@ -74,6 +74,11 @@ For Splunk Observability Cloud:
 When both O11y tokens are configured, the API token is preferred for CRUD and
 the ingest token is used for telemetry. A combined token can perform both when
 it includes both permissions.
+
+To send ADK spans to a Collector or gateway, set `SPLUNK_AO_USE_OTEL_PIPELINE=true`.
+The standard plugin and callback setup uses the SDK's OTLP pipeline and keeps
+AO API authentication for session operations. Customize trace export with an
+OTel processor in this mode. [Configure export via OpenTelemetry](../README.md#export-via-opentelemetry)
 
 ## Features
 

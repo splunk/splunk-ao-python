@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Opt-in trace delivery through an OpenTelemetry Collector or OTLP gateway using standard HTTP/protobuf
+  or gRPC exporter settings, with existing Splunk AO API configuration.
 - Add `splunk_ao.simulations`, a client for scenario simulations. It has one function per endpoint: `start_run()`,
   `start_session()`, `generate_message()` and `simulate_tool_call()`. Each function has an `async_` variant.
 - Resolve project and scenario names to IDs in `simulations.start_run()`. An in-memory cache keeps each resolved name

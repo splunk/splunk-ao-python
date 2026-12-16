@@ -74,7 +74,7 @@ export SPLUNK_AO_CONSOLE_URL="https://console.subdomain.yourcompany.com"
 | Environment variable | Description |
 | --- | --- |
 | `SPLUNK_AO_REALM` | Splunk Observability Cloud realm (Required) |
-| `SPLUNK_AO_O11Y_TOKEN` | O11y ingest token used for OTLP export (Required for telemetry) |
+| `SPLUNK_AO_O11Y_TOKEN` | O11y ingest token required for direct trace export to AO |
 | `SPLUNK_AO_O11Y_API_TOKEN` | Dedicated O11y API token used for CRUD operations (Optional) |
 | `SPLUNK_AO_O11Y_API_URL` | Override the CRUD API origin, e.g. a private or custom endpoint (Optional; origin only, no path) |
 
@@ -98,12 +98,70 @@ export SPLUNK_AO_O11Y_API_TOKEN="your-o11y-api-token"
 When both tokens are set, `SPLUNK_AO_O11Y_API_TOKEN` is preferred for CRUD and
 `SPLUNK_AO_O11Y_TOKEN` is used for telemetry ingestion. For CRUD-only use, set
 `SPLUNK_AO_REALM` and `SPLUNK_AO_O11Y_API_TOKEN`; an ingest token is not
-required until the application exports telemetry. Attempting to construct an
-OTLP exporter without `SPLUNK_AO_O11Y_TOKEN` raises a configuration error.
+required for API calls. Direct SDK-to-AO export requires `SPLUNK_AO_O11Y_TOKEN`.
 
 The SDK derives the console, API (`api.<realm>`) and OTLP ingest endpoints from the
 realm. `SPLUNK_AO_O11Y_API_URL` overrides only the CRUD API origin. Do not set `SPLUNK_AO_CONSOLE_URL` or `SPLUNK_AO_API_URL` for O11y
 Cloud.
+
+#### Export via OpenTelemetry
+
+Set `SPLUNK_AO_USE_OTEL_PIPELINE=true` to send traces to an OTLP receiver such as an
+OpenTelemetry Collector or an OTLP gateway. The flag accepts case-insensitive
+`true` and `false` and defaults to `false` when unset. The SDK continues to make AO
+API calls for operations such as project, agent stream, and session management.
+
+Keep the API credentials for your deployment. For standalone AO:
+
+```shell
+export SPLUNK_AO_CONSOLE_URL=https://console.example.com
+export SPLUNK_AO_API_KEY="YOUR_API_KEY"
+```
+
+For O11y Cloud:
+
+```shell
+export SPLUNK_AO_REALM=us1
+export SPLUNK_AO_O11Y_API_TOKEN="YOUR_API_TOKEN"
+```
+
+Configure trace delivery for either deployment:
+
+```shell
+export SPLUNK_AO_USE_OTEL_PIPELINE=true
+export OTEL_EXPORTER_OTLP_TRACES_PROTOCOL=http/protobuf
+export OTEL_EXPORTER_OTLP_TRACES_ENDPOINT=https://gateway.example.com/v1/traces
+# If the receiver requires authorization
+export OTEL_EXPORTER_OTLP_TRACES_HEADERS="authorization=Bearer%20YOUR_GATEWAY_TOKEN"
+```
+
+Use the HTTP receiver's complete path in `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT`.
+With the generic `OTEL_EXPORTER_OTLP_ENDPOINT`, the HTTP exporter appends
+`/v1/traces`. Set the protocol to `grpc` to use a gRPC receiver. Omitting the
+protocol uses the Python OTLP default of gRPC. Omitting the endpoint uses the
+selected exporter's local default, `localhost:4317` for gRPC or
+`http://localhost:4318/v1/traces` for HTTP/protobuf. The upstream exporter reads
+generic and traces-specific headers, TLS (including client certs where supported),
+timeout, and compression settings. [OpenTelemetry OTLP settings](https://opentelemetry.io/docs/specs/otel/protocol/exporter/)
+
+AO credentials authorize API calls from the SDK. Configure the receiver's own
+authentication through OTLP settings. The Collector or gateway owns onward
+delivery and its AO ingestion credentials. Use OTLP/HTTP for delivery to
+standalone AO. SDK routing is carried in the `splunk_ao.*` Resource attributes
+for project, agent stream, or experiment. Configure the forwarder to translate
+those attributes into downstream routing headers when the destination requires them.
+
+Logger, decorator, and handler spans use the opt-in automatically. Native
+`start_splunk_ao_span()` calls can use the SDK's private OTel provider.
+When wiring a provider with `add_splunk_ao_span_processor()`, its exporter also follows
+the opt-in. To reuse a provider and processor you already configured, enter
+`splunk_ao.otel.use_opentelemetry_pipeline(provider, processor)` before creating the
+SDK loggers. Register the processor on the provider once and shut the provider
+down from your application. Set AO routing on that provider's Resource for native
+spans. Logger spans retain the SDK's own routing. Use the processor to customize
+export in this mode.
+
+See the [OTLP gateway logging example](examples/logging-samples/otel-pipeline).
 
 #### Routing
 

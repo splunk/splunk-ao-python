@@ -85,13 +85,18 @@ For Splunk Observability Cloud:
 | Environment Variable | Description |
 |---------------------|-------------|
 | `SPLUNK_AO_REALM` | Observability Cloud realm (required) |
-| `SPLUNK_AO_O11Y_TOKEN` | O11y ingest token used for OTLP export (required) |
+| `SPLUNK_AO_O11Y_TOKEN` | O11y ingest token required for direct trace export to AO |
 | `SPLUNK_AO_O11Y_API_TOKEN` | Dedicated O11y API token for core SDK CRUD operations (optional) |
 | `SPLUNK_AO_PROJECT` | Project name |
 | `SPLUNK_AO_AGENT_STREAM` | Agent Stream name |
 
 Applications should configure Project and Agent Stream routing by name.
 The same Python setup works for both deployments; only the environment changes.
+
+To send A2A spans to a Collector or gateway, keep the same provider setup and
+set `SPLUNK_AO_USE_OTEL_PIPELINE=true`. The Splunk AO span processor uses
+standard OTLP configuration and supplies the project and agent stream as
+Resource attributes. [Configure export via OpenTelemetry](../README.md#export-via-opentelemetry)
 
 ## Features
 

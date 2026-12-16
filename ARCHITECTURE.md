@@ -213,6 +213,17 @@ O11y also requires `SPLUNK_AO_REALM`; standalone requires `SPLUNK_AO_CONSOLE_URL
 both telemetry and CRUD when it has the required permissions; the API token provides separate CRUD credentials when
 needed. Do not combine deployment modes.
 
+`SPLUNK_AO_USE_OTEL_PIPELINE=true` switches SDK-managed telemetry to an upstream
+OTLP trace exporter and leaves the control-plane deployment selection in place.
+The logger's private sink and configured Splunk AO OTel processors use the
+same exporter construction. SDK-native calls without an SDK-bound provider use
+a private fallback provider. An application can bind an existing provider and
+registered processor with `use_opentelemetry_pipeline()`. Converted logger spans
+enqueue on that processor, and the application keeps provider ownership.
+The OTLP exporter reads the receiver configuration from standard OTel variables.
+SDK-managed spans use Resource attributes for routing; API credentials stay on
+control-plane requests.
+
 Configuration has compatibility state in more than one layer:
 
 - `Configuration` is the user-facing facade and synchronizes supported settings with the environment.

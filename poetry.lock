@@ -7,7 +7,7 @@ description = "Happy Eyeballs for asyncio"
 optional = true
 python-versions = ">=3.9"
 groups = ["main"]
-markers = "python_version <= \"3.13\" and (extra == \"crewai\" or extra == \"all\" or extra == \"distributed-tracing\") or python_version < \"3.14\" and (extra == \"distributed-tracing\" or extra == \"all\" or extra == \"crewai\") or extra == \"distributed-tracing\" or extra == \"all\""
+markers = "python_version <= \"3.13\" and (extra == \"crewai\" or extra == \"all\" or extra == \"distributed-tracing\") or extra == \"distributed-tracing\" or extra == \"all\""
 files = [
     {file = "aiohappyeyeballs-2.6.1-py3-none-any.whl", hash = "sha256:f349ba8f4b75cb25c99c5c2d84e997e485204d2902a9597802b0371f09331fb8"},
     {file = "aiohappyeyeballs-2.6.1.tar.gz", hash = "sha256:c3f9d0113123803ccadfdf3f0faa505bc78e6a72d1cc4806cbd719826e943558"},
@@ -20,7 +20,7 @@ description = "Async http client/server framework (asyncio)"
 optional = true
 python-versions = ">=3.10"
 groups = ["main"]
-markers = "python_version <= \"3.13\" and (extra == \"crewai\" or extra == \"all\" or extra == \"distributed-tracing\") or python_version < \"3.14\" and (extra == \"distributed-tracing\" or extra == \"all\" or extra == \"crewai\") or extra == \"distributed-tracing\" or extra == \"all\""
+markers = "python_version <= \"3.13\" and (extra == \"crewai\" or extra == \"all\" or extra == \"distributed-tracing\") or extra == \"distributed-tracing\" or extra == \"all\""
 files = [
     {file = "aiohttp-3.14.5-cp310-cp310-macosx_10_9_universal2.whl", hash = "sha256:ef692a24087a699c0a4a26af45e746e0c1eae2116f6d8a5ff91d8aae2b867b45"},
     {file = "aiohttp-3.14.5-cp310-cp310-macosx_10_9_x86_64.whl", hash = "sha256:1220353657ad49493551f089ce02f1a348fd57ffd585bfec77f2f3c4fe3a7346"},
@@ -205,7 +205,7 @@ description = "aiosignal: a list of registered asynchronous callbacks"
 optional = true
 python-versions = ">=3.9"
 groups = ["main"]
-markers = "python_version <= \"3.13\" and (extra == \"crewai\" or extra == \"all\" or extra == \"distributed-tracing\") or python_version < \"3.14\" and (extra == \"distributed-tracing\" or extra == \"all\" or extra == \"crewai\") or extra == \"distributed-tracing\" or extra == \"all\""
+markers = "python_version <= \"3.13\" and (extra == \"crewai\" or extra == \"all\" or extra == \"distributed-tracing\") or extra == \"distributed-tracing\" or extra == \"all\""
 files = [
     {file = "aiosignal-1.4.0-py3-none-any.whl", hash = "sha256:053243f8b92b990551949e63930a839ff0cf0b0ebbe0597b0f3fb19e1a0fe82e"},
     {file = "aiosignal-1.4.0.tar.gz", hash = "sha256:f47eecd9468083c2029cc99945502cb7708b082c232f9aca65da147157b251c7"},
@@ -1212,7 +1212,7 @@ description = "A list-like structure which implements collections.abc.MutableSeq
 optional = true
 python-versions = ">=3.9"
 groups = ["main"]
-markers = "python_version <= \"3.13\" and (extra == \"crewai\" or extra == \"all\" or extra == \"distributed-tracing\") or python_version < \"3.14\" and (extra == \"distributed-tracing\" or extra == \"all\" or extra == \"crewai\") or extra == \"distributed-tracing\" or extra == \"all\""
+markers = "python_version <= \"3.13\" and (extra == \"crewai\" or extra == \"all\" or extra == \"distributed-tracing\") or extra == \"distributed-tracing\" or extra == \"all\""
 files = [
     {file = "frozenlist-1.7.0-cp310-cp310-macosx_10_9_universal2.whl", hash = "sha256:cc4df77d638aa2ed703b878dd093725b72a824c3c546c076e8fdf276f78ee84a"},
     {file = "frozenlist-1.7.0-cp310-cp310-macosx_10_9_x86_64.whl", hash = "sha256:716a9973a2cc963160394f701964fe25012600f3d311f60c790400b00e568b61"},
@@ -1450,10 +1450,9 @@ pypi = ["pip (>=24.0)", "platformdirs (>=4.2)", "wheel (>=0.42)"]
 name = "grpcio"
 version = "1.81.1"
 description = "HTTP/2-based RPC framework"
-optional = true
+optional = false
 python-versions = ">=3.10"
 groups = ["main"]
-markers = "python_version <= \"3.13\" and (extra == \"crewai\" or extra == \"all\")"
 files = [
     {file = "grpcio-1.81.1-cp310-cp310-linux_armv7l.whl", hash = "sha256:6f9a0c9c1cc15c112d1c053064fd032b64917062292c3d70aea280e02ae10b77"},
     {file = "grpcio-1.81.1-cp310-cp310-macosx_11_0_universal2.whl", hash = "sha256:69ef28e54fc85397f91b8c19592b8ef3d81952080366914823bd8572a2958120"},
@@ -2673,7 +2672,7 @@ description = "multidict implementation"
 optional = true
 python-versions = ">=3.9"
 groups = ["main"]
-markers = "python_version <= \"3.13\" and (extra == \"crewai\" or extra == \"all\" or extra == \"distributed-tracing\") or python_version < \"3.14\" and (extra == \"distributed-tracing\" or extra == \"all\" or extra == \"crewai\") or extra == \"distributed-tracing\" or extra == \"all\""
+markers = "python_version <= \"3.13\" and (extra == \"crewai\" or extra == \"all\" or extra == \"distributed-tracing\") or extra == \"distributed-tracing\" or extra == \"all\""
 files = [
     {file = "multidict-6.6.4-cp310-cp310-macosx_10_9_universal2.whl", hash = "sha256:b8aa6f0bd8125ddd04a6593437bad6a7e70f300ff4180a531654aa2ab3f6d58f"},
     {file = "multidict-6.6.4-cp310-cp310-macosx_10_9_x86_64.whl", hash = "sha256:b9e5853bbd7264baca42ffc53391b490d65fe62849bf2c690fa3f6273dbcd0cb"},
@@ -3177,10 +3176,9 @@ opentelemetry-proto = "1.46.1"
 name = "opentelemetry-exporter-otlp-proto-grpc"
 version = "1.46.1"
 description = "OpenTelemetry Collector Protobuf over gRPC Exporter"
-optional = true
+optional = false
 python-versions = ">=3.10"
 groups = ["main"]
-markers = "python_version <= \"3.13\" and (extra == \"crewai\" or extra == \"all\")"
 files = [
     {file = "opentelemetry_exporter_otlp_proto_grpc-1.46.1-py3-none-any.whl", hash = "sha256:3a55e38bf05e1cb8dc90279e92ad4f38d16f5b2cfc664896cce3c330879c5385"},
     {file = "opentelemetry_exporter_otlp_proto_grpc-1.46.1.tar.gz", hash = "sha256:f63596ab0b0558261d32c1d6c0dd0aa79e0fb278f1a0946003e04958e1d1efc7"},
@@ -3191,6 +3189,7 @@ googleapis-common-protos = ">=1.57,<2.0"
 grpcio = [
     {version = ">=1.63.2,<2.0.0", markers = "python_version < \"3.13\""},
     {version = ">=1.66.2,<2.0.0", markers = "python_version == \"3.13\""},
+    {version = ">=1.75.1,<2.0.0", markers = "python_version == \"3.14\""},
 ]
 opentelemetry-api = ">=1.15,<2.0"
 opentelemetry-exporter-otlp-common = "0.67b1"
@@ -3876,7 +3875,7 @@ description = "Accelerated property cache"
 optional = true
 python-versions = ">=3.9"
 groups = ["main"]
-markers = "python_version <= \"3.13\" and (extra == \"crewai\" or extra == \"all\" or extra == \"distributed-tracing\") or python_version < \"3.14\" and (extra == \"distributed-tracing\" or extra == \"all\" or extra == \"crewai\") or extra == \"distributed-tracing\" or extra == \"all\""
+markers = "python_version <= \"3.13\" and (extra == \"crewai\" or extra == \"all\" or extra == \"distributed-tracing\") or extra == \"distributed-tracing\" or extra == \"all\""
 files = [
     {file = "propcache-0.3.2-cp310-cp310-macosx_10_9_universal2.whl", hash = "sha256:22d9962a358aedbb7a2e36187ff273adeaab9743373a272976d2e348d08c7770"},
     {file = "propcache-0.3.2-cp310-cp310-macosx_10_9_x86_64.whl", hash = "sha256:0d0fda578d1dc3f77b6b5a5dce3b9ad69a8250a891760a548df850a5e8da87f3"},
@@ -5301,7 +5300,7 @@ description = "C version of reader, parser and emitter for ruamel.yaml derived f
 optional = false
 python-versions = ">=3.9"
 groups = ["dev"]
-markers = "platform_python_implementation == \"CPython\" and python_version < \"3.14\""
+markers = "platform_python_implementation == \"CPython\" and python_version <= \"3.13\""
 files = [
     {file = "ruamel.yaml.clib-0.2.12-cp310-cp310-macosx_13_0_arm64.whl", hash = "sha256:11f891336688faf5156a36293a9c362bdc7c88f03a8a027c2c1d8e0bcde998e5"},
     {file = "ruamel.yaml.clib-0.2.12-cp310-cp310-manylinux2014_aarch64.whl", hash = "sha256:a606ef75a60ecf3d924613892cc603b154178ee25abb3055db5062da811fd969"},
@@ -6529,7 +6528,7 @@ description = "Yet another URL library"
 optional = true
 python-versions = ">=3.10"
 groups = ["main"]
-markers = "python_version <= \"3.13\" and (extra == \"crewai\" or extra == \"all\" or extra == \"distributed-tracing\") or python_version < \"3.14\" and (extra == \"distributed-tracing\" or extra == \"all\" or extra == \"crewai\") or extra == \"distributed-tracing\" or extra == \"all\""
+markers = "python_version <= \"3.13\" and (extra == \"crewai\" or extra == \"all\" or extra == \"distributed-tracing\") or extra == \"distributed-tracing\" or extra == \"all\""
 files = [
     {file = "yarl-1.25.1-cp310-cp310-macosx_10_9_universal2.whl", hash = "sha256:142c06c4d6a35ee3ec5da08499805e879cb3ca7c1fbfbecb0140fe72403818d6"},
     {file = "yarl-1.25.1-cp310-cp310-macosx_10_9_x86_64.whl", hash = "sha256:24ce942011a61953e7d313438038f4d32ff21387b775f58a957f7a07dd55ef95"},
@@ -6843,4 +6842,4 @@ openai = ["cryptography", "mcp", "openai", "openai-agents", "packaging"]
 [metadata]
 lock-version = "2.1"
 python-versions = "^3.11,<3.15"
-content-hash = "a679ebef05bb7ba338cd3f90eea51502f5dacec656ccf5c7a1fc79e427dd61e9"
+content-hash = "4604b04ca87897d72c6c4f5654a293673dec69c25e15ba05baa7bb1a556afd8e"

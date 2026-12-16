@@ -50,6 +50,7 @@ from splunk_ao.exporter import (
     resolve_routing,
 )
 from splunk_ao.exporter.diagnostics import get_export_health
+from splunk_ao.exporter.otel_pipeline import application_span_processor, build_otel_pipeline_exporter, use_otel_pipeline
 from splunk_ao.logger.control import ControlAppliesTo, ControlCheckStage, ControlResult
 from splunk_ao.logger.trace_metadata import TraceAttributes, capture_trace_attributes
 from splunk_ao.projects import Projects
@@ -372,7 +373,12 @@ class SplunkAOLogger(TracesLogger):
         self._traces_client = None
         self._pending_otel_steps = set()
 
+        export_via_otel = use_otel_pipeline()
         self._ingestion_hook = ingestion_hook
+        if self._ingestion_hook and export_via_otel:
+            raise SplunkAOLoggerException(
+                "Use an OpenTelemetry span processor to customize export in OTLP pipeline mode."
+            )
         if self._ingestion_hook and self.mode == "distributed":
             raise SplunkAOLoggerException("ingestion_hook can only be used in batch mode")
 
@@ -442,6 +448,13 @@ class SplunkAOLogger(TracesLogger):
         self._converter = SpanConverter()
         if _sink is not None:
             self._sink = _sink
+        elif export_via_otel:
+            processor = application_span_processor.get()
+            self._sink = (
+                SpanSink(processor, provider=None)
+                if processor is not None
+                else build_span_sink(build_otel_pipeline_exporter(routing))
+            )
         elif self._deployment == DeploymentMode.O11Y:
             self._sink = build_span_sink(build_o11y_exporter(O11yConfig.from_env(), routing))
         else:
@@ -2580,6 +2593,8 @@ class SplunkAOLogger(TracesLogger):
 
         Can be used in combination with the `ingestion_hook` to ingest modified traces.
         """
+        if use_otel_pipeline():
+            raise SplunkAOLoggerException("Trace ingestion is managed by the OpenTelemetry pipeline.")
         if self._traces_client is None:
             # Async ingestion hooks can run on an async_run pool thread too.
             self._traces_client = await asyncio.to_thread(self._create_traces_client)
@@ -2593,6 +2608,8 @@ class SplunkAOLogger(TracesLogger):
 
         Can be used in combination with the `ingestion_hook` to ingest modified traces.
         """
+        if use_otel_pipeline():
+            raise SplunkAOLoggerException("Trace ingestion is managed by the OpenTelemetry pipeline.")
         if self._traces_client is None:
             self._traces_client = self._create_traces_client()
         return async_run(self.async_ingest_traces(ingest_request))
