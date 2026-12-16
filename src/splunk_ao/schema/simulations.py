@@ -111,7 +111,9 @@ class GeneratedMessage(BaseModel):
     message : Message
         The actor's message. Append it to the conversation before the next call.
     conversation_ended : bool
-        ``True`` when ``message`` is the actor's last message. Let the agent answer it, then stop the session loop.
+        ``True`` when the conversation has ended. Stop the session loop after this message. If ``message`` has
+        content, it is the actor's last message, and the agent answers it. If ``message`` is empty, the conversation
+        used its last turn, so do not send it to the agent.
     """
 
     model_config = ConfigDict(frozen=True, extra="forbid")

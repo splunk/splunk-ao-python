@@ -37,6 +37,9 @@ pip install "splunk-ao[distributed-tracing]"
 
 Other available extras include `crewai`, `middleware`, and `all`.
 
+The SDK requires OpenTelemetry 1.45.2 or later. The native Google ADK integration
+requires Google ADK 2.14 or later within the 2.x series.
+
 ### Setup
 
 Environment variables differ based on your Agent Observability deployment:
@@ -414,6 +417,20 @@ configuration described in [Setup](#setup). It registers a
 `BatchSpanProcessor`. Default logger-owned and caller-owned processors honor
 the standard `OTEL_BSP_*` batch processor environment variables.
 
+The OTLP HTTP exporter drops an entire batch if its serialized request exceeds
+64 MiB before compression. Batches are limited by span count, so a few large
+spans can cause other spans in the same batch to be dropped. To reduce the
+number of spans per batch, set `OTEL_BSP_MAX_EXPORT_BATCH_SIZE` before starting
+your application, for example:
+
+```bash
+export OTEL_BSP_MAX_EXPORT_BATCH_SIZE=128
+```
+
+The default is 512 spans. Choose a value that works for your span sizes; a
+smaller batch does not help if a single span exceeds the request size limit.
+In that case, reduce the amount of data recorded on the span.
+
 If your application needs another processor or exporter, register it through
 the standard OpenTelemetry extension points. For example, to send the same
 spans to an additional custom exporter:
@@ -511,6 +528,10 @@ A successful HTTP response can still acknowledge that some or all spans were
 rejected. The SDK emits a sanitized, rate-limited error for those
 acknowledgements and one informational message after recovery. Export failures
 never fail the instrumented application or business request.
+
+The SDK treats HTTP redirects as export failures. Configure the final OTLP
+endpoint URL for collectors behind a proxy. An explicit OTLP CA bundle takes
+precedence over `REQUESTS_CA_BUNDLE` and `CURL_CA_BUNDLE`.
 
 The processor returned by `add_splunk_ao_span_processor()` exposes the latest
 receiver acknowledgement as `processor.export_health`. Its `healthy` value is:
@@ -696,6 +717,8 @@ for _ in range(run.actor_brief_count):
     messages: list[Message] = []
     while True:
         generated = simulations.generate_message(session, messages=messages)
+        if generated.conversation_ended and not generated.message.content:
+            break  # The conversation used its last turn. There is no message to answer.
         messages.append(generated.message)
         with splunk_ao_context(
             project=session.project_name,
@@ -708,8 +731,9 @@ for _ in range(run.actor_brief_count):
             break
 ```
 
-- When `generated.conversation_ended` is `True`, `generated.message` is the actor's last message. Your agent answers
-  it, and then the session loop stops.
+- When `generated.conversation_ended` is `True`, the session loop stops after this message:
+  - If `generated.message` has content, it is the actor's last message. Your agent answers it.
+  - If `generated.message` is empty, the conversation used its last turn. Do not send the empty message to your agent.
 - With an empty `messages` list, the actor speaks first. If your agent opens the conversation, start `messages` with
   its greeting as an `assistant` message.
 - `simulate_tool_call(session, tool_name="lookup_order", arguments={"id": 7})` returns the simulated output of a
@@ -720,16 +744,17 @@ for _ in range(run.actor_brief_count):
 - Each simulation endpoint has an `async_` variant, for example `await simulations.async_generate_message(...)`.
   Use the same `with` block around the agent call in asynchronous code.
 - `start_run()` takes `project_name` or `project_id`. Without either, it uses `SPLUNK_AO_PROJECT_ID` or
-  `SPLUNK_AO_PROJECT`. It takes `scenario_name` or `scenario_id`.
+  `SPLUNK_AO_PROJECT`. It takes `scenario_name` or `scenario_id`. Project and scenario IDs must be version 4 UUIDs.
 - The SDK caches each resolved project and scenario name in memory for `simulations.NAME_CACHE_TTL_SECONDS` (default
-  300). Set it to `0` to disable the cache. `SplunkAOConfig.reset()` clears the cache.
+  300). Set it to `0` to disable the cache. Each configuration has its own cache, so a new configuration, for example
+  after `SplunkAOConfig.reset()`, starts with an empty cache.
 - A new session can take a short time to become visible. `generate_message()` and `simulate_tool_call()` retry after
   each delay in `simulations.SESSION_LOOKUP_RETRY_DELAYS_SECONDS`.
 - Invalid inputs raise `ValueError` before the SDK sends a request. API failures raise the SDK API
   errors, for example `NotFoundError` or `ConflictError`. A response that breaks the API contract raises
   `InvalidResponseError`.
-- Your credentials need permission to create simulation runs in the project. A scenario name lookup also needs read
-  access to scenarios.
+- Your credentials need permission to create simulation runs in the project. A project name lookup also needs read
+  access to projects, and a scenario name lookup needs read access to scenarios.
 
 ### Sessions
 

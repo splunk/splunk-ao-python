@@ -8,9 +8,10 @@ from galileo_core.constants.request_method import RequestMethod
 from galileo_core.constants.routes import Routes as CoreRoutes
 from galileo_core.schemas.core.user import User
 from galileo_core.schemas.core.user_role import UserRole
+from test_support.config import fast_config_validation
+
 from splunk_ao.config import SplunkAOConfig
 from splunk_ao.utils.singleton import SplunkAOLoggerSingleton
-from test_support.config import fast_config_validation
 
 # Note: The mock_request fixture is automatically provided by galileo_core[testing] extras
 
@@ -88,7 +89,7 @@ def mock_log_streams(mock_request: Callable) -> Generator[None, None, None]:
     - id, created_at, updated_at, name, project_id
 
     Endpoints:
-    - GET /projects/{project_id}/log_streams - list log streams
+    - GET /projects/{project_id}/log_streams/paginated - list log streams
     - POST /projects/{project_id}/log_streams - create log stream
     """
     agent_stream_id = str(uuid4())
@@ -109,8 +110,8 @@ def mock_log_streams(mock_request: Callable) -> Generator[None, None, None]:
     # Mock GET - list log streams
     mock_request(
         RequestMethod.GET,
-        re.compile(r"/projects/[^/]+/log_streams"),
-        json=[log_stream_response],
+        re.compile(r"/projects/[^/]+/log_streams/paginated(?:\?|$)"),
+        json={"log_streams": [log_stream_response], "paginated": False},
     )
     # Mock POST - create log stream
     mock_request(

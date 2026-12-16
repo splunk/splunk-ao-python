@@ -119,6 +119,13 @@ configured destination.
 The SDK may add processors, but it must never silently replace the global tracer provider. The application owns the
 provider and calls `shutdown()`; SDK-owned logger/export resources use their own termination path.
 
+The OTLP HTTP exporter requires OpenTelemetry 1.45.2 or later. The SDK observes acknowledgements through the upstream
+transport and reports unfollowed redirects as failures. For Requests, the SDK passes a configured OTLP CA bundle per
+request so it takes precedence over the Requests CA environment variables. The upstream session handles proxy and
+client certificate configuration, and OpenTelemetry handles retries and shutdown.
+If the private transport hook is unavailable, the SDK delegates export to OpenTelemetry and reports acknowledgement
+health as unknown.
+
 ### Distributed context and HTTP transports
 
 Supported automatic propagation reuses upstream OpenTelemetry instrumentors rather than custom SDK HTTP wrappers.
@@ -219,13 +226,19 @@ Configuration has compatibility state in more than one layer:
 Tests that mutate configuration must establish environment state before importing the SDK, then reset the environment,
 configuration facades, cached singletons, and exporter state. Never read or print real developer credentials in tests.
 
-In-memory state that depends on the active configuration registers a hook with `config._register_reset_hook()`.
-`SplunkAOConfig.reset()` runs every hook. Register the hook on first use, never at import. The simulations name cache
-uses this hook:
+In-memory state that depends on the active configuration lives in `_sdk_state` of the configured `ApiClient`
+(`config._ControlPlaneApiClient`). Each new configuration, after `SplunkAOConfig.reset()` or from
+`SplunkAOConfig.get(**kwargs)`, builds a new client, so this state never crosses to other credentials. Token refresh
+keeps the client and its state. The simulations name cache uses this state:
 
-- It maps `(API host, project name)` and `(API host, project ID, casefolded scenario name)` to IDs.
+- It maps the project name, and the `(project ID, casefolded scenario name)` pair, to IDs.
+- The name lookups and the run start use the same client.
 - It is a thread-safe LRU of at most 1024 entries per map. Each entry expires after `NAME_CACHE_TTL_SECONDS`.
 - It never stores a failed lookup. When the API does not find a cached ID, the client evicts it and retries once.
+
+galileo-core keeps one `httpx.AsyncClient` per thread. Its connections belong to the event loop that opened them.
+`_ControlPlaneApiClient.async_client` builds a new `AsyncClient` when the running event loop of the thread changes, for
+example at a second `asyncio.run()`.
 
 ## Error Model
 
@@ -267,6 +280,8 @@ Streaming, early close/cancellation, client/server parentage, and message metada
 
 ADK is independently released but handler-based (Path 1). Its plugin, observer, span tracker, manager, trace builder, and
 data conversion layers share session and lifecycle state; changes must preserve concurrency and cleanup behavior.
+The integration requires Google ADK 2.14 or later within the 2.x series. ADK's OpenTelemetry upper bound can constrain
+the version selected when the two packages are installed together.
 
 ### Agent Control
 

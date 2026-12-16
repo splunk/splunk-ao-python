@@ -12,7 +12,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Add `splunk_ao.simulations`, a client for scenario simulations. It has one function per endpoint: `start_run()`,
   `start_session()`, `generate_message()` and `simulate_tool_call()`. Each function has an `async_` variant.
 - Resolve project and scenario names to IDs in `simulations.start_run()`. An in-memory cache keeps each resolved name
-  for `simulations.NAME_CACHE_TTL_SECONDS` (default 300 seconds).
+  for `simulations.NAME_CACHE_TTL_SECONDS` (default 300 seconds). Each configuration has its own cache.
+- The simulations functions require version 4 UUIDs for project and scenario IDs. They raise `ValueError` before the
+  request for another version. Run and session IDs can have any version.
+- Simulations errors hold SDK text only. They never copy a field of the API response into the error text. `content`
+  holds the response body.
 - Expose the scenario's agent stream on simulation runs and sessions. `simulations.session_context()` routes SDK
   logger spans to that stream. The SDK logger and Splunk AO span processor attach the session, run, and scenario IDs.
 - Add `InvalidResponseError`. The simulations client raises it when a successful response does not match the API
@@ -22,30 +26,54 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Add the keyword-only arguments `message` and `include_response` to the HTTP status code path of `BadRequestError`,
   `AuthenticationError`, `ForbiddenError`, `NotFoundError`, `ConflictError`, `RateLimitError` and `ServerError`. Use
   `message` to replace the default message of the error type.
-- OTLP `start_trace()` declares optional name, metadata, tags, and dataset context. Parentless SDK operations
-  export the same frozen declaration and retain their sibling relationships.
 
 ### Changed
 
 - Regenerate the low-level API client from the current Client API contract. The regeneration adds the simulation
   endpoints and `GET /crosslink/lookup`. It also changes these generated types and endpoints:
+  - Request bodies that hold log messages take the new `MessageInput`. `Message` is the response model.
+  - The span models that 0.9.0 dropped are back, for example `LlmSpan`, `AgentSpan` and `LogSpanUpdateRequest`. So is
+    `PATCH /projects/{project_id}/spans/{span_id}`.
+  - The span, session and annotation queue record endpoints parse their record types again. In 0.9.0, they parse only
+    `HTTPValidationError`.
+  - `Model` has the new optional field `exact_alternative_names`.
+
+### Fixed
+
+- Avoid event loop pool self-deadlocks during lazy project and agent stream resolution in
+  `start_session()`, `async_start_session()`, and `async_ingest_traces()`.
+- `update_scorer_settings()` and `ScorerSettings.create()` keep the current Signals setting again. In 0.9.0, each call
+  turns online Signals scoring off.
+- `update_scorer_settings()` and `ScorerSettings.create()` raise `ConflictError` on HTTP 409 again. Its `content` holds
+  the original response body, also when the body has no `detail` or is not JSON. In 0.9.0, they return a
+  `MetricSettingsConflictResponse`, or fail when the body has no `detail` or is not JSON.
+- The control-plane API client builds a new async HTTP client for each event loop on a thread. A second
+  `asyncio.run()` no longer reuses the connections of a closed event loop.
+
+## [0.9.0]
+
+### Added
+
+- OTLP `start_trace()` declares optional name, metadata, tags, and dataset context. Parentless SDK operations
+  export the same frozen declaration and retain their sibling relationships.
+
+### Changed
+
+- Use the return value of OTLP `start_trace()` to tell whether it opened a local envelope. Call `conclude()`
+  to close the envelope when one is returned. With an existing SDK-owned scope, `start_trace()` returns
+  `None`. It warns when a declaration already exists or it skips supplied fields because the logger has no open root.
+  A bare call under an upstream root can open a local envelope without a warning.
+- Regenerate the low-level API client from the Client API contract. This changes these generated types and endpoints:
   - A request model that has a different response schema now has the `Input` suffix, for example `DocumentInput`.
-    Request bodies that hold log messages take `MessageInput`. `Message` is the response model.
   - `CreateScorerRequest.defaults` and `UpdateScorerRequest.defaults` now take a `ScorerDefaultsRequest`.
   - `ScorerResponse.latest_version` and `ScorerResponse.default_version` are now `ScorerCatalogVersionResponse`.
   - `BillingUsageResponse` is removed.
   - `AnnotationTemplateDB.required` is a required field. Parsing an annotation template from a server that does not
     send it raises `KeyError`.
   - `RunScorerSettingsPatchRequest` has a new `signals_novelty_enabled` field with the default `False`. A request that
-    does not set it to `UNSET` turns online Signals scoring off. `update_scorer_settings()` and
-    `ScorerSettings.create()` set it to `UNSET`, so they keep the current Signals setting.
+    does not set it to `UNSET` turns online Signals scoring off.
   - On HTTP 409, the generated scorer-settings and metric-settings endpoints return a `MetricSettingsConflictResponse`
-    and no longer raise `ConflictError`. `update_scorer_settings()` and `ScorerSettings.create()` still raise
-    `ConflictError`.
-- Use the return value of OTLP `start_trace()` to tell whether it opened a local envelope. Call `conclude()`
-  to close the envelope when one is returned. With an existing SDK-owned scope, `start_trace()` returns
-  `None`. It warns when a declaration already exists or it skips supplied fields because the logger has no open root.
-  A bare call under an upstream root can open a local envelope without a warning.
+    and no longer raise `ConflictError`.
 
 ### Deprecated
 
@@ -60,6 +88,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Workflow and agent decorators preserve mapped metadata and tags on their operation spans, including continuations.
 - `add_retriever_span()` omits the redacted output attribute when `redacted_output` is omitted or `None`.
   Explicit redacted results, including an empty list, are still exported.
+- Preserve precedence for an explicit OTLP CA bundle when Requests also has an environment CA bundle.
+- Report unfollowed OTLP HTTP redirects as export failures with a rate-limited diagnostic.
+- Keep the SDK usable when OpenTelemetry's private acknowledgement transport hook is unavailable.
+
+### Security
+
+- Require OpenTelemetry 1.45.2 or later for OTLP HTTP certificate validation and W3C trace-context parsing fixes.
+- Preserve OTLP rejection diagnostics with the HTTP transport introduced in OpenTelemetry 1.45.
 
 ## [0.8.1]
 
@@ -398,6 +434,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   unknown before an acknowledgement and after ordinary transport or non-2xx
   failures; it is not a delivery guarantee.
 
+[0.9.0]: https://pypi.org/project/splunk-ao/0.9.0/
 [0.8.1]: https://pypi.org/project/splunk-ao/0.8.1/
 [0.8.0]: https://pypi.org/project/splunk-ao/0.8.0/
 [0.7.0]: https://pypi.org/project/splunk-ao/0.7.0/

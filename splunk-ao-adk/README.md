@@ -12,27 +12,31 @@ Splunk AO observability for [Google ADK](https://github.com/google/adk-python) a
 pip install splunk-ao-adk
 ```
 
-**Requirements:** Python 3.11+, Splunk AO standalone or Splunk Observability
-Cloud credentials, and a [Google AI API key](https://aistudio.google.com/apikey).
+**Requirements** include Python 3.11+, `splunk-ao` 0.9.0 or later within the 0.x
+series, Google ADK 2.14 or later within the 2.x series, Splunk AO standalone or
+Splunk Observability Cloud credentials, and a [Google AI API key](https://aistudio.google.com/apikey).
 
 ## Quick Start
 
 ```python
 import asyncio
 from splunk_ao_adk import SplunkAOADKPlugin
-from google.adk.runners import Runner
 from google.adk.agents import LlmAgent
+from google.adk.apps import App
+from google.adk.runners import Runner
+from google.adk.sessions import InMemorySessionService
 from google.genai import types
 
 async def main():
     plugin = SplunkAOADKPlugin(project="my-project", agent_stream="production")
     agent = LlmAgent(name="assistant", model="gemini-2.0-flash", instruction="You are helpful.")
-    runner = Runner(agent=agent, plugins=[plugin])
+    app = App(name="assistant_app", root_agent=agent, plugins=[plugin])
 
     message = types.Content(parts=[types.Part(text="Hello! What can you help me with?")])
-    async for event in runner.run_async(user_id="user-123", session_id="session-456", new_message=message):
-        if event.is_final_response():
-            print(event.content.parts[0].text)
+    async with Runner(app=app, session_service=InMemorySessionService(), auto_create_session=True) as runner:
+        async for event in runner.run_async(user_id="user-123", session_id="session-456", new_message=message):
+            if event.is_final_response():
+                print(event.content.parts[0].text)
 
 if __name__ == "__main__":
     # Configure one Splunk AO deployment below, plus GOOGLE_API_KEY.
@@ -80,14 +84,17 @@ All traces with the same `session_id` are automatically grouped into a Splunk AO
 ```python
 import asyncio
 from splunk_ao_adk import SplunkAOADKPlugin
-from google.adk.runners import Runner
 from google.adk.agents import LlmAgent
+from google.adk.apps import App
+from google.adk.runners import Runner
+from google.adk.sessions import InMemorySessionService
 from google.genai import types
 
 async def main():
     plugin = SplunkAOADKPlugin(project="my-project", agent_stream="production")
     agent = LlmAgent(name="assistant", model="gemini-2.0-flash", instruction="You are helpful.")
-    runner = Runner(agent=agent, plugins=[plugin])
+    app = App(name="assistant_app", root_agent=agent, plugins=[plugin])
+    runner = Runner(app=app, session_service=InMemorySessionService(), auto_create_session=True)
 
     # All traces in this conversation are grouped together
     session_id = "conversation-abc"
@@ -116,15 +123,18 @@ Attach custom metadata to traces using ADK's `RunConfig`. Metadata is propagated
 ```python
 import asyncio
 from splunk_ao_adk import SplunkAOADKPlugin
-from google.adk.runners import Runner
 from google.adk.agents import LlmAgent
 from google.adk.agents.run_config import RunConfig
+from google.adk.apps import App
+from google.adk.runners import Runner
+from google.adk.sessions import InMemorySessionService
 from google.genai import types
 
 async def main():
     plugin = SplunkAOADKPlugin(project="my-project", agent_stream="production")
     agent = LlmAgent(name="assistant", model="gemini-2.0-flash", instruction="You are helpful.")
-    runner = Runner(agent=agent, plugins=[plugin])
+    app = App(name="assistant_app", root_agent=agent, plugins=[plugin])
+    runner = Runner(app=app, session_service=InMemorySessionService(), auto_create_session=True)
 
     run_config = RunConfig(
         custom_metadata={
@@ -157,8 +167,9 @@ For granular control over which callbacks to use, attach them directly to your a
 ```python
 import asyncio
 from splunk_ao_adk import SplunkAOADKCallback
-from google.adk.runners import Runner
 from google.adk.agents import LlmAgent
+from google.adk.runners import Runner
+from google.adk.sessions import InMemorySessionService
 from google.genai import types
 
 async def main():
@@ -175,7 +186,9 @@ async def main():
         before_tool_callback=callback.before_tool_callback,
         after_tool_callback=callback.after_tool_callback,
     )
-    runner = Runner(agent=agent)
+    runner = Runner(
+        app_name="assistant_app", agent=agent, session_service=InMemorySessionService(), auto_create_session=True
+    )
 
     message = types.Content(parts=[types.Part(text="Hello! How are you?")])
     async for event in runner.run_async(user_id="user-123", session_id="session-456", new_message=message):
@@ -216,8 +229,10 @@ import asyncio
 import os
 from splunk_ao import SplunkAOLogger
 from splunk_ao_adk import SplunkAOADKPlugin
-from google.adk.runners import Runner
 from google.adk.agents import LlmAgent
+from google.adk.apps import App
+from google.adk.runners import Runner
+from google.adk.sessions import InMemorySessionService
 from google.genai import types
 
 logger = SplunkAOLogger(
@@ -244,7 +259,8 @@ def my_ingestion_hook(request):
 async def main():
     plugin = SplunkAOADKPlugin(ingestion_hook=my_ingestion_hook)
     agent = LlmAgent(name="assistant", model="gemini-2.0-flash", instruction="You are helpful.")
-    runner = Runner(agent=agent, plugins=[plugin])
+    app = App(name="assistant_app", root_agent=agent, plugins=[plugin])
+    runner = Runner(app=app, session_service=InMemorySessionService(), auto_create_session=True)
 
     message = types.Content(parts=[types.Part(text="Hello!")])
     async for event in runner.run_async(user_id="user-123", session_id="session-456", new_message=message):

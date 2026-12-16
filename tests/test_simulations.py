@@ -3,10 +3,9 @@ import json
 import logging
 from collections.abc import Callable, Generator
 from functools import partial
-from types import SimpleNamespace
 from typing import Any
 from unittest.mock import MagicMock
-from uuid import UUID, uuid1
+from uuid import UUID, uuid1, uuid4
 
 import httpx
 import pytest
@@ -15,8 +14,8 @@ from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 from pydantic import SecretStr, ValidationError
 from respx import MockRouter
+from test_support.config import fast_config_validation
 
-from splunk_ao import config as sdk_config
 from splunk_ao import log, simulations, splunk_ao_context
 from splunk_ao.config import O11yApiClient, SplunkAOConfig
 from splunk_ao.exceptions import (
@@ -56,6 +55,7 @@ RUN_ID = UUID("2b3c4d5e-6f70-4182-93a4-b5c6d7e8f905")
 SESSION_ID = UUID("3c4d5e6f-7081-4293-a4b5-c6d7e8f90a06")
 AGENT_STREAM_ID = UUID("10b73cb0-e3d9-4aca-a8da-e1d981550773")
 
+PROJECTS_URL = f"{BASE_URL}/projects"
 QUERY_URL = f"{BASE_URL}/projects/{PROJECT_ID}/scenarios/query"
 RUNS_URL = f"{BASE_URL}/projects/{PROJECT_ID}/scenarios/{SCENARIO_ID}/runs"
 OTHER_RUNS_URL = f"{BASE_URL}/projects/{PROJECT_ID}/scenarios/{OTHER_SCENARIO_ID}/runs"
@@ -92,6 +92,10 @@ def _run_body(
         "project_id": str(project_id),
         "scenario_id": str(scenario_id),
     }
+
+
+def _projects_body(*project_ids: UUID) -> list[dict[str, Any]]:
+    return [{"id": str(project_id), "name": "my-project"} for project_id in project_ids]
 
 
 def _scenarios_body(*scenarios: tuple[UUID, str]) -> dict[str, Any]:
@@ -138,9 +142,12 @@ def _mock_stale_scenario(respx_mock: MockRouter) -> Any:
     )
 
 
-def _mock_stale_project(respx_mock: MockRouter, resolve_project: MagicMock) -> Any:
+def _mock_stale_project(respx_mock: MockRouter, projects: Any) -> Any:
     """Mock a project that is recreated after the first run starts. Return the route for the new project's runs."""
-    resolve_project.side_effect = [SimpleNamespace(id=str(PROJECT_ID)), SimpleNamespace(id=str(OTHER_PROJECT_ID))]
+    projects.side_effect = [
+        httpx.Response(200, json=_projects_body(PROJECT_ID)),
+        httpx.Response(200, json=_projects_body(OTHER_PROJECT_ID)),
+    ]
     respx_mock.post(QUERY_URL).mock(
         side_effect=[
             httpx.Response(200, json=_scenarios_body((SCENARIO_ID, "Refund request"))),
@@ -186,8 +193,13 @@ START_RUN_ERROR_CASES = [
         f"Scenario {SCENARIO_ID} has no actor briefs",
         id="scenario-has-no-briefs",
     ),
-    pytest.param(partial(_error, 422), BadRequestError, "runs: Request failed", id="422-with-string-detail"),
-    pytest.param(partial(_error, 400, detail="Bad filter."), BadRequestError, "Bad filter.", id="bad-request"),
+    pytest.param(partial(_error, 422), BadRequestError, r"rejected the request to \S+/runs\.", id="422-without-code"),
+    pytest.param(
+        partial(_error, 400, detail="Bad filter."),
+        BadRequestError,
+        r"rejected the request to \S+/runs\.",
+        id="bad-request",
+    ),
     pytest.param(partial(_error, 401), AuthenticationError, "SPLUNK_AO_API_KEY", id="unauthorized"),
     pytest.param(partial(_error, 403), ForbiddenError, "create simulation runs", id="forbidden"),
     pytest.param(partial(_error, 409), ConflictError, "conflicts with the current state", id="conflict"),
@@ -258,25 +270,25 @@ GENERATE_MESSAGE_ERROR_CASES = [
     pytest.param(
         partial(_error, 422, 7015, detail="The selected model integration is unavailable to the simulation request."),
         BadRequestError,
-        "messages: The selected model integration is unavailable",
+        f"model integration that scenario {SCENARIO_ID} selects is not available to you",
         id="forwarded-runners-error",
     ),
     pytest.param(
         partial(_error, 502, 7003, detail="Could not connect to the simulation actor service."),
         ServerError,
-        "messages: Could not connect to the simulation actor service",
+        r"could not connect to the simulation service for \S+/messages\. Retry later\.",
         id="actor-unreachable",
     ),
     pytest.param(
         partial(_error, 504, 7004, detail="Actor inference timed out."),
         ServerError,
-        "messages: Actor inference timed out",
+        r"simulation service timed out for \S+/messages\. Retry the request\.",
         id="actor-timed-out",
     ),
     pytest.param(
         partial(_error, 502, 7005, detail="The simulation actor service returned an unexpected response."),
         ServerError,
-        "messages: The simulation actor service returned an unexpected response",
+        r"simulation service returned an unexpected response for \S+/messages\.",
         id="actor-unexpected-response",
     ),
     pytest.param(
@@ -287,7 +299,31 @@ GENERATE_MESSAGE_ERROR_CASES = [
     ),
 ]
 
+# Error bodies whose fields echo private content. The error text must hold none of them.
+SENSITIVE_ERROR_BODIES = [
+    pytest.param(400, {"detail": "SECRET"}, id="400-detail"),
+    pytest.param(404, {"detail": "SECRET", "standard_error": {"error_code": 1}}, id="404-unknown-code"),
+    pytest.param(409, {"detail": "SECRET"}, id="409-detail"),
+    pytest.param(422, {"detail": "SECRET"}, id="422-string-detail"),
+    pytest.param(
+        422,
+        {"detail": [{"loc": ["body", "SECRET LOCATION"], "msg": "SECRET MESSAGE", "input": "SECRET INPUT"}]},
+        id="422-validation-errors",
+    ),
+    pytest.param(422, {"detail": "SECRET", "standard_error": {"error_code": 7015}}, id="422-forwarded-code"),
+    pytest.param(504, {"detail": "SECRET", "standard_error": {"error_code": 7004}}, id="504-forwarded-code"),
+    pytest.param(500, {"detail": "SECRET", "echo": "SECRET"}, id="500-detail"),
+]
+
 INVALID_START_RUN_ARGUMENTS = [
+    pytest.param(
+        {"project_id": uuid1(), "scenario_id": SCENARIO_ID}, "project_id must be a version 4 UUID", id="project-id-v1"
+    ),
+    pytest.param(
+        {"project_id": PROJECT_ID, "scenario_id": str(uuid1())},
+        "scenario_id must be a version 4 UUID",
+        id="scenario-id-v1",
+    ),
     pytest.param(
         {"project_id": PROJECT_ID, "project_name": "p", "scenario_id": SCENARIO_ID}, "not both", id="both-ids"
     ),
@@ -410,18 +446,15 @@ INVALID_TOOL_CALL_ARGUMENTS = [
 
 @pytest.fixture(autouse=True)
 def isolated_simulation_state(monkeypatch: pytest.MonkeyPatch) -> Generator[None, None, None]:
-    # Given: empty name caches and session retries that do not sleep
-    simulations._clear_name_caches()
+    # Given: session retries that do not sleep. Each test gets a new configuration, so the name caches start empty.
     monkeypatch.setattr(simulations, "SESSION_LOOKUP_RETRY_DELAYS_SECONDS", (0.0, 0.0, 0.0))
     yield
-    simulations._clear_name_caches()
 
 
 @pytest.fixture
-def resolve_project(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
-    resolver = MagicMock(return_value=SimpleNamespace(id=str(PROJECT_ID)))
-    monkeypatch.setattr(simulations, "_resolve_project", resolver)
-    return resolver
+def projects(respx_mock: MockRouter) -> Any:
+    """Mock a project name lookup that finds PROJECT_ID. Return the route."""
+    return respx_mock.get(PROJECTS_URL).mock(return_value=httpx.Response(200, json=_projects_body(PROJECT_ID)))
 
 
 @pytest.fixture
@@ -479,9 +512,9 @@ class TestStartRun:
         with pytest.raises(InvalidResponseError, match="project or scenario ID does not match"):
             simulations.start_run(project_id=PROJECT_ID, scenario_id=SCENARIO_ID)
 
-    def test_ids_of_any_uuid_version_are_accepted(self, respx_mock: MockRouter) -> None:
-        # Given: version 1 IDs for the project, the scenario, the run and the session
-        project_id, scenario_id, run_id, session_id = uuid1(), uuid1(), uuid1(), uuid1()
+    def test_run_and_session_ids_of_any_uuid_version_are_accepted(self, respx_mock: MockRouter) -> None:
+        # Given: version 4 project and scenario IDs, and version 1 run and session IDs
+        project_id, scenario_id, run_id, session_id = uuid4(), uuid4(), uuid1(), uuid1()
         runs_url = f"{BASE_URL}/projects/{project_id}/scenarios/{scenario_id}/runs"
         respx_mock.post(runs_url).mock(
             return_value=httpx.Response(
@@ -491,14 +524,56 @@ class TestStartRun:
         respx_mock.post(f"{runs_url}/{run_id}/sessions").mock(
             return_value=httpx.Response(200, json={"simulation_session_id": str(session_id)})
         )
+        respx_mock.post(f"{runs_url}/{run_id}/sessions/{session_id}/messages").mock(
+            return_value=httpx.Response(200, json=_message_body())
+        )
 
-        # When: a run and a session start
+        # When: a run and a session start, and the session generates a message
         run = simulations.start_run(project_id=str(project_id), scenario_id=scenario_id)
         session = simulations.start_session(run)
+        simulations.generate_message(session, messages=[])
 
         # Then: the SDK sends and returns each ID unchanged
         assert (run.project_id, run.scenario_id, run.simulation_run_id) == (project_id, scenario_id, run_id)
         assert session.simulation_session_id == session_id
+
+    def test_project_id_from_environment_must_be_version_4(
+        self, respx_mock: MockRouter, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        # Given: a version 1 SPLUNK_AO_PROJECT_ID, and the requests sent so far
+        monkeypatch.setenv("SPLUNK_AO_PROJECT_ID", str(uuid1()))
+        sent_before = len(respx_mock.calls)
+
+        # When / Then: the run fails locally, without a request
+        with pytest.raises(ValueError, match="SPLUNK_AO_PROJECT_ID must be a version 4 UUID"):
+            simulations.start_run(scenario_id=SCENARIO_ID)
+        assert len(respx_mock.calls) == sent_before
+
+    @pytest.mark.parametrize("field", ["project_id", "scenario_id"])
+    @pytest.mark.parametrize(
+        "call",
+        [
+            pytest.param(lambda run, session: simulations.start_session(run), id="start-session"),
+            pytest.param(
+                lambda run, session: simulations.generate_message(session, messages=[]), id="generate-message"
+            ),
+            pytest.param(
+                lambda run, session: simulations.simulate_tool_call(session, tool_name="ping"), id="simulate-tool-call"
+            ),
+        ],
+    )
+    def test_session_functions_require_version_4_project_and_scenario_ids(
+        self, respx_mock: MockRouter, field: str, call: Callable[[SimulationRun, SimulationSession], object]
+    ) -> None:
+        # Given: a run and a session whose project or scenario ID is a version 1 UUID, and the requests sent so far
+        run = RUN.model_copy(update={field: uuid1()})
+        session = SESSION.model_copy(update={field: uuid1()})
+        sent_before = len(respx_mock.calls)
+
+        # When / Then: the call fails locally, without a request
+        with pytest.raises(ValueError, match=f"{field} must be a version 4 UUID"):
+            call(run, session)
+        assert len(respx_mock.calls) == sent_before
 
     def test_start_run_defaults_to_local_and_omits_agent_version(self, respx_mock: MockRouter) -> None:
         # Given: a scenario
@@ -512,9 +587,7 @@ class TestStartRun:
         assert _sent_json(route, 0) == _sent_json(route, 1) == {"started_via": "local"}
         assert str(StartedVia.LOCAL) == "local"
 
-    def test_start_run_resolves_names_once_per_cache_ttl(
-        self, respx_mock: MockRouter, resolve_project: MagicMock
-    ) -> None:
+    def test_start_run_resolves_names_once_per_cache_ttl(self, respx_mock: MockRouter, projects: Any) -> None:
         # Given: a project and a scenario that exist by name
         query = _mock_names(respx_mock)
 
@@ -524,7 +597,8 @@ class TestStartRun:
 
         # Then: each name is resolved once, with a case-insensitive exact-match filter
         assert first.scenario_id == second.scenario_id == SCENARIO_ID
-        resolve_project.assert_called_once_with(None, "my-project")
+        assert projects.call_count == 1
+        assert dict(projects.calls.last.request.url.params) == {"project_name": "my-project", "type": "gen_ai"}
         assert query.call_count == 1
         assert _sent_json(query) == {
             "filters": [{"name": "name", "operator": "eq", "value": "Refund request", "case_sensitive": False}]
@@ -532,7 +606,7 @@ class TestStartRun:
         assert query.calls.last.request.url.params["limit"] == "2"
 
     def test_start_run_resolves_names_again_after_ttl(
-        self, respx_mock: MockRouter, resolve_project: MagicMock, monkeypatch: pytest.MonkeyPatch
+        self, respx_mock: MockRouter, projects: Any, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         # Given: cached names, and a clock at the end of the TTL
         query = _mock_names(respx_mock)
@@ -545,11 +619,11 @@ class TestStartRun:
         simulations.start_run(project_name="my-project", scenario_name="Refund request")
 
         # Then: both names are resolved again
-        assert resolve_project.call_count == 2
+        assert projects.call_count == 2
         assert query.call_count == 2
 
     def test_changed_ttl_applies_at_next_lookup(
-        self, respx_mock: MockRouter, resolve_project: MagicMock, monkeypatch: pytest.MonkeyPatch
+        self, respx_mock: MockRouter, projects: Any, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         # Given: names cached under the default TTL
         query = _mock_names(respx_mock)
@@ -560,12 +634,10 @@ class TestStartRun:
         simulations.start_run(project_name="my-project", scenario_name="Refund request")
 
         # Then: the cached entries no longer apply
-        assert resolve_project.call_count == 2
+        assert projects.call_count == 2
         assert query.call_count == 2
 
-    def test_stale_cached_scenario_is_evicted_and_retried_once(
-        self, respx_mock: MockRouter, resolve_project: MagicMock
-    ) -> None:
+    def test_stale_cached_scenario_is_evicted_and_retried_once(self, respx_mock: MockRouter, projects: Any) -> None:
         # Given: a cached scenario ID that the API no longer knows, because the scenario was recreated
         other_runs = _mock_stale_scenario(respx_mock)
         simulations.start_run(project_name="my-project", scenario_name="Refund request")
@@ -577,18 +649,16 @@ class TestStartRun:
         assert run.scenario_id == OTHER_SCENARIO_ID
         assert other_runs.call_count == 1
 
-    def test_stale_cached_project_on_scenario_query_is_evicted(
-        self, respx_mock: MockRouter, resolve_project: MagicMock
-    ) -> None:
+    def test_stale_cached_project_on_scenario_query_is_evicted(self, respx_mock: MockRouter, projects: Any) -> None:
         # Given: a cached project ID that the API no longer knows
-        other_runs = _mock_stale_project(respx_mock, resolve_project)
+        other_runs = _mock_stale_project(respx_mock, projects)
         simulations.start_run(project_name="my-project", scenario_name="Refund request")
 
         # When: a run starts for another scenario of the same project name
         run = simulations.start_run(project_name="my-project", scenario_name="Other")
 
         # Then: the project name is resolved again
-        assert resolve_project.call_count == 2
+        assert projects.call_count == 2
         assert run.project_id == OTHER_PROJECT_ID
         assert other_runs.call_count == 1
 
@@ -601,9 +671,7 @@ class TestStartRun:
             simulations.start_run(project_id=PROJECT_ID, scenario_id=SCENARIO_ID)
         assert route.call_count == 1
 
-    def test_unknown_scenario_name_raises_and_is_not_cached(
-        self, respx_mock: MockRouter, resolve_project: MagicMock
-    ) -> None:
+    def test_unknown_scenario_name_raises_and_is_not_cached(self, respx_mock: MockRouter, projects: Any) -> None:
         # Given: no scenario with the name
         query = respx_mock.post(QUERY_URL).mock(return_value=httpx.Response(200, json=_scenarios_body()))
 
@@ -625,7 +693,7 @@ class TestStartRun:
         ],
     )
     def test_scenario_query_contract_violations(
-        self, respx_mock: MockRouter, resolve_project: MagicMock, scenarios: tuple[tuple[UUID, str], ...], reason: str
+        self, respx_mock: MockRouter, projects: Any, scenarios: tuple[tuple[UUID, str], ...], reason: str
     ) -> None:
         # Given: a scenario query response that breaks the name filter contract
         respx_mock.post(QUERY_URL).mock(return_value=httpx.Response(200, json=_scenarios_body(*scenarios)))
@@ -635,7 +703,7 @@ class TestStartRun:
             simulations.start_run(project_name="my-project", scenario_name="Refund request")
 
     def test_start_run_uses_project_from_environment(
-        self, respx_mock: MockRouter, resolve_project: MagicMock, monkeypatch: pytest.MonkeyPatch
+        self, respx_mock: MockRouter, projects: Any, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         # Given: SPLUNK_AO_PROJECT_ID in the environment
         monkeypatch.setenv("SPLUNK_AO_PROJECT_ID", str(PROJECT_ID))
@@ -647,11 +715,9 @@ class TestStartRun:
         # Then: the environment project ID is used, without a name lookup
         assert run.project_id == PROJECT_ID
         assert route.call_count == 1
-        resolve_project.assert_not_called()
+        assert not projects.called
 
-    def test_start_run_uses_project_name_from_environment(
-        self, respx_mock: MockRouter, resolve_project: MagicMock
-    ) -> None:
+    def test_start_run_uses_project_name_from_environment(self, respx_mock: MockRouter, projects: Any) -> None:
         # Given: SPLUNK_AO_PROJECT=test-project from the test configuration
         respx_mock.post(RUNS_URL).mock(return_value=httpx.Response(200, json=_run_body()))
 
@@ -659,7 +725,8 @@ class TestStartRun:
         simulations.start_run(scenario_id=SCENARIO_ID)
 
         # Then: the environment project name is resolved
-        resolve_project.assert_called_once_with(None, "test-project")
+        assert projects.call_count == 1
+        assert projects.calls.last.request.url.params["project_name"] == "test-project"
 
     @pytest.mark.parametrize(("kwargs", "match"), INVALID_START_RUN_ARGUMENTS)
     def test_invalid_inputs_fail_before_any_request(
@@ -752,34 +819,51 @@ class TestErrorMapping:
         assert isinstance(raised.value, SplunkAOAPIError)
         assert raised.value.status_code == response.status_code
 
-    def test_validation_error_reports_location_and_message_only(self, respx_mock: MockRouter) -> None:
-        # Given: a 422 response that echoes the input
-        detail = [{"loc": ["body", "messages", 0, "role"], "msg": "Input should be 'user'", "input": "SECRET PROMPT"}]
-        respx_mock.post(MESSAGES_URL).mock(return_value=_error(422, detail=detail))
+    @pytest.mark.parametrize(("status_code", "body"), SENSITIVE_ERROR_BODIES)
+    def test_error_text_holds_no_field_of_the_body(
+        self, respx_mock: MockRouter, status_code: int, body: dict[str, Any]
+    ) -> None:
+        # Given: an error body whose fields echo private content
+        response = httpx.Response(status_code, json=body)
+        respx_mock.post(MESSAGES_URL).mock(return_value=response)
 
         # When: a message is generated
-        with pytest.raises(BadRequestError) as raised:
+        with pytest.raises(SplunkAOAPIError) as raised:
             simulations.generate_message(SESSION, messages=[])
 
-        # Then: the error text names the location and message, never the echoed input
-        assert "body.messages.0.role: Input should be 'user'" in str(raised.value)
-        assert "SECRET PROMPT" not in str(raised.value)
+        # Then: the error text holds SDK text only, and the error keeps the original bytes
+        assert "SECRET" not in str(raised.value)
+        assert raised.value.content == response.content
 
-    def test_error_text_never_holds_the_response_body(self, respx_mock: MockRouter) -> None:
-        # Given: an error body with user content outside the detail
-        respx_mock.post(RUNS_URL).mock(
-            return_value=httpx.Response(500, json={"detail": "boom", "echo": "SECRET PROMPT"})
-        )
+    def test_project_lookup_error_text_holds_no_field_of_the_body(self, respx_mock: MockRouter) -> None:
+        # Given: a project lookup that fails with private content in the body
+        response = httpx.Response(403, json={"detail": "SECRET DETAIL", "echo": "SECRET PROMPT"})
+        respx_mock.get(PROJECTS_URL).mock(return_value=response)
 
-        # When / Then: the error text omits the body, and the raw body stays available
-        with pytest.raises(ServerError) as raised:
-            simulations.start_run(project_id=PROJECT_ID, scenario_id=SCENARIO_ID)
-        assert "SECRET PROMPT" not in str(raised.value)
-        assert b"SECRET PROMPT" in raised.value.content
+        # When / Then: the error names the missing permission, holds no field of the body, and keeps the bytes
+        with pytest.raises(ForbiddenError, match=r"permission to read projects\. \(HTTP 403\)$") as raised:
+            simulations.start_run(project_name="my-project", scenario_id=SCENARIO_ID)
+        assert "SECRET" not in str(raised.value)
+        assert raised.value.content == response.content
 
-    def test_forbidden_scenario_query_names_read_permission(
-        self, respx_mock: MockRouter, resolve_project: MagicMock
-    ) -> None:
+    def test_unknown_project_name_raises_not_found(self, respx_mock: MockRouter) -> None:
+        # Given: a project lookup that finds no project
+        respx_mock.get(PROJECTS_URL).mock(return_value=httpx.Response(200, json=[]))
+
+        # When / Then: the run fails with the SDK's project-not-found error
+        with pytest.raises(NotFoundError, match='Project "my-project" not found'):
+            simulations.start_run(project_name="my-project", scenario_id=SCENARIO_ID)
+
+    def test_project_lookup_contract_violation(self, respx_mock: MockRouter) -> None:
+        # Given: a project lookup response with an ID that is not a UUID
+        respx_mock.get(PROJECTS_URL).mock(return_value=httpx.Response(200, json=[{"id": "SECRET"}]))
+
+        # When / Then: the lookup raises a contract error that names the location only
+        with pytest.raises(InvalidResponseError, match=r"/projects \(0\.id: uuid_parsing\)") as raised:
+            simulations.start_run(project_name="my-project", scenario_id=SCENARIO_ID)
+        assert "SECRET" not in str(raised.value)
+
+    def test_forbidden_scenario_query_names_read_permission(self, respx_mock: MockRouter, projects: Any) -> None:
         # Given: credentials without read access to scenarios
         respx_mock.post(QUERY_URL).mock(return_value=_error(403))
 
@@ -1187,7 +1271,7 @@ class TestSimulateToolCall:
 
 class TestAsync:
     @pytest.mark.asyncio
-    async def test_async_flow_matches_sync_flow(self, respx_mock: MockRouter, resolve_project: MagicMock) -> None:
+    async def test_async_flow_matches_sync_flow(self, respx_mock: MockRouter, projects: Any) -> None:
         # Given: a scenario by name, a session that is visible on the second request, and a simulated tool
         _mock_names(respx_mock)
         respx_mock.post(SESSIONS_URL).mock(
@@ -1212,10 +1296,10 @@ class TestAsync:
         assert generated.message.content == "Hi"
         assert messages_route.call_count == 2
         assert result == NumberToolResult(return_type="number", return_value=1)
-        resolve_project.assert_called_once_with(None, "my-project")
+        assert projects.call_count == 1
 
     @pytest.mark.asyncio
-    async def test_async_names_are_cached(self, respx_mock: MockRouter, resolve_project: MagicMock) -> None:
+    async def test_async_names_are_cached(self, respx_mock: MockRouter, projects: Any) -> None:
         # Given: a project and a scenario that exist by name
         query = _mock_names(respx_mock)
 
@@ -1224,13 +1308,11 @@ class TestAsync:
         await simulations.async_start_run(project_name="my-project", scenario_name="refund REQUEST")
 
         # Then: each name is resolved once
-        resolve_project.assert_called_once()
+        assert projects.call_count == 1
         assert query.call_count == 1
 
     @pytest.mark.asyncio
-    async def test_async_stale_scenario_is_retried_once(
-        self, respx_mock: MockRouter, resolve_project: MagicMock
-    ) -> None:
+    async def test_async_stale_scenario_is_retried_once(self, respx_mock: MockRouter, projects: Any) -> None:
         # Given: a cached scenario ID that the API no longer knows
         other_runs = _mock_stale_scenario(respx_mock)
         await simulations.async_start_run(project_name="my-project", scenario_name="Refund request")
@@ -1243,11 +1325,9 @@ class TestAsync:
         assert other_runs.call_count == 1
 
     @pytest.mark.asyncio
-    async def test_async_stale_project_is_retried_once(
-        self, respx_mock: MockRouter, resolve_project: MagicMock
-    ) -> None:
+    async def test_async_stale_project_is_retried_once(self, respx_mock: MockRouter, projects: Any) -> None:
         # Given: a cached project ID that the API no longer knows
-        other_runs = _mock_stale_project(respx_mock, resolve_project)
+        other_runs = _mock_stale_project(respx_mock, projects)
         await simulations.async_start_run(project_name="my-project", scenario_name="Refund request")
 
         # When: a run starts for another scenario of the same project name
@@ -1258,7 +1338,7 @@ class TestAsync:
         assert other_runs.call_count == 1
 
     @pytest.mark.asyncio
-    async def test_async_unknown_scenario_name_raises(self, respx_mock: MockRouter, resolve_project: MagicMock) -> None:
+    async def test_async_unknown_scenario_name_raises(self, respx_mock: MockRouter, projects: Any) -> None:
         # Given: no scenario with the name
         respx_mock.post(QUERY_URL).mock(return_value=httpx.Response(200, json=_scenarios_body()))
 
@@ -1335,11 +1415,11 @@ class TestAsync:
         detail = [{"loc": ["body", "tool_name"], "msg": "Field required", "input": "SECRET ARGUMENT"}]
         respx_mock.post(TOOL_CALLS_URL).mock(return_value=_error(422, detail=detail))
 
-        # When / Then: the error text omits the echoed input
-        with pytest.raises(BadRequestError) as raised:
+        # When / Then: the error text holds SDK text only
+        with pytest.raises(BadRequestError, match=r"rejected the request to \S+/tool_calls\.") as raised:
             await simulations.async_simulate_tool_call(SESSION, tool_name="ping")
-        assert "body.tool_name: Field required" in str(raised.value)
         assert "SECRET ARGUMENT" not in str(raised.value)
+        assert "tool_name" not in str(raised.value)
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize(("body", "match"), MESSAGE_CONTRACT_VIOLATIONS)
@@ -1440,11 +1520,7 @@ class TestAsync:
 
 class TestLogging:
     def test_debug_logs_cache_lookups_and_statuses(
-        self,
-        respx_mock: MockRouter,
-        resolve_project: MagicMock,
-        enable_galileo_logging: None,
-        caplog: pytest.LogCaptureFixture,
+        self, respx_mock: MockRouter, projects: Any, enable_galileo_logging: None, caplog: pytest.LogCaptureFixture
     ) -> None:
         # Given: a project and a scenario that exist by name
         _mock_names(respx_mock)
@@ -1457,6 +1533,7 @@ class TestLogging:
         # Then: the debug log shows each cache lookup and each response status
         assert [record.getMessage() for record in caplog.records if record.name == "splunk_ao.simulations"] == [
             "Simulation name cache miss for the project name.",
+            "Simulation API request to /projects returned HTTP 200.",
             "Simulation name cache miss for the scenario name.",
             "Simulation API request to /projects/{project_id}/scenarios/query returned HTTP 200.",
             "Simulation API request to /projects/{project_id}/scenarios/{scenario_id}/runs returned HTTP 200.",
@@ -1492,19 +1569,53 @@ class TestLogging:
 
 
 class TestCacheLifecycle:
-    def test_config_reset_clears_name_caches(self, respx_mock: MockRouter, resolve_project: MagicMock) -> None:
-        # Given: cached project and scenario names
+    def test_new_configuration_starts_with_empty_name_caches(self, respx_mock: MockRouter, projects: Any) -> None:
+        # Given: names cached for the active configuration
         _mock_names(respx_mock)
         simulations.start_run(project_name="my-project", scenario_name="Refund request")
-        host = str(SplunkAOConfig.get().api_client.host)
-        assert simulations._project_ids.get((host, "my-project")) == PROJECT_ID
+        first = SplunkAOConfig.get().api_client
+        assert simulations._name_caches(first).projects.get(("my-project",)) == PROJECT_ID
 
-        # When: the SDK configuration is reset
-        SplunkAOConfig.get().reset()
+        # When: SplunkAOConfig.get(**kwargs) builds a configuration with other credentials, without reset()
+        with fast_config_validation():
+            second = SplunkAOConfig.get(console_url="http://fake.test:8088", api_key="api-other-key").api_client
 
-        # Then: no cached name survives the reset
-        assert simulations._project_ids.get((host, "my-project")) is None
-        assert simulations._scenario_ids.get((host, str(PROJECT_ID), "refund request")) is None
+        # Then: the new client has empty caches, and the old client keeps its own
+        assert second is not first
+        assert simulations._name_caches(second).projects.get(("my-project",)) is None
+        assert simulations._name_caches(second).scenarios.get((str(PROJECT_ID), "refund request")) is None
+        assert simulations._name_caches(first).projects.get(("my-project",)) == PROJECT_ID
+
+    def test_credentials_on_one_host_do_not_share_cached_names(
+        self, respx_mock: MockRouter, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        # Given: two O11y credential sets on one host, each with its own project named "my-project"
+        host = "https://api.lab0.observability.splunkcloud.com"
+        clients = {
+            token: O11yApiClient(host=host, o11y_token=SecretStr(token), jwt_token=SecretStr(""))
+            for token in ("token-a", "token-b")
+        }
+        lookups: dict[str, Any] = {}
+        runs: dict[str, Any] = {}
+        for token, project_id in (("token-a", PROJECT_ID), ("token-b", OTHER_PROJECT_ID)):
+            lookups[token] = respx_mock.get(f"{host}/ao/api/projects", headers={"X-SF-Token": token}).mock(
+                return_value=httpx.Response(200, json=_projects_body(project_id))
+            )
+            runs[token] = respx_mock.post(
+                f"{host}/ao/api/projects/{project_id}/scenarios/{SCENARIO_ID}/runs", headers={"X-SF-Token": token}
+            ).mock(return_value=httpx.Response(200, json=_run_body(project_id=project_id)))
+        active = ["token-a"]
+        monkeypatch.setattr(simulations, "_api_client", lambda: clients[active[0]])
+
+        # When: each credential set starts a run for the same project name
+        first = simulations.start_run(project_name="my-project", scenario_id=SCENARIO_ID)
+        active[0] = "token-b"
+        second = simulations.start_run(project_name="my-project", scenario_id=SCENARIO_ID)
+
+        # Then: each credential set looks up the name and starts the run in its own project, with its own client
+        assert (first.project_id, second.project_id) == (PROJECT_ID, OTHER_PROJECT_ID)
+        assert [lookups[token].call_count for token in ("token-a", "token-b")] == [1, 1]
+        assert [runs[token].call_count for token in ("token-a", "token-b")] == [1, 1]
 
     def test_cache_evicts_least_recently_used_entry(self) -> None:
         # Given: a cache with room for two entries
@@ -1520,16 +1631,3 @@ class TestCacheLifecycle:
         assert cache.get(("b",)) is None
         assert cache.get(("a",)) == PROJECT_ID
         assert cache.get(("c",)) == RUN_ID
-
-    def test_cache_registers_reset_hook_on_first_store(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        # Given: no registered reset hooks
-        monkeypatch.setattr(sdk_config, "_reset_hooks", [])
-
-        # When: the cache is only read
-        simulations._project_ids.get(("host", "name"))
-
-        # Then: no hook is registered until a value is stored, and the hook is registered once
-        assert sdk_config._reset_hooks == []
-        simulations._project_ids.put(("host", "name"), PROJECT_ID)
-        simulations._scenario_ids.put(("host", "project", "name"), SCENARIO_ID)
-        assert sdk_config._reset_hooks == [simulations._clear_name_caches]

@@ -91,10 +91,10 @@ not the main API documentation contract.
 
 | Area | Stack and responsibility |
 |---|---|
-| `src/splunk_ao/` | Python 3.11–3.14, Pydantic v2, OpenTelemetry 1.38, `galileo-core` 4.x; public SDK |
+| `src/splunk_ao/` | Python 3.11–3.14, Pydantic v2, OpenTelemetry 1.45.2+, `galileo-core` 4.x; public SDK |
 | `tests/` | pytest 9, xdist, respx, socket blocking, timeout and coverage plugins |
 | `splunk-ao-a2a/` | Independently released native-OTel A2A instrumentation; uv/Hatch |
-| `splunk-ao-adk/` | Independently released Google ADK handler integration; uv/Hatch |
+| `splunk-ao-adk/` | Independently released Google ADK 2.14+ handler integration; uv/Hatch |
 | `splunk-ao-migration-tool/` | uv workspace; `splunk-ao-migrate` CLI built from `splunk_ao_migrate/pyproject.toml` |
 | `src/splunk_ao/resources/` | OpenAPI-generated transport client; never hand-edit |
 
@@ -110,7 +110,7 @@ CI supports Python 3.11–3.14; root CI also spans Linux, macOS, and Windows.
   (`projects.py`, `datasets.py`, `experiments.py`, and peers) implement procedural/service APIs. Preserve both.
 - `logger/`, `decorator.py`, `handlers/`, and `openai/` instrument applications. `otel.py` is the native OTel entry point.
 - `simulations.py` calls the simulation endpoints through generated `_get_kwargs()` and the configured `ApiClient`.
-  In-memory state that depends on configuration registers `config._register_reset_hook()` on first use, never at import.
+  In-memory state that depends on configuration lives in the `ApiClient` instance (`_sdk_state`), not in globals.
 - `exporter/` owns deployment-aware OTLP export, span normalization, lifecycle, and diagnostics.
 - `config.py` bridges selected `SPLUNK_AO_*` variables to legacy `GALILEO_*` inputs used by `galileo-core`.
 - `galileo-core` is an external dependency. Do not edit or vendor it here; adapt at this repository's boundary.
