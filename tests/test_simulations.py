@@ -9,6 +9,8 @@ from uuid import UUID, uuid1, uuid4
 
 import httpx
 import pytest
+from opentelemetry import baggage
+from opentelemetry import context as otel_context
 from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
@@ -770,6 +772,12 @@ class TestStartRun:
             pytest.param(
                 _run_body() | {"agent_stream_id": "invalid"}, "agent_stream_id", "uuid_parsing", id="invalid-id"
             ),
+            pytest.param(
+                _run_body() | {"agent_stream_id": str(uuid1())},
+                "agent_stream_id",
+                "uuid_version",
+                id="wrong-agent-stream-id-version",
+            ),
         ],
     )
     def test_response_contract_violations_raise_invalid_response(
@@ -928,6 +936,87 @@ class TestSessions:
             assert "gen_ai.conversation.id" not in ordinary.attributes
             assert "splunk_ao.simulation.run_id" not in ordinary.attributes
             assert "splunk_ao.simulation.scenario_id" not in ordinary.attributes
+
+    @pytest.mark.usefixtures("o11y_telemetry")
+    def test_nested_simulation_sessions_keep_sdk_traces_separate(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        # Given: two sessions for the same run and agent stream
+        nested = SESSION.model_copy(update={"simulation_session_id": uuid4()})
+        exporter = InMemorySpanExporter()
+        build_exporter = MagicMock(return_value=exporter)
+        monkeypatch.setattr(logger_module, "build_o11y_exporter", build_exporter)
+        monkeypatch.setattr(logger_module, "build_span_sink", build_span_sink)
+
+        @log(span_type="workflow")
+        def nested_agent() -> None:
+            pass
+
+        @log(span_type="workflow")
+        def outer_child() -> None:
+            pass
+
+        @log(span_type="workflow")
+        def outer_agent() -> None:
+            with simulations.session_context(SESSION):
+                outer_child()
+            with simulations.session_context(nested):
+                nested_agent()
+            outer_child()
+
+        # When: an agent starts work for a second session before it finishes the first
+        with simulations.session_context(SESSION):
+            outer_agent()
+
+        # Then: the sessions have independent trace roots and share the configured destination
+        routing = build_exporter.call_args.args[1]
+        assert routing.project_name == SESSION.project_name
+        assert routing.agent_stream_name == SESSION.agent_stream_name
+        assert build_exporter.call_count == 1
+        first_child, inner, last_child, outer = exporter.get_finished_spans()
+        assert inner.attributes["gen_ai.conversation.id"] == str(nested.simulation_session_id)
+        assert outer.attributes["gen_ai.conversation.id"] == str(SESSION_ID)
+        assert inner.context.trace_id != outer.context.trace_id
+        assert inner.parent is None
+        for child in (first_child, last_child):
+            assert child.parent == outer.context
+            assert child.attributes["gen_ai.conversation.id"] == str(SESSION_ID)
+
+    @pytest.mark.usefixtures("o11y_telemetry")
+    def test_nested_simulation_sessions_keep_native_traces_separate(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        # Given: two sessions and a native tracer configured independently of the SDK logger
+        for key in ("SPLUNK_AO_REALM", "SPLUNK_AO_O11Y_TOKEN", "SPLUNK_AO_O11Y_API_TOKEN", "SPLUNK_AO_O11Y_API_URL"):
+            monkeypatch.delenv(key, raising=False)
+        nested = SESSION.model_copy(update={"simulation_session_id": uuid4()})
+        exporter = InMemorySpanExporter()
+        provider = TracerProvider()
+        provider.add_span_processor(SplunkAOSpanProcessor(_exporter=exporter, SpanProcessor=SimpleSpanProcessor))
+        tracer = provider.get_tracer(__name__)
+
+        # When: a second session starts a span while the outer span is active
+        token = otel_context.attach(baggage.set_baggage("request-key", "example"))
+        try:
+            with tracer.start_as_current_span("caller"):
+                with simulations.session_context(SESSION), tracer.start_as_current_span("outer"):
+                    with simulations.session_context(SESSION), tracer.start_as_current_span("same_session"):
+                        pass
+                    with simulations.session_context(nested), tracer.start_as_current_span("inner"):
+                        assert baggage.get_baggage("request-key") == "example"
+                    with tracer.start_as_current_span("continued"):
+                        pass
+        finally:
+            otel_context.detach(token)
+            provider.shutdown()
+
+        # Then: only the span for the different session starts a new trace
+        spans = {span.name: span for span in exporter.get_finished_spans()}
+        outer, inner = spans["outer"], spans["inner"]
+        assert inner.attributes["gen_ai.conversation.id"] == str(nested.simulation_session_id)
+        assert outer.attributes["gen_ai.conversation.id"] == str(SESSION_ID)
+        assert inner.context.trace_id != outer.context.trace_id
+        assert inner.parent is None
+        assert outer.parent == spans["caller"].context
+        assert spans["same_session"].parent == outer.context
+        assert spans["continued"].parent == outer.context
+        assert spans["continued"].attributes["gen_ai.conversation.id"] == str(SESSION_ID)
 
     @pytest.mark.asyncio
     @pytest.mark.usefixtures("o11y_telemetry")

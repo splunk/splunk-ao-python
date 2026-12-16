@@ -39,7 +39,17 @@ from typing import Annotated, Any, NoReturn, TypeVar
 from uuid import UUID
 
 import httpx
-from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictStr, TypeAdapter, ValidationError, field_validator
+from pydantic import (
+    UUID4,
+    BaseModel,
+    ConfigDict,
+    Field,
+    StrictBool,
+    StrictStr,
+    TypeAdapter,
+    ValidationError,
+    field_validator,
+)
 from pydantic_core import PydanticCustomError
 
 from galileo_core.helpers.api_client import ApiClient
@@ -182,6 +192,8 @@ _MESSAGES_ADAPTER: TypeAdapter[list[CoreMessage]] = TypeAdapter(list[CoreMessage
 
 class _RunStartWire(SimulationRun):
     model_config = ConfigDict(extra="ignore")
+
+    agent_stream_id: UUID4
 
 
 class _SessionStartWire(BaseModel):
@@ -1118,8 +1130,8 @@ def session_context(session: SimulationSession, /) -> Iterator[None]:
     """Route SDK logger spans to the scenario's agent stream for one session.
 
     The SDK logger and Splunk AO span processor add the session, simulation run, and scenario IDs to spans
-    started in the block. The span processor uses its configured export destination. The previous logging
-    context is restored on exit.
+    started in the block. The span processor uses its configured export destination. Nested sessions with
+    different IDs use independent active trace contexts. The previous logging context is restored on exit.
 
     Parameters
     ----------
