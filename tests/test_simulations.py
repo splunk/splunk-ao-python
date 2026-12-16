@@ -18,7 +18,7 @@ from pydantic import SecretStr, ValidationError
 from respx import MockRouter
 from test_support.config import fast_config_validation
 
-from splunk_ao import log, simulations, splunk_ao_context
+from splunk_ao import get_agent_control_target, log, simulations, splunk_ao_context
 from splunk_ao.config import O11yApiClient, SplunkAOConfig
 from splunk_ao.exceptions import (
     AuthenticationError,
@@ -923,11 +923,12 @@ class TestSessions:
         finally:
             provider.shutdown()
 
-        # Then: the logger uses the scenario names and both paths tag only the first operation
-        routing = build_exporter.call_args.args[1]
-        assert routing.project_name == SESSION.project_name
-        assert routing.agent_stream_name == SESSION.agent_stream_name
-        assert build_exporter.call_count == 1
+        # Then: the simulation routes by ID and both paths tag only the first operation
+        simulation_call, ordinary_call = build_exporter.call_args_list
+        assert simulation_call.args[1].project_id == str(SESSION.project_id)
+        assert simulation_call.args[1].agent_stream_id == str(SESSION.agent_stream_id)
+        assert ordinary_call.args[1].project_name == SESSION.project_name
+        assert ordinary_call.args[1].agent_stream_name == SESSION.agent_stream_name
         for exporter in (sdk_exporter, processor_exporter):
             simulated, ordinary = exporter.get_finished_spans()
             assert simulated.attributes["gen_ai.conversation.id"] == str(SESSION_ID)
@@ -936,6 +937,89 @@ class TestSessions:
             assert "gen_ai.conversation.id" not in ordinary.attributes
             assert "splunk_ao.simulation.run_id" not in ordinary.attributes
             assert "splunk_ao.simulation.scenario_id" not in ordinary.attributes
+
+    @pytest.mark.parametrize("deployment", ("standalone", "o11y"))
+    @pytest.mark.parametrize("rename", (False, True), ids=("duplicate-names", "renamed-destination"))
+    def test_session_context_uses_destination_ids(
+        self, monkeypatch: pytest.MonkeyPatch, request: pytest.FixtureRequest, deployment: str, rename: bool
+    ) -> None:
+        # Given: a renamed destination or a second destination with the same display names
+        destination = (
+            {"project_name": "Renamed project", "agent_stream_name": "Renamed stream"}
+            if rename
+            else {"project_id": uuid4(), "agent_stream_id": uuid4()}
+        )
+        second = SESSION.model_copy(update={"simulation_session_id": uuid4(), **destination})
+        first_exporter = InMemorySpanExporter()
+        second_exporter = InMemorySpanExporter()
+        exporter_factory = MagicMock(side_effect=[first_exporter, second_exporter])
+        if deployment == "o11y":
+            request.getfixturevalue("o11y_telemetry")
+        build_name = f"build_{deployment}_exporter"
+        build_exporter = getattr(logger_module, build_name)
+        monkeypatch.setattr(logger_module, build_name, partial(build_exporter, _exporter_factory=exporter_factory))
+        monkeypatch.setattr(logger_module, "build_span_sink", build_span_sink)
+
+        @log(span_type="workflow")
+        def answer() -> None:
+            pass
+
+        # When: both sessions run
+        for session in (SESSION, second):
+            with simulations.session_context(session):
+                assert splunk_ao_context.get_current_project() == session.project_name
+                assert splunk_ao_context.get_current_agent_stream() == session.agent_stream_name
+                answer()
+
+        # Then: exporter reuse follows the destination IDs
+        assert exporter_factory.call_count == (1 if rename else 2)
+        second_destination = first_exporter if rename else second_exporter
+        first_span = first_exporter.get_finished_spans()[0]
+        second_span = second_destination.get_finished_spans()[-1]
+        for span, session in ((first_span, SESSION), (second_span, second)):
+            assert span.attributes["gen_ai.conversation.id"] == str(session.simulation_session_id)
+            assert span.resource.attributes["splunk_ao.project.id"] == str(session.project_id)
+            assert span.resource.attributes["splunk_ao.logstream.id"] == str(session.agent_stream_id)
+        for call, session in zip(
+            exporter_factory.call_args_list, (SESSION,) if rename else (SESSION, second), strict=True
+        ):
+            assert call.kwargs["headers"]["projectid"] == str(session.project_id)
+            assert call.kwargs["headers"]["logstreamid"] == str(session.agent_stream_id)
+
+    @pytest.mark.usefixtures("o11y_telemetry")
+    def test_session_context_preserves_explicit_logger_routing(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        # Given: an exporter for each requested logger destination
+        monkeypatch.setattr(logger_module, "build_o11y_exporter", lambda *_: InMemorySpanExporter())
+
+        # When: callers request their own routing inside a simulation
+        with simulations.session_context(SESSION):
+            default = splunk_ao_context.get_logger_instance()
+            explicit = splunk_ao_context.get_logger_instance(project="Explicit", agent_stream="explicit-stream")
+            with splunk_ao_context(project="Scoped", agent_stream="scoped-stream"):
+                scoped = splunk_ao_context.get_logger_instance()
+            restored = splunk_ao_context.get_logger_instance()
+
+        # Then: explicit routes take precedence and the session's default route is restored
+        assert (default.project_id, default.agent_stream_id) == (str(SESSION.project_id), str(SESSION.agent_stream_id))
+        assert (explicit.project_name, explicit.agent_stream_name) == ("Explicit", "explicit-stream")
+        assert (scoped.project_name, scoped.agent_stream_name) == ("Scoped", "scoped-stream")
+        assert restored is default
+
+    def test_session_context_resolves_agent_control_target_without_a_logger(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        # Given: no environment override for the Agent Control target
+        monkeypatch.delenv("SPLUNK_AO_AGENT_STREAM_ID", raising=False)
+        monkeypatch.delenv("SPLUNK_AO_LOG_STREAM_ID", raising=False)
+
+        # When: Agent Control resolves the destination within the session
+        with simulations.session_context(SESSION):
+            default = get_agent_control_target()
+            override = get_agent_control_target(agent_stream_id=str(OTHER_PROJECT_ID))
+
+        # Then: the session IDs are available before logger creation and explicit IDs still take precedence
+        assert (default.project_id, default.target_id) == (str(SESSION.project_id), str(SESSION.agent_stream_id))
+        assert override.target_id == str(OTHER_PROJECT_ID)
 
     @pytest.mark.usefixtures("o11y_telemetry")
     def test_nested_simulation_sessions_keep_sdk_traces_separate(self, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -968,8 +1052,8 @@ class TestSessions:
 
         # Then: the sessions have independent trace roots and share the configured destination
         routing = build_exporter.call_args.args[1]
-        assert routing.project_name == SESSION.project_name
-        assert routing.agent_stream_name == SESSION.agent_stream_name
+        assert routing.project_id == str(SESSION.project_id)
+        assert routing.agent_stream_id == str(SESSION.agent_stream_id)
         assert build_exporter.call_count == 1
         first_child, inner, last_child, outer = exporter.get_finished_spans()
         assert inner.attributes["gen_ai.conversation.id"] == str(nested.simulation_session_id)

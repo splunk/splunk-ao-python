@@ -13,7 +13,7 @@ import threading
 from dataclasses import dataclass
 from uuid import UUID
 
-from splunk_ao.decorator import splunk_ao_context
+from splunk_ao.decorator import _get_active_simulation_session, splunk_ao_context
 from splunk_ao.utils.env_helpers import _get_agent_stream_or_default, _get_project_or_default
 from splunk_ao.utils.singleton import SplunkAOLoggerSingleton
 
@@ -61,7 +61,7 @@ def get_agent_control_target(
     1. Explicit ``target_id``.
     2. Explicit ``agent_stream_id`` for ``log_stream`` targets.
     3. ``SPLUNK_AO_AGENT_STREAM_ID`` for ``log_stream`` targets.
-    4. An already-initialized ``splunk_ao_context`` logger.
+    4. The active simulation session or an already-initialized ``splunk_ao_context`` logger.
 
     This helper does not resolve agent stream names over the network. If only an
     agent stream name is available, resolve it with the Splunk AO SDK first and pass
@@ -102,6 +102,14 @@ def get_agent_control_target(
         _validate_uuid(env_log_stream_id, "SPLUNK_AO_AGENT_STREAM_ID")
         return AgentControlTarget(
             target_type=LOG_STREAM_TARGET_TYPE, target_id=env_log_stream_id, project_id=resolved_project_id
+        )
+
+    session = _get_active_simulation_session()
+    if session is not None:
+        return AgentControlTarget(
+            target_type=LOG_STREAM_TARGET_TYPE,
+            target_id=str(session.agent_stream_id),
+            project_id=explicit_project_id or str(session.project_id),
         )
 
     context_target = _resolve_agent_stream_from_cached_context()

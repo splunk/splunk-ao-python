@@ -1127,7 +1127,7 @@ async def async_start_run(
 
 @contextmanager
 def session_context(session: SimulationSession, /) -> Iterator[None]:
-    """Route SDK logger spans to the scenario's agent stream for one session.
+    """Route SDK logger spans using the session's project and agent stream IDs.
 
     The SDK logger and Splunk AO span processor add the session, simulation run, and scenario IDs to spans
     started in the block. The span processor uses its configured export destination. Nested sessions with
@@ -1139,12 +1139,7 @@ def session_context(session: SimulationSession, /) -> Iterator[None]:
         The session returned by :func:`start_session` or :func:`async_start_session`.
     """
     _require_instance(session, SimulationSession, "session")
-    with (
-        _simulation_logging_context(
-            session.project_name, session.agent_stream_name, str(session.simulation_session_id)
-        ),
-        simulation_span_context(session.simulation_run_id, session.scenario_id),
-    ):
+    with _simulation_logging_context(session), simulation_span_context(session.simulation_run_id, session.scenario_id):
         yield
 
 
