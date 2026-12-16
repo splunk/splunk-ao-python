@@ -41,6 +41,8 @@ class Model:
         input_modalities (list[ContentModality] | Unset): Input modalities that the model can accept.
         alternative_names (list[str] | Unset): Alternative names for the model, used for matching with various current,
             versioned or legacy names.
+        exact_alternative_names (list[str] | Unset): Alternative identifiers that match only the complete identifier,
+            without substring fallback.
         input_token_limit (int | None | Unset):
         output_token_limit (int | None | Unset):
         token_limit (int | None | Unset):
@@ -74,6 +76,7 @@ class Model:
     system_supported: bool | Unset = False
     input_modalities: list[ContentModality] | Unset = UNSET
     alternative_names: list[str] | Unset = UNSET
+    exact_alternative_names: list[str] | Unset = UNSET
     input_token_limit: int | None | Unset = UNSET
     output_token_limit: int | None | Unset = UNSET
     token_limit: int | None | Unset = UNSET
@@ -156,6 +159,10 @@ class Model:
         alternative_names: list[str] | Unset = UNSET
         if not isinstance(self.alternative_names, Unset):
             alternative_names = self.alternative_names
+
+        exact_alternative_names: list[str] | Unset = UNSET
+        if not isinstance(self.exact_alternative_names, Unset):
+            exact_alternative_names = self.exact_alternative_names
 
         input_token_limit: int | None | Unset
         if isinstance(self.input_token_limit, Unset):
@@ -250,6 +257,8 @@ class Model:
             field_dict["input_modalities"] = input_modalities
         if alternative_names is not UNSET:
             field_dict["alternative_names"] = alternative_names
+        if exact_alternative_names is not UNSET:
+            field_dict["exact_alternative_names"] = exact_alternative_names
         if input_token_limit is not UNSET:
             field_dict["input_token_limit"] = input_token_limit
         if output_token_limit is not UNSET:
@@ -386,6 +395,8 @@ class Model:
 
         alternative_names = cast(list[str], d.pop("alternative_names", UNSET))
 
+        exact_alternative_names = cast(list[str], d.pop("exact_alternative_names", UNSET))
+
         def _parse_input_token_limit(data: object) -> int | None | Unset:
             if data is None:
                 return data
@@ -507,6 +518,7 @@ class Model:
             system_supported=system_supported,
             input_modalities=input_modalities,
             alternative_names=alternative_names,
+            exact_alternative_names=exact_alternative_names,
             input_token_limit=input_token_limit,
             output_token_limit=output_token_limit,
             token_limit=token_limit,

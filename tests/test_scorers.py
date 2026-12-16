@@ -1,15 +1,22 @@
+import json
 import uuid
 from unittest.mock import ANY, Mock, patch
 
+import httpx
+import pytest
+from respx import MockRouter
+
+from splunk_ao.exceptions import ConflictError
 from splunk_ao.resources.models import (
     BaseScorerVersionResponse,
     ListScorersRequest,
     ListScorersResponse,
+    RunScorerSettingsResponse,
     ScorerTypeFilter,
     ScorerTypeFilterOperator,
     ScorerTypes,
 )
-from splunk_ao.scorers import Scorers
+from splunk_ao.scorers import Scorers, ScorerSettings
 
 
 def list_scorers_all():
@@ -212,3 +219,43 @@ def test_list_with_multiple_types(mock_list_scorers: Mock) -> None:
     assert isinstance(type_filter, ScorerTypeFilter)
     assert type_filter.operator == ScorerTypeFilterOperator.ONE_OF
     assert type_filter.value == [ScorerTypes.LLM, ScorerTypes.CODE]
+
+
+def test_scorer_settings_create_keeps_signals_setting(respx_mock: MockRouter) -> None:
+    # Given: an API that saves the scorer settings
+    project_id, run_id = str(uuid.uuid4()), str(uuid.uuid4())
+    route = respx_mock.post(f"http://fake.test:8088/projects/{project_id}/runs/{run_id}/scorer-settings").mock(
+        return_value=httpx.Response(200, json={"run_id": run_id, "scorers": []})
+    )
+
+    # When: scorer settings are created for a run
+    response = ScorerSettings().create(project_id=project_id, run_id=run_id, scorers=[])
+
+    # Then: the request omits the Signals flag, so the API keeps the current Signals setting
+    assert "signals_novelty_enabled" not in json.loads(route.calls.last.request.content)
+    assert isinstance(response, RunScorerSettingsResponse)
+    assert response.run_id == run_id
+
+
+@pytest.mark.parametrize(
+    "response",
+    [
+        pytest.param(
+            httpx.Response(409, json={"detail": "Finish saving the executable version."}), id="json-with-detail"
+        ),
+        pytest.param(httpx.Response(409, json={"message": "Stale settings revision."}), id="json-without-detail"),
+        pytest.param(httpx.Response(409, text="<html>Conflict</html>"), id="not-json"),
+    ],
+)
+def test_scorer_settings_create_raises_on_conflict(respx_mock: MockRouter, response: httpx.Response) -> None:
+    # Given: an API that rejects the settings with HTTP 409
+    project_id, run_id = str(uuid.uuid4()), str(uuid.uuid4())
+    respx_mock.post(f"http://fake.test:8088/projects/{project_id}/runs/{run_id}/scorer-settings").mock(
+        return_value=response
+    )
+
+    # When / Then: the conflict raises ConflictError, which keeps the original response body
+    with pytest.raises(ConflictError) as raised:
+        ScorerSettings().create(project_id=project_id, run_id=run_id, scorers=[])
+    assert raised.value.status_code == 409
+    assert raised.value.content == response.content

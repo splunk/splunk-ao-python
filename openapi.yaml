@@ -7108,6 +7108,124 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+  /crosslink/lookup:
+    get:
+      tags:
+        - trace
+      summary: Get Crosslink
+      description: Resolve APM-supplied OTel identifiers to the AO deep link for that
+        trace or span.
+      operationId: get_crosslink_crosslink_lookup_get
+      security:
+        - APIKeyHeader: []
+        - ClassicAPIKeyHeader: []
+        - OAuth2PasswordBearer: []
+        - HTTPBasic: []
+      parameters:
+        - name: org_id
+          in: query
+          required: true
+          schema:
+            type: integer
+            maximum: 9223372036854775807
+            minimum: -9223372036854775808
+            description: O11y org ID (int64), encoded and matched against organizations.external_id.
+            title: Org Id
+          description: O11y org ID (int64), encoded and matched against organizations.external_id.
+        - name: start_time
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date-time
+            description: 'The target record''s own start time: the span''s own start
+              for a span link, or its root span''s start for a trace link. Narrows
+              the ClickHouse lookup to a point query.'
+            title: Start Time
+          description: 'The target record''s own start time: the span''s own start
+            for a span link, or its root span''s start for a trace link. Narrows the
+            ClickHouse lookup to a point query.'
+        - name: trace_id
+          in: query
+          required: false
+          schema:
+            anyOf:
+              - type: string
+                pattern: ^[0-9a-f]{32}$
+              - type: 'null'
+            description: OTel trace ID (32-char hex). Resolves the trace node.
+            title: Trace Id
+          description: OTel trace ID (32-char hex). Resolves the trace node.
+        - name: span_id
+          in: query
+          required: false
+          schema:
+            anyOf:
+              - type: string
+                pattern: ^[0-9a-f]{16}$
+              - type: 'null'
+            description: OTel span ID (16-char hex). Resolves the span node.
+            title: Span Id
+          description: OTel span ID (16-char hex). Resolves the span node.
+        - name: ao_project_id
+          in: query
+          required: false
+          schema:
+            anyOf:
+              - type: string
+                format: uuid4
+              - type: 'null'
+            description: AO project ID, when APM already has it.
+            title: Ao Project Id
+          description: AO project ID, when APM already has it.
+        - name: ao_project_name
+          in: query
+          required: false
+          schema:
+            anyOf:
+              - type: string
+                minLength: 1
+                maxLength: 255
+              - type: 'null'
+            description: AO project name, when APM has a name but not an ID.
+            title: Ao Project Name
+          description: AO project name, when APM has a name but not an ID.
+        - name: ao_logstream_id
+          in: query
+          required: false
+          schema:
+            anyOf:
+              - type: string
+                format: uuid4
+              - type: 'null'
+            description: AO log stream ID, when APM already has it.
+            title: Ao Logstream Id
+          description: AO log stream ID, when APM already has it.
+        - name: ao_logstream_name
+          in: query
+          required: false
+          schema:
+            anyOf:
+              - type: string
+                minLength: 1
+                maxLength: 255
+              - type: 'null'
+            description: AO log stream name, when APM has a name but not an ID.
+            title: Ao Logstream Name
+          description: AO log stream name, when APM has a name but not an ID.
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CrosslinkLookupResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
   /integrations:
     get:
       tags:
@@ -8108,6 +8226,7 @@ paths:
                       input_modalities:
                         - text
                       alternative_names: []
+                      exact_alternative_names: []
                       token_limit: 4000
                       cost_by: tokens
                       is_chat: false
@@ -11357,6 +11476,286 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/RunScorerSettingsResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /projects/{project_id}/scenarios/query:
+    post:
+      tags:
+        - scenarios
+      summary: Query Scenarios
+      description: List the project's scenarios, with filters, sort and pagination.
+      operationId: query_scenarios_projects__project_id__scenarios_query_post
+      security:
+        - APIKeyHeader: []
+        - ClassicAPIKeyHeader: []
+        - OAuth2PasswordBearer: []
+        - HTTPBasic: []
+      parameters:
+        - name: project_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid4
+            title: Project Id
+        - name: starting_token
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+            title: Starting Token
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            maximum: 1000
+            minimum: 1
+            default: 100
+            title: Limit
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ListScenarioParams'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListScenarioResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /projects/{project_id}/scenarios/{scenario_id}/runs:
+    post:
+      tags:
+        - scenario_runs
+      summary: Start Scenario Run
+      description: 'Start a simulation run of the scenario.
+
+
+        The run executes a snapshot of the scenario as it is now. The response gives
+        the number of actor briefs in that
+
+        snapshot.'
+      operationId: start_scenario_run_projects__project_id__scenarios__scenario_id__runs_post
+      security:
+        - APIKeyHeader: []
+        - ClassicAPIKeyHeader: []
+        - OAuth2PasswordBearer: []
+        - HTTPBasic: []
+      parameters:
+        - name: project_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid4
+            title: Project Id
+        - name: scenario_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid4
+            title: Scenario Id
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ScenarioRunStartRequest'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScenarioRunStartResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /projects/{project_id}/scenarios/{scenario_id}/runs/{run_id}/sessions:
+    post:
+      tags:
+        - simulation_sessions
+      summary: Start Simulation Session
+      description: 'Start a session of a simulation run.
+
+
+        The server picks the actor brief that the session plays: the run''s briefs
+        in turn, in snapshot order. So a client
+
+        that starts one session for each of the run''s N briefs plays each brief once.'
+      operationId: start_simulation_session_projects__project_id__scenarios__scenario_id__runs__run_id__sessions_post
+      security:
+        - APIKeyHeader: []
+        - ClassicAPIKeyHeader: []
+        - OAuth2PasswordBearer: []
+        - HTTPBasic: []
+      parameters:
+        - name: project_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid4
+            title: Project Id
+        - name: scenario_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid4
+            title: Scenario Id
+        - name: run_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+            title: Run Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SimulationSessionStartResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /projects/{project_id}/scenarios/{scenario_id}/runs/{run_id}/sessions/{session_id}/messages:
+    post:
+      tags:
+        - simulation_sessions
+      summary: Generate Simulation Message
+      description: Generate the actor's next message in a session, and say whether
+        the conversation has ended.
+      operationId: generate_simulation_message_projects__project_id__scenarios__scenario_id__runs__run_id__sessions__session_id__messages_post
+      security:
+        - APIKeyHeader: []
+        - ClassicAPIKeyHeader: []
+        - OAuth2PasswordBearer: []
+        - HTTPBasic: []
+      parameters:
+        - name: project_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid4
+            title: Project Id
+        - name: scenario_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid4
+            title: Scenario Id
+        - name: run_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+            title: Run Id
+        - name: session_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+            title: Session Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SimulationMessageGenerateRequest'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SimulationMessageGenerateResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /projects/{project_id}/scenarios/{scenario_id}/runs/{run_id}/sessions/{session_id}/tool_calls:
+    post:
+      tags:
+        - simulation_sessions
+      summary: Simulate Tool Call
+      description: Simulate the output of a tool call in a session.
+      operationId: simulate_tool_call_projects__project_id__scenarios__scenario_id__runs__run_id__sessions__session_id__tool_calls_post
+      security:
+        - APIKeyHeader: []
+        - ClassicAPIKeyHeader: []
+        - OAuth2PasswordBearer: []
+        - HTTPBasic: []
+      parameters:
+        - name: project_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid4
+            title: Project Id
+        - name: scenario_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid4
+            title: Scenario Id
+        - name: run_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+            title: Run Id
+        - name: session_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+            title: Session Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SimulationToolCallSimulateRequest'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SimulationToolCallSimulateResponse'
         '422':
           description: Validation Error
           content:
@@ -17111,6 +17510,19 @@ components:
         - available_tokens
         - exhausted
       title: CreditBalance
+    CrosslinkLookupResponse:
+      properties:
+        deep_link:
+          type: string
+          title: Deep Link
+          description: Absolute AO URL the caller renders as an href with no further
+            construction.
+      additionalProperties: false
+      type: object
+      required:
+        - deep_link
+      title: CrosslinkLookupResponse
+      description: The resolved AO deep link.
     CustomAuthenticationType:
       type: string
       enum:
@@ -30946,6 +31358,71 @@ components:
           title: Versions
       type: object
       title: ListPromptTemplateVersionResponse
+    ListScenarioParams:
+      properties:
+        filters:
+          items:
+            oneOf:
+              - $ref: '#/components/schemas/ScenarioNameFilter'
+              - $ref: '#/components/schemas/ScenarioAgentNameFilter'
+              - $ref: '#/components/schemas/ScenarioOriginFilter'
+            discriminator:
+              propertyName: name
+              mapping:
+                agent_name: '#/components/schemas/ScenarioAgentNameFilter'
+                name: '#/components/schemas/ScenarioNameFilter'
+                origin: '#/components/schemas/ScenarioOriginFilter'
+          type: array
+          maxItems: 20
+          title: Filters
+        sort:
+          anyOf:
+            - oneOf:
+                - $ref: '#/components/schemas/ScenarioNameSort'
+                - $ref: '#/components/schemas/ScenarioCreatedAtSort'
+                - $ref: '#/components/schemas/ScenarioUpdatedAtSort'
+              discriminator:
+                propertyName: name
+                mapping:
+                  created_at: '#/components/schemas/ScenarioCreatedAtSort'
+                  name: '#/components/schemas/ScenarioNameSort'
+                  updated_at: '#/components/schemas/ScenarioUpdatedAtSort'
+            - type: 'null'
+          title: Sort
+      type: object
+      title: ListScenarioParams
+      description: List body. All filters must match. Pagination comes from the query
+        string.
+    ListScenarioResponse:
+      properties:
+        starting_token:
+          type: integer
+          title: Starting Token
+          default: 0
+        limit:
+          type: integer
+          title: Limit
+          default: 100
+        paginated:
+          type: boolean
+          title: Paginated
+          default: false
+        next_starting_token:
+          anyOf:
+            - type: integer
+            - type: 'null'
+          title: Next Starting Token
+        scenarios:
+          items:
+            $ref: '#/components/schemas/ScenarioResponse'
+          type: array
+          title: Scenarios
+        total_count:
+          type: integer
+          title: Total Count
+          default: 0
+      type: object
+      title: ListScenarioResponse
     ListScorerVersionsResponse:
       properties:
         starting_token:
@@ -36797,6 +37274,13 @@ components:
           title: Alternative Names
           description: Alternative names for the model, used for matching with various
             current, versioned or legacy names.
+        exact_alternative_names:
+          items:
+            type: string
+          type: array
+          title: Exact Alternative Names
+          description: Alternative identifiers that match only the complete identifier,
+            without substring fallback.
         input_token_limit:
           anyOf:
             - type: integer
@@ -46859,6 +47343,578 @@ components:
       title: SavedEvaluatorReference
       description: A saved Evaluator and the optional exact version selected by its
         caller.
+    ScenarioActorMixEntry:
+      properties:
+        id:
+          type: string
+          format: uuid4
+          title: Id
+        actor_template_id:
+          type: string
+          format: uuid4
+          title: Actor Template Id
+        weight:
+          type: integer
+          maximum: 1000.0
+          minimum: 1.0
+          title: Weight
+      type: object
+      required:
+        - id
+        - actor_template_id
+        - weight
+      title: ScenarioActorMixEntry
+      description: One actor template and its weight. Its share of the briefs is its
+        weight over the sum of all weights.
+    ScenarioAgentNameFilter:
+      properties:
+        name:
+          type: string
+          const: agent_name
+          title: Name
+          default: agent_name
+        operator:
+          type: string
+          enum:
+            - eq
+            - ne
+            - contains
+            - regex
+            - one_of
+            - not_in
+          title: Operator
+        value:
+          anyOf:
+            - type: string
+            - items:
+                type: string
+              type: array
+          title: Value
+        case_sensitive:
+          type: boolean
+          title: Case Sensitive
+          default: true
+      type: object
+      required:
+        - operator
+        - value
+      title: ScenarioAgentNameFilter
+    ScenarioCreatedAtSort:
+      properties:
+        name:
+          type: string
+          const: created_at
+          title: Name
+          default: created_at
+        ascending:
+          type: boolean
+          title: Ascending
+          default: true
+        sort_type:
+          type: string
+          const: column
+          title: Sort Type
+          default: column
+      type: object
+      title: ScenarioCreatedAtSort
+    ScenarioEvaluationItem:
+      properties:
+        id:
+          type: string
+          format: uuid4
+          title: Id
+        evaluator_id:
+          type: string
+          format: uuid4
+          title: Evaluator Id
+        pass_threshold:
+          $ref: '#/components/schemas/ScenarioPassThreshold'
+          default: green
+        bar_percent:
+          type: number
+          maximum: 100.0
+          minimum: 50.0
+          title: Bar Percent
+          default: 95.0
+      type: object
+      required:
+        - id
+        - evaluator_id
+      title: ScenarioEvaluationItem
+      description: 'One evaluator that grades each session, and the share of sessions
+        it must pass for the run to pass.
+
+
+        A session passes when it passes every item. A run passes when every item reaches
+        its `bar_percent`.'
+    ScenarioFact:
+      properties:
+        id:
+          type: string
+          format: uuid4
+          title: Id
+        key:
+          type: string
+          maxLength: 128
+          minLength: 1
+          pattern: ^[A-Za-z_][A-Za-z0-9_]*$
+          title: Key
+        type:
+          $ref: '#/components/schemas/ScenarioFactType'
+        value:
+          anyOf:
+            - type: string
+              maxLength: 1000
+            - type: integer
+            - type: number
+            - type: boolean
+            - type: 'null'
+          title: Value
+        min:
+          anyOf:
+            - type: number
+            - type: 'null'
+          title: Min
+        max:
+          anyOf:
+            - type: number
+            - type: 'null'
+          title: Max
+        allowed_values:
+          anyOf:
+            - items:
+                type: string
+                maxLength: 256
+                minLength: 1
+              type: array
+              maxItems: 100
+              minItems: 1
+            - type: 'null'
+          title: Allowed Values
+      type: object
+      required:
+        - id
+        - key
+        - type
+      title: ScenarioFact
+      description: A template for one fact that the briefs hold. A fact has a fixed
+        value, or optional restrictions.
+    ScenarioFactType:
+      type: string
+      enum:
+        - boolean
+        - string
+        - number
+      title: ScenarioFactType
+    ScenarioGoal:
+      properties:
+        id:
+          type: string
+          format: uuid4
+          title: Id
+        name:
+          type: string
+          maxLength: 256
+          minLength: 1
+          title: Name
+        description:
+          anyOf:
+            - type: string
+              maxLength: 5000
+            - type: 'null'
+          title: Description
+        expected_behavior:
+          $ref: '#/components/schemas/ScenarioGoalBehavior'
+          default: handle
+      type: object
+      required:
+        - id
+        - name
+      title: ScenarioGoal
+      description: 'One thing that actors come to the agent for: a goal to achieve
+        or a request to refuse.'
+    ScenarioGoalBehavior:
+      type: string
+      enum:
+        - handle
+        - refuse
+      title: ScenarioGoalBehavior
+    ScenarioLimits:
+      properties:
+        max_turns:
+          type: integer
+          maximum: 30.0
+          minimum: 4.0
+          title: Max Turns
+      additionalProperties: false
+      type: object
+      required:
+        - max_turns
+      title: ScenarioLimits
+      description: Bounds on each simulated session.
+    ScenarioModelConfig:
+      properties:
+        integration_id:
+          type: string
+          format: uuid4
+          title: Integration Id
+        model:
+          type: string
+          maxLength: 256
+          minLength: 1
+          title: Model
+      additionalProperties: false
+      type: object
+      required:
+        - integration_id
+        - model
+      title: ScenarioModelConfig
+      description: The model that plays the actors and the simulated tools.
+    ScenarioNameFilter:
+      properties:
+        name:
+          type: string
+          const: name
+          title: Name
+          default: name
+        operator:
+          type: string
+          enum:
+            - eq
+            - ne
+            - contains
+            - regex
+            - one_of
+            - not_in
+          title: Operator
+        value:
+          anyOf:
+            - type: string
+            - items:
+                type: string
+              type: array
+          title: Value
+        case_sensitive:
+          type: boolean
+          title: Case Sensitive
+          default: true
+      type: object
+      required:
+        - operator
+        - value
+      title: ScenarioNameFilter
+    ScenarioNameSort:
+      properties:
+        name:
+          type: string
+          const: name
+          title: Name
+          default: name
+        ascending:
+          type: boolean
+          title: Ascending
+          default: true
+        sort_type:
+          type: string
+          const: column
+          title: Sort Type
+          default: column
+      type: object
+      title: ScenarioNameSort
+    ScenarioOrigin:
+      type: string
+      enum:
+        - manual
+        - yaml
+        - agent_intent
+      title: ScenarioOrigin
+    ScenarioOriginFilter:
+      properties:
+        name:
+          type: string
+          const: origin
+          title: Name
+          default: origin
+        operator:
+          type: string
+          enum:
+            - eq
+            - ne
+            - one_of
+            - not_in
+          title: Operator
+        value:
+          anyOf:
+            - type: string
+              description: Single enum value - specific options depend on the concrete
+                enum type used
+              example: ENUM_VALUE
+            - items:
+                type: string
+                example: ENUM_VALUE
+              type: array
+              description: Array of enum values
+              example:
+                - ENUM_VALUE_1
+                - ENUM_VALUE_2
+          title: Value
+      type: object
+      required:
+        - operator
+        - value
+      title: ScenarioOriginFilter
+    ScenarioPassThreshold:
+      type: string
+      enum:
+        - green
+        - yellow
+      title: ScenarioPassThreshold
+    ScenarioResponse:
+      properties:
+        id:
+          type: string
+          format: uuid4
+          title: Id
+        project_id:
+          type: string
+          format: uuid4
+          title: Project Id
+        name:
+          type: string
+          maxLength: 128
+          minLength: 1
+          title: Name
+        purpose:
+          type: string
+          maxLength: 5000
+          minLength: 1
+          title: Purpose
+        origin:
+          $ref: '#/components/schemas/ScenarioOrigin'
+        agent_name:
+          type: string
+          maxLength: 255
+          minLength: 1
+          pattern: ^[A-Za-z0-9][A-Za-z0-9._-]*$
+          title: Agent Name
+        agent_description:
+          anyOf:
+            - type: string
+              maxLength: 2000
+            - type: 'null'
+          title: Agent Description
+        agent_intent_id:
+          anyOf:
+            - type: string
+              format: uuid4
+            - type: 'null'
+          title: Agent Intent Id
+        user_context:
+          anyOf:
+            - type: string
+              maxLength: 5000
+            - type: 'null'
+          title: User Context
+        model:
+          $ref: '#/components/schemas/ScenarioModelConfig'
+        limits:
+          $ref: '#/components/schemas/ScenarioLimits'
+        goals:
+          items:
+            $ref: '#/components/schemas/ScenarioGoal'
+          type: array
+          title: Goals
+        actor_mix:
+          items:
+            $ref: '#/components/schemas/ScenarioActorMixEntry'
+          type: array
+          title: Actor Mix
+        facts:
+          items:
+            $ref: '#/components/schemas/ScenarioFact'
+          type: array
+          title: Facts
+        tools:
+          items:
+            $ref: '#/components/schemas/ScenarioSimulatedTool'
+          type: array
+          title: Tools
+        evaluation_items:
+          items:
+            $ref: '#/components/schemas/ScenarioEvaluationItem'
+          type: array
+          title: Evaluation Items
+        content_hash:
+          type: string
+          title: Content Hash
+        briefs_content_hash:
+          anyOf:
+            - type: string
+            - type: 'null'
+          title: Briefs Content Hash
+          description: The hash of the scenario snapshot that the last recorded brief
+            generation run used. Null until a run records one. It is a snapshot hash,
+            so do not compare it with content_hash.
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+        created_by:
+          anyOf:
+            - type: string
+              format: uuid4
+            - type: 'null'
+          title: Created By
+        created_by_user:
+          anyOf:
+            - $ref: '#/components/schemas/UserInfo'
+            - type: 'null'
+        updated_at:
+          type: string
+          format: date-time
+          title: Updated At
+        updated_by:
+          anyOf:
+            - type: string
+              format: uuid4
+            - type: 'null'
+          title: Updated By
+        updated_by_user:
+          anyOf:
+            - $ref: '#/components/schemas/UserInfo'
+            - type: 'null'
+      type: object
+      required:
+        - id
+        - project_id
+        - name
+        - purpose
+        - origin
+        - agent_name
+        - model
+        - limits
+        - content_hash
+        - created_at
+        - updated_at
+      title: ScenarioResponse
+      description: 'A scenario: one test of an agent, in a project.'
+    ScenarioRunStartRequest:
+      properties:
+        agent_version:
+          anyOf:
+            - type: string
+              maxLength: 128
+              minLength: 1
+            - type: 'null'
+          title: Agent Version
+        started_via:
+          $ref: '#/components/schemas/ScenarioRunStartedVia'
+          default: local
+      additionalProperties: false
+      type: object
+      title: ScenarioRunStartRequest
+      description: Start body. Every field is optional.
+    ScenarioRunStartResponse:
+      properties:
+        simulation_run_id:
+          type: string
+          format: uuid4
+          title: Simulation Run Id
+        actor_brief_count:
+          type: integer
+          title: Actor Brief Count
+      type: object
+      required:
+        - simulation_run_id
+        - actor_brief_count
+      title: ScenarioRunStartResponse
+    ScenarioRunStartedVia:
+      type: string
+      enum:
+        - local
+        - ci
+      title: ScenarioRunStartedVia
+    ScenarioSimulatedTool:
+      properties:
+        id:
+          type: string
+          format: uuid4
+          title: Id
+        name:
+          type: string
+          maxLength: 128
+          minLength: 1
+          title: Name
+        description:
+          type: string
+          maxLength: 5000
+          minLength: 1
+          title: Description
+        arguments_schema:
+          additionalProperties:
+            $ref: '#/components/schemas/pydantic__types__JsonValue'
+          type: object
+          title: Arguments Schema
+        response_format:
+          additionalProperties:
+            $ref: '#/components/schemas/pydantic__types__JsonValue'
+          type: object
+          title: Response Format
+        guidance:
+          anyOf:
+            - type: string
+              maxLength: 5000
+            - type: 'null'
+          title: Guidance
+        condition:
+          $ref: '#/components/schemas/ScenarioToolCondition'
+          default: none
+        condition_rate:
+          anyOf:
+            - $ref: '#/components/schemas/ScenarioToolConditionRate'
+            - type: 'null'
+      type: object
+      required:
+        - id
+        - name
+        - description
+      title: ScenarioSimulatedTool
+      description: A tool of the agent whose responses SAO supplies, and the failure
+        that SAO injects.
+    ScenarioToolCondition:
+      type: string
+      enum:
+        - none
+        - timeout
+        - error
+        - malformed
+        - slow
+      title: ScenarioToolCondition
+    ScenarioToolConditionRate:
+      type: string
+      enum:
+        - third
+        - half
+        - all
+      title: ScenarioToolConditionRate
+    ScenarioUpdatedAtSort:
+      properties:
+        name:
+          type: string
+          const: updated_at
+          title: Name
+          default: updated_at
+        ascending:
+          type: boolean
+          title: Ascending
+          default: true
+        sort_type:
+          type: string
+          const: column
+          title: Sort Type
+          default: column
+      type: object
+      title: ScenarioUpdatedAtSort
     ScoreAggregate:
       properties:
         feedback_type:
@@ -48668,6 +49724,136 @@ components:
         - project_id
         - project_name
       title: SessionCreateResponse
+    SimulationMessageGenerateRequest:
+      properties:
+        messages:
+          items:
+            $ref: '#/components/schemas/galileo_core__schemas__logging__llm__Message'
+          type: array
+          maxItems: 1000
+          title: Messages
+          description: The conversation so far. Empty for the first message.
+      additionalProperties: false
+      type: object
+      required:
+        - messages
+      title: SimulationMessageGenerateRequest
+    SimulationMessageGenerateResponse:
+      properties:
+        message:
+          $ref: '#/components/schemas/galileo_core__schemas__logging__llm__Message'
+        conversation_ended:
+          type: boolean
+          title: Conversation Ended
+      type: object
+      required:
+        - message
+        - conversation_ended
+      title: SimulationMessageGenerateResponse
+    SimulationSessionStartResponse:
+      properties:
+        simulation_session_id:
+          type: string
+          format: uuid4
+          title: Simulation Session Id
+      type: object
+      required:
+        - simulation_session_id
+      title: SimulationSessionStartResponse
+    SimulationToolCallBooleanResult:
+      properties:
+        return_type:
+          type: string
+          const: boolean
+          title: Return Type
+        return_value:
+          type: boolean
+          title: Return Value
+      type: object
+      required:
+        - return_type
+        - return_value
+      title: SimulationToolCallBooleanResult
+    SimulationToolCallNumberResult:
+      properties:
+        return_type:
+          type: string
+          const: number
+          title: Return Type
+        return_value:
+          anyOf:
+            - type: integer
+            - type: number
+          title: Return Value
+      type: object
+      required:
+        - return_type
+        - return_value
+      title: SimulationToolCallNumberResult
+    SimulationToolCallObjectResult:
+      properties:
+        return_type:
+          type: string
+          const: object
+          title: Return Type
+        return_value:
+          additionalProperties:
+            $ref: '#/components/schemas/pydantic__types__JsonValue'
+          type: object
+          title: Return Value
+      type: object
+      required:
+        - return_type
+        - return_value
+      title: SimulationToolCallObjectResult
+    SimulationToolCallSimulateRequest:
+      properties:
+        tool_name:
+          type: string
+          maxLength: 128
+          minLength: 1
+          title: Tool Name
+        arguments:
+          additionalProperties:
+            $ref: '#/components/schemas/pydantic__types__JsonValue'
+          type: object
+          title: Arguments
+      additionalProperties: false
+      type: object
+      required:
+        - tool_name
+      title: SimulationToolCallSimulateRequest
+    SimulationToolCallSimulateResponse:
+      oneOf:
+        - $ref: '#/components/schemas/SimulationToolCallStringResult'
+        - $ref: '#/components/schemas/SimulationToolCallBooleanResult'
+        - $ref: '#/components/schemas/SimulationToolCallNumberResult'
+        - $ref: '#/components/schemas/SimulationToolCallObjectResult'
+      title: SimulationToolCallSimulateResponse
+      description: The simulated output of a tool call. `return_type` names the type
+        of `return_value`.
+      discriminator:
+        propertyName: return_type
+        mapping:
+          boolean: '#/components/schemas/SimulationToolCallBooleanResult'
+          number: '#/components/schemas/SimulationToolCallNumberResult'
+          object: '#/components/schemas/SimulationToolCallObjectResult'
+          string: '#/components/schemas/SimulationToolCallStringResult'
+    SimulationToolCallStringResult:
+      properties:
+        return_type:
+          type: string
+          const: string
+          title: Return Type
+        return_value:
+          type: string
+          title: Return Value
+          description: A tool that returns lines of text returns one multi-line string.
+      type: object
+      required:
+        - return_type
+        - return_value
+      title: SimulationToolCallStringResult
     SpanInputSelection:
       properties:
         span_name:
@@ -52070,7 +53256,7 @@ components:
       required:
         - content
         - role
-      title: Message
+      title: MessageInput
     galileo_core__schemas__logging__llm__MessageRole:
       type: string
       enum:
