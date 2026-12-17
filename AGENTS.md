@@ -128,6 +128,8 @@ CI supports Python 3.11–3.14; root CI also spans Linux, macOS, and Windows.
   Use standard OTLP transport settings and keep AO credentials out of the receiver's request headers.
 - Project/Agent Stream selection is name XOR ID. Precedence is explicit argument, active context, environment, then
   deployment defaults. Routing must agree in OTLP headers and Resource attributes.
+- `simulations.session_context()` selects the scenario's project and stream for SDK logger spans. Capture run and
+  scenario attributes when the SDK logger or Splunk AO span processor starts a span.
 - `OTEL_RESOURCE_ATTRIBUTES` is not an SDK routing override. Remove reserved routing keys before merging it.
 - Configuration is stateful across `Configuration`, environment variables, and `SplunkAOConfig`; tests that change it
   must reset all affected state and singleton instances.

@@ -56,6 +56,7 @@ from types import TracebackType
 from typing import Any, TypeVar, cast, overload
 
 from opentelemetry import context as otel_context
+from opentelemetry import trace as otel_trace
 from typing_extensions import ParamSpec
 
 from galileo_core.schemas.logging.span import StepWithChildSpans, ToolSpan, WorkflowSpan
@@ -66,6 +67,7 @@ from splunk_ao.logger.logger import _otel_context_state
 from splunk_ao.schema.content_blocks import is_content_block_list
 from splunk_ao.schema.datasets import DatasetRecord
 from splunk_ao.schema.metrics import LocalMetricConfig
+from splunk_ao.schema.simulations import SimulationSession
 from splunk_ao.schema.trace import SPAN_TYPE
 from splunk_ao.session_context import (
     SessionSelection,
@@ -101,6 +103,9 @@ _trace_context: ContextVar[Trace | None] = ContextVar("trace_context", default=N
 _experiment_id_context: ContextVar[str | None] = ContextVar("experiment_id_context", default=None)
 _span_stack_context: ContextVar[list[WorkflowSpan] | None] = ContextVar("span_stack_context", default=None)
 _mode_context: ContextVar[LoggerModeType | None] = ContextVar("mode_context", default=None)
+_simulation_session_context: ContextVar[SimulationSession | None] = ContextVar(
+    "simulation_session_context", default=None
+)
 # Context variables for dataset fields (ground truth/reference output)
 # These allow setting ground truth data that will be attached to all spans
 # created within the context, enabling scorers that require reference output.
@@ -136,6 +141,60 @@ def _get_or_init_list(context_var: ContextVar, default_factory: Callable = list)
         value = default_factory()
         context_var.set(value)
     return value
+
+
+def _get_active_simulation_session() -> SimulationSession | None:
+    """Return the simulation session when the active logging context still selects it."""
+    session = _simulation_session_context.get()
+    if (
+        session is not None
+        and _project_context.get() == session.project_name
+        and _agent_stream_context.get() == session.agent_stream_name
+        and _experiment_id_context.get() is None
+        and get_session_selection() == str(session.simulation_session_id)
+    ):
+        return session
+    return None
+
+
+@contextmanager
+def _simulation_logging_context(session: SimulationSession) -> Generator[None, None, None]:
+    """Scope a simulation without changing shared logger session state."""
+    mode = _get_mode_or_default(None)
+    previous_session = _simulation_session_context.get()
+    destination = {"project_id": str(session.project_id), "agent_stream_id": str(session.agent_stream_id)}
+    with ExitStack() as restore:
+        restore.callback(_project_context.reset, _project_context.set(session.project_name))
+        restore.callback(_agent_stream_context.reset, _agent_stream_context.set(session.agent_stream_name))
+        restore.callback(_experiment_id_context.reset, _experiment_id_context.set(None))
+        restore.callback(_mode_context.reset, _mode_context.set(mode))
+        restore.callback(_simulation_session_context.reset, _simulation_session_context.set(session))
+        if previous_session is None or previous_session.simulation_session_id != session.simulation_session_id:
+            restore.callback(_trace_context.reset, _trace_context.set(None))
+            restore.callback(_span_stack_context.reset, _span_stack_context.set([]))
+            if previous_session is not None:
+                context = otel_trace.set_span_in_context(otel_trace.INVALID_SPAN)
+                restore.callback(otel_context.detach, otel_context.attach(context))
+                restore.callback(_otel_context_state.reset, _otel_context_state.set(None))
+                try:
+                    logger = SplunkAOLoggerSingleton().get_existing(**destination, mode=mode)
+                except ConfigurationError:
+                    logger = None
+                if logger is not None:
+                    # Isolate the proprietary parent without consuming the caller's OTel activation tokens.
+                    parent_context = logger._parent_context_var
+                    restore.callback(parent_context.reset, parent_context.set(None))
+        restore.callback(restore_session_selection, get_session_selection())
+        set_session_context(str(session.simulation_session_id))
+        try:
+            yield
+        finally:
+            try:
+                logger = SplunkAOLoggerSingleton().get_existing(**destination, mode=mode)
+                if logger is not None:
+                    logger.flush()
+            except Exception as error:
+                _logger.warning("Could not flush simulation spans: %s", type(error).__name__)
 
 
 class SplunkAODecorator:
@@ -196,7 +255,7 @@ class SplunkAODecorator:
         restored_selection = _get_or_init_list(_session_id_stack).pop()
         restore_session_selection(restored_selection)
         has_explicit_session, restored_session_id = explicit_session_id(restored_selection)
-        if has_explicit_session:
+        if has_explicit_session and _get_active_simulation_session() is None:
             try:
                 restored_logger = SplunkAOLoggerSingleton().get_existing(
                     project=_project_context.get(),
@@ -1326,6 +1385,14 @@ class SplunkAODecorator:
         -------
         SplunkAOLogger instance configured with the specified project and agent stream
         """
+        session = _get_active_simulation_session()
+        if session is not None and all(
+            value is None
+            for value in (project, project_id, agent_stream, agent_stream_id, experiment_id, ingestion_hook)
+        ):
+            project_id = str(session.project_id)
+            agent_stream_id = str(session.agent_stream_id)
+
         kwargs = {
             "project": project if project is not None else (None if project_id is not None else _project_context.get()),
             "project_id": project_id,
