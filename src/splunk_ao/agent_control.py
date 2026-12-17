@@ -60,8 +60,9 @@ def get_agent_control_target(
 
     1. Explicit ``target_id``.
     2. Explicit ``agent_stream_id`` for ``log_stream`` targets.
-    3. ``SPLUNK_AO_AGENT_STREAM_ID`` for ``log_stream`` targets.
-    4. The active simulation session or an already-initialized ``splunk_ao_context`` logger.
+    3. The active simulation session for ``log_stream`` targets.
+    4. ``SPLUNK_AO_AGENT_STREAM_ID`` for ``log_stream`` targets.
+    5. An already-initialized ``splunk_ao_context`` logger.
 
     When the active simulation session supplies the stream, its project ID is used for audit context.
 
@@ -96,6 +97,14 @@ def get_agent_control_target(
             "Provide target_id=<id> explicitly."
         )
 
+    session = _get_active_simulation_session()
+    if session is not None:
+        return AgentControlTarget(
+            target_type=LOG_STREAM_TARGET_TYPE,
+            target_id=str(session.agent_stream_id),
+            project_id=str(session.project_id),
+        )
+
     # SPLUNK_AO_LOG_STREAM_ID is a deprecated alias; SPLUNK_AO_AGENT_STREAM_ID takes precedence.
     env_log_stream_id = _strip_optional_string(
         os.getenv("SPLUNK_AO_AGENT_STREAM_ID") or os.getenv("SPLUNK_AO_LOG_STREAM_ID")
@@ -104,14 +113,6 @@ def get_agent_control_target(
         _validate_uuid(env_log_stream_id, "SPLUNK_AO_AGENT_STREAM_ID")
         return AgentControlTarget(
             target_type=LOG_STREAM_TARGET_TYPE, target_id=env_log_stream_id, project_id=resolved_project_id
-        )
-
-    session = _get_active_simulation_session()
-    if session is not None:
-        return AgentControlTarget(
-            target_type=LOG_STREAM_TARGET_TYPE,
-            target_id=str(session.agent_stream_id),
-            project_id=str(session.project_id),
         )
 
     context_target = _resolve_agent_stream_from_cached_context()

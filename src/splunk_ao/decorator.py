@@ -160,8 +160,8 @@ def _get_active_simulation_session() -> SimulationSession | None:
 @contextmanager
 def _simulation_logging_context(session: SimulationSession) -> Generator[None, None, None]:
     """Scope a simulation without changing shared logger session state."""
-    mode = _get_mode_or_default(None)
-    should_flush = _mode_context.get() != mode or _get_active_simulation_session() != session
+    mode = _mode_context.get() or _get_mode_or_default(None)
+    should_flush = _get_active_simulation_session() != session
     previous_session = _simulation_session_context.get()
     destination = {"project_id": str(session.project_id), "agent_stream_id": str(session.agent_stream_id)}
     with ExitStack() as restore:
@@ -171,9 +171,10 @@ def _simulation_logging_context(session: SimulationSession) -> Generator[None, N
         restore.callback(_mode_context.reset, _mode_context.set(mode))
         restore.callback(_simulation_session_context.reset, _simulation_session_context.set(session))
         if previous_session is None or previous_session.simulation_session_id != session.simulation_session_id:
+            isolate_parent = previous_session is not None or _trace_context.get() is not None
             restore.callback(_trace_context.reset, _trace_context.set(None))
             restore.callback(_span_stack_context.reset, _span_stack_context.set([]))
-            if previous_session is not None:
+            if isolate_parent:
                 context = otel_trace.set_span_in_context(otel_trace.INVALID_SPAN)
                 restore.callback(otel_context.detach, otel_context.attach(context))
                 restore.callback(_otel_context_state.reset, _otel_context_state.set(None))

@@ -773,16 +773,16 @@ run = simulations.start_run(project_name="my-project", scenario_name="Refund req
 for _ in range(run.actor_brief_count):
     session = simulations.start_session(run)
     messages: list[Message] = []
-    while True:
-        generated = simulations.generate_message(session, messages=messages)
-        if generated.conversation_ended and not generated.message.content:
-            break  # The conversation used its last turn. There is no message to answer.
-        messages.append(generated.message)
-        with simulations.session_context(session):
+    with simulations.session_context(session):
+        while True:
+            generated = simulations.generate_message(session, messages=messages)
+            if generated.conversation_ended and not generated.message.content:
+                break  # The conversation used its last turn. There is no message to answer.
+            messages.append(generated.message)
             reply = my_agent.answer(generated.message.content)  # Your agent keeps its own state.
-        messages.append(Message(role=MessageRole.assistant, content=reply))
-        if generated.conversation_ended:
-            break
+            messages.append(Message(role=MessageRole.assistant, content=reply))
+            if generated.conversation_ended:
+                break
 ```
 
 - When `generated.conversation_ended` is `True`, the session loop stops after this message:
@@ -797,8 +797,12 @@ for _ in range(run.actor_brief_count):
   `gen_ai.conversation.id`. The span processor exports to its configured destination.
 - An explicit `splunk_ao_context` inside `session_context` can select a different destination for SDK logger spans.
   Spans started there still carry the enclosing simulation run and scenario IDs.
+- Use one `session_context` block per conversation to batch its spans. The outer block synchronously flushes the
+  scenario logger on exit. A nested `splunk_ao_context` manages the flush for its own logger.
+- Entering a simulation session inside a logged SDK call starts a separate trace context for the simulation.
+  The caller's trace context resumes when the simulation block exits.
 - Each simulation endpoint has an `async_` variant, for example `await simulations.async_generate_message(...)`.
-  Use the same `with` block around the agent call in asynchronous code.
+  The same `with` block works in async code. The exit flush can block the event loop while it drains spans.
 - `start_run()` takes `project_name` or `project_id`. Without either, it uses `SPLUNK_AO_PROJECT_ID` or
   `SPLUNK_AO_PROJECT`. It takes `scenario_name` or `scenario_id`. Project and scenario IDs must be version 4 UUIDs.
 - The SDK caches each resolved project and scenario name in memory for `simulations.NAME_CACHE_TTL_SECONDS` (default

@@ -1114,6 +1114,69 @@ class TestSessions:
         assert spans["continued"].parent == outer.context
         assert spans["continued"].attributes["gen_ai.conversation.id"] == str(SESSION_ID)
 
+    @pytest.mark.usefixtures("o11y_telemetry")
+    def test_session_context_isolates_spans_from_an_active_sdk_trace(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        # Given: an ordinary agent and a simulation session that share a logger destination
+        monkeypatch.delenv("SPLUNK_AO_PROJECT")
+        monkeypatch.delenv("SPLUNK_AO_AGENT_STREAM", raising=False)
+        monkeypatch.delenv("SPLUNK_AO_LOG_STREAM")
+        monkeypatch.setenv("SPLUNK_AO_PROJECT_ID", str(PROJECT_ID))
+        monkeypatch.setenv("SPLUNK_AO_AGENT_STREAM_ID", str(AGENT_STREAM_ID))
+        sdk_exporter = InMemorySpanExporter()
+        monkeypatch.setattr(logger_module, "build_o11y_exporter", lambda *_: sdk_exporter)
+        monkeypatch.setattr(logger_module, "build_span_sink", build_span_sink)
+        native_exporter = InMemorySpanExporter()
+        provider = TracerProvider()
+        provider.add_span_processor(SplunkAOSpanProcessor(_exporter=native_exporter, SpanProcessor=SimpleSpanProcessor))
+        tracer = provider.get_tracer(__name__)
+        ordinary_logger = splunk_ao_context.get_logger_instance()
+
+        @log(span_type="workflow")
+        def simulated_agent() -> None:
+            with tracer.start_as_current_span("simulation child"):
+                pass
+
+        @log(span_type="workflow")
+        def caller() -> None:
+            with simulations.session_context(SESSION):
+                assert splunk_ao_context.get_logger_instance() is ordinary_logger
+                with tracer.start_as_current_span("simulation root"):
+                    pass
+                simulated_agent()
+            with tracer.start_as_current_span("caller continued"):
+                pass
+
+        # When: the ordinary SDK trace starts a simulation, then continues its own work
+        try:
+            caller()
+            ordinary_logger.flush()
+        finally:
+            provider.shutdown()
+
+        # Then: simulation spans start separate roots, and leaving restores the caller's parent
+        simulated, ordinary = sdk_exporter.get_finished_spans()
+        native_spans = {span.name: span for span in native_exporter.get_finished_spans()}
+        native_root = native_spans["simulation root"]
+        assert simulated.parent is None
+        assert simulated.context.trace_id != ordinary.context.trace_id
+        assert native_root.parent is None
+        assert native_root.context.trace_id != ordinary.context.trace_id
+        assert native_spans["simulation child"].parent == simulated.context
+        assert native_spans["caller continued"].parent == ordinary.context
+        assert simulated.attributes["gen_ai.conversation.id"] == str(SESSION_ID)
+        assert native_root.attributes["gen_ai.conversation.id"] == str(SESSION_ID)
+
+    @pytest.mark.usefixtures("o11y_telemetry")
+    def test_session_context_uses_enclosing_logger_mode(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        # Given: a logger context whose mode differs from the environment
+        monkeypatch.setattr(logger_module, "build_o11y_exporter", lambda *_: InMemorySpanExporter())
+        monkeypatch.setenv("SPLUNK_AO_MODE", "batch")
+
+        # When / Then: the simulation uses the surrounding logger mode
+        with splunk_ao_context(mode="distributed"):
+            with simulations.session_context(SESSION):
+                assert splunk_ao_context.get_logger_instance().mode == "distributed"
+
     @pytest.mark.asyncio
     @pytest.mark.usefixtures("o11y_telemetry")
     async def test_simulation_context_isolates_concurrent_sessions(self) -> None:
@@ -1502,6 +1565,38 @@ class TestAsync:
         assert messages_route.call_count == 2
         assert result == NumberToolResult(return_type="number", return_value=1)
         assert projects.call_count == 1
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("body", "match"),
+        [
+            *(
+                pytest.param(
+                    {key: value for key, value in _run_body().items() if key != field},
+                    f"{field}: missing",
+                    id=f"missing-{field}",
+                )
+                for field in ("project_name", "scenario_name", "agent_stream_id", "agent_stream_name")
+            ),
+            *(
+                pytest.param(
+                    _run_body() | {field: str(OTHER_SCENARIO_ID)},
+                    "project or scenario ID does not match",
+                    id=f"mismatched-{field}",
+                )
+                for field in ("project_id", "scenario_id")
+            ),
+        ],
+    )
+    async def test_async_start_run_enforces_routing_contract(
+        self, respx_mock: MockRouter, body: dict[str, Any], match: str
+    ) -> None:
+        # Given: a run response with missing or inconsistent routing metadata
+        respx_mock.post(RUNS_URL).mock(return_value=httpx.Response(200, json=body))
+
+        # When / Then: the async client rejects the response
+        with pytest.raises(InvalidResponseError, match=match):
+            await simulations.async_start_run(project_id=PROJECT_ID, scenario_id=SCENARIO_ID)
 
     @pytest.mark.asyncio
     async def test_async_names_are_cached(self, respx_mock: MockRouter, projects: Any) -> None:
