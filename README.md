@@ -796,6 +796,9 @@ finally:
   run takes no new sessions. A message or tool call in an ended session raises `ConflictError`. For a short time
   after an end, a message or tool call can still succeed.
 - The end of a conversation does not end its session. Call `end_session()` when the session is complete.
+- If `end_run()` raises in the `finally` block, its error replaces the error that the loop raised. The traceback
+  still shows the loop's error, but an `except` block for that error type no longer catches it. To keep the loop's
+  error, catch the `end_run()` error inside the `finally` block.
 - Ending a run or a session that has ended succeeds and changes nothing, so a retried end does not fail.
 - With an empty `messages` list, the actor speaks first. If your agent opens the conversation, start `messages` with
   its greeting as an `assistant` message.

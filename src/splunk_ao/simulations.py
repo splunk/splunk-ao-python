@@ -28,6 +28,9 @@ Examples
 ...         simulations.end_session(session)
 ... finally:
 ...     simulations.end_run(run)  # Also ends a session that an error left active.
+
+If ``end_run()`` raises in the ``finally`` block, its error replaces the error that the loop raised. To keep the
+loop's error, catch the ``end_run()`` error inside the ``finally`` block.
 """
 
 import asyncio

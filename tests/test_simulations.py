@@ -1220,13 +1220,16 @@ class TestEnd:
             simulations.end_session(SESSION)
         assert route.call_count == 1 + len(simulations.SESSION_LOOKUP_RETRY_DELAYS_SECONDS)
 
-    def test_missing_run_end_is_not_retried(self, respx_mock: MockRouter) -> None:
+    @pytest.mark.parametrize(("url", "call", "ended_id"), END_CALLS)
+    def test_missing_run_end_is_not_retried(
+        self, respx_mock: MockRouter, url: str, call: Callable[[], object], ended_id: UUID
+    ) -> None:
         # Given: a run that does not exist
-        route = respx_mock.post(RUN_END_URL).mock(return_value=_error(404, simulations._RUN_NOT_FOUND))
+        route = respx_mock.post(url).mock(return_value=_error(404, simulations._RUN_NOT_FOUND))
 
-        # When / Then: the SDK raises at once
+        # When / Then: the SDK raises at once. A session end retries only a missing session, not a missing run.
         with pytest.raises(NotFoundError, match=f"Simulation run {RUN_ID} was not found"):
-            simulations.end_run(RUN)
+            call()
         assert route.call_count == 1
 
     def test_end_functions_reject_wrong_types(self, respx_mock: MockRouter) -> None:

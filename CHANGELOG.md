@@ -19,8 +19,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Regenerate the low-level API client from the current Client API contract. The regeneration adds the run and session
   end endpoints, with `ScenarioRunEndResponse` and `SimulationSessionEndResponse`. It also changes these generated
   types:
-  - `ListScenarioResponse.scenarios` holds the new `ScenarioListItem`, which replaces `ScenarioResponse`. It adds
-    `last_run`, `run_count`, `brief_count`, `agent_stream_id` and `agent_stream_name`.
+  - `ListScenarioResponse.scenarios` holds the new `ScenarioListItem`. It adds `last_run`, `run_count`, `brief_count`,
+    `agent_stream_id` and `agent_stream_name`.
+  - `ScenarioResponse` is removed. Use `ScenarioListItem`.
   - `ScenarioFact` gets the optional `description`. `FeatureIntegrationCosts` gets the optional `data_points`.
   - The email login body gets the optional `cf-turnstile-response`.
 
