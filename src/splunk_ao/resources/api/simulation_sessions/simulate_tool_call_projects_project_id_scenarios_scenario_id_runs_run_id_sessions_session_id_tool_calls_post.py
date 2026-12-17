@@ -168,7 +168,13 @@ def sync_detailed(
 ]:
     """Simulate Tool Call
 
-     Simulate the output of a tool call in a session.
+     Simulate the output of a call of one of the run's tools in a session.
+
+    The output follows the tool's `response_format`. Arguments that do not match the tool's
+    `arguments_schema` get the
+    failure that the tool would return, not an error response. A tool name that the run does not declare
+    gets a
+    string result that says that the tool does not exist.
 
     Args:
         project_id (str):
@@ -211,7 +217,13 @@ def sync(
 ]:
     """Simulate Tool Call
 
-     Simulate the output of a tool call in a session.
+     Simulate the output of a call of one of the run's tools in a session.
+
+    The output follows the tool's `response_format`. Arguments that do not match the tool's
+    `arguments_schema` get the
+    failure that the tool would return, not an error response. A tool name that the run does not declare
+    gets a
+    string result that says that the tool does not exist.
 
     Args:
         project_id (str):
@@ -250,7 +262,13 @@ async def asyncio_detailed(
 ]:
     """Simulate Tool Call
 
-     Simulate the output of a tool call in a session.
+     Simulate the output of a call of one of the run's tools in a session.
+
+    The output follows the tool's `response_format`. Arguments that do not match the tool's
+    `arguments_schema` get the
+    failure that the tool would return, not an error response. A tool name that the run does not declare
+    gets a
+    string result that says that the tool does not exist.
 
     Args:
         project_id (str):
@@ -293,7 +311,13 @@ async def asyncio(
 ]:
     """Simulate Tool Call
 
-     Simulate the output of a tool call in a session.
+     Simulate the output of a call of one of the run's tools in a session.
+
+    The output follows the tool's `response_format`. Arguments that do not match the tool's
+    `arguments_schema` get the
+    failure that the tool would return, not an error response. A tool name that the run does not declare
+    gets a
+    string result that says that the tool does not exist.
 
     Args:
         project_id (str):

@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Add `simulations.end_session()` and `simulations.end_run()`, with the `async_` variants. `end_run()` also ends each
+  active session of the run. Ending a run or a session that has ended succeeds and changes nothing.
+- `simulations.generate_message()` and `simulations.simulate_tool_call()` raise `ConflictError` with a session message
+  when the session has ended (API error 13857).
+
+### Changed
+
+- Regenerate the low-level API client from the current Client API contract. The regeneration adds the run and session
+  end endpoints, with `ScenarioRunEndResponse` and `SimulationSessionEndResponse`. It also changes these generated
+  types:
+  - `ListScenarioResponse.scenarios` holds the new `ScenarioListItem`, which replaces `ScenarioResponse`. It adds
+    `last_run`, `run_count`, `brief_count`, `agent_stream_id` and `agent_stream_name`.
+  - `ScenarioFact` gets the optional `description`. `FeatureIntegrationCosts` gets the optional `data_points`.
+  - The email login body gets the optional `cf-turnstile-response`.
+
 ## [0.10.0]
 
 ### Added
