@@ -4,7 +4,7 @@ from uuid import uuid4
 
 import pytest
 
-from splunk_ao import AgentControlTarget, AgentControlTargetUnresolvedError, get_agent_control_target
+from splunk_ao import AgentControlTarget, AgentControlTargetUnresolvedError, get_agent_control_target, simulations
 from splunk_ao.constants import DEFAULT_AGENT_STREAM_NAME, DEFAULT_PROJECT_NAME
 from splunk_ao.decorator import splunk_ao_context
 from splunk_ao.logger.control import ControlAppliesTo
@@ -98,6 +98,30 @@ def test_get_agent_control_target_uses_env_log_stream_id(monkeypatch) -> None:
 
     # Then: the target uses the env-provided IDs
     assert target == AgentControlTarget(target_type="log_stream", target_id=agent_stream_id, project_id=project_id)
+
+
+def test_get_agent_control_target_uses_simulation_project_for_implicit_stream() -> None:
+    # Given: a simulation session and a caller-supplied project ID from another project
+    session = simulations.SimulationSession(
+        project_id=uuid4(),
+        project_name="simulation-project",
+        scenario_id=uuid4(),
+        scenario_name="scenario",
+        simulation_run_id=uuid4(),
+        simulation_session_id=uuid4(),
+        agent_stream_id=uuid4(),
+        agent_stream_name="scenario-stream",
+    )
+    explicit_project_id = str(uuid4())
+
+    # When: resolving the session's stream without a target override
+    with simulations.session_context(session):
+        target = get_agent_control_target(project_id=explicit_project_id)
+
+    # Then: the audit project belongs to the resolved stream
+    assert target == AgentControlTarget(
+        target_type="log_stream", target_id=str(session.agent_stream_id), project_id=str(session.project_id)
+    )
 
 
 def test_get_agent_control_target_strips_env_ids(monkeypatch) -> None:

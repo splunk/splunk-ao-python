@@ -767,7 +767,7 @@ A simulation run executes one scenario against your agent. Each session of the r
 simulated actor sends messages, and your agent answers them.
 
 ```python
-from splunk_ao import Message, MessageRole, simulations, splunk_ao_context
+from splunk_ao import Message, MessageRole, simulations
 
 run = simulations.start_run(project_name="my-project", scenario_name="Refund request", agent_version="1.4.0")
 for _ in range(run.actor_brief_count):
@@ -778,11 +778,7 @@ for _ in range(run.actor_brief_count):
         if generated.conversation_ended and not generated.message.content:
             break  # The conversation used its last turn. There is no message to answer.
         messages.append(generated.message)
-        with splunk_ao_context(
-            project=session.project_name,
-            agent_stream=session.agent_stream_name,
-            session_id=str(session.simulation_session_id),
-        ):
+        with simulations.session_context(session):
             reply = my_agent.answer(generated.message.content)  # Your agent keeps its own state.
         messages.append(Message(role=MessageRole.assistant, content=reply))
         if generated.conversation_ended:
@@ -799,6 +795,8 @@ for _ in range(run.actor_brief_count):
 - Use `with simulations.session_context(session)` to route SDK logger spans by project and agent stream ID. SDK logger
   and Splunk AO span processor spans carry the simulation run and scenario IDs. The session ID is
   `gen_ai.conversation.id`. The span processor exports to its configured destination.
+- An explicit `splunk_ao_context` inside `session_context` can select a different destination for SDK logger spans.
+  Spans started there still carry the enclosing simulation run and scenario IDs.
 - Each simulation endpoint has an `async_` variant, for example `await simulations.async_generate_message(...)`.
   Use the same `with` block around the agent call in asynchronous code.
 - `start_run()` takes `project_name` or `project_id`. Without either, it uses `SPLUNK_AO_PROJECT_ID` or
@@ -811,6 +809,8 @@ for _ in range(run.actor_brief_count):
 - Invalid inputs raise `ValueError` before the SDK sends a request. API failures raise the SDK API
   errors, for example `NotFoundError` or `ConflictError`. A response that breaks the API contract raises
   `InvalidResponseError`.
+- Deploy the Agent Observability API that returns the project, scenario, and agent stream IDs and names before
+  upgrading to this SDK. Run start raises `InvalidResponseError` if the API omits the required fields.
 - Your credentials need permission to create simulation runs in the project. A project name lookup also needs read
   access to projects, and a scenario name lookup needs read access to scenarios.
 

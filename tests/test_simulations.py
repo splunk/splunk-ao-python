@@ -988,8 +988,15 @@ class TestSessions:
 
     @pytest.mark.usefixtures("o11y_telemetry")
     def test_session_context_preserves_explicit_logger_routing(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        # Given: an exporter for each requested logger destination
-        monkeypatch.setattr(logger_module, "build_o11y_exporter", lambda *_: InMemorySpanExporter())
+        # Given: an agent that exports its spans in memory
+        exporter = InMemorySpanExporter()
+        build_exporter = partial(logger_module.build_o11y_exporter, _exporter_factory=lambda **_: exporter)
+        monkeypatch.setattr(logger_module, "build_o11y_exporter", build_exporter)
+        monkeypatch.setattr(logger_module, "build_span_sink", build_span_sink)
+
+        @log(span_type="workflow")
+        def answer() -> None:
+            pass
 
         # When: callers request their own routing inside a simulation
         with simulations.session_context(SESSION):
@@ -997,12 +1004,17 @@ class TestSessions:
             explicit = splunk_ao_context.get_logger_instance(project="Explicit", agent_stream="explicit-stream")
             with splunk_ao_context(project="Scoped", agent_stream="scoped-stream"):
                 scoped = splunk_ao_context.get_logger_instance()
+                answer()
             restored = splunk_ao_context.get_logger_instance()
 
-        # Then: explicit routes take precedence and the session's default route is restored
+        # Then: explicit routes take precedence while spans retain the simulation's run and scenario IDs
         assert (default.project_id, default.agent_stream_id) == (str(SESSION.project_id), str(SESSION.agent_stream_id))
         assert (explicit.project_name, explicit.agent_stream_name) == ("Explicit", "explicit-stream")
-        assert (scoped.project_name, scoped.agent_stream_name) == ("Scoped", "scoped-stream")
+        (span,) = exporter.get_finished_spans()
+        assert span.resource.attributes["splunk_ao.project.name"] == scoped.project_name == "Scoped"
+        assert span.resource.attributes["splunk_ao.logstream.name"] == scoped.agent_stream_name == "scoped-stream"
+        assert span.attributes["splunk_ao.simulation.run_id"] == str(RUN_ID)
+        assert span.attributes["splunk_ao.simulation.scenario_id"] == str(SCENARIO_ID)
         assert restored is default
 
     def test_session_context_resolves_agent_control_target_without_a_logger(
@@ -1162,6 +1174,26 @@ class TestSessions:
 
         # Then: the caller's selection is restored
         assert get_session_selection() == outer_selection
+
+    @pytest.mark.usefixtures("o11y_telemetry")
+    def test_session_context_flushes_on_exit_for_each_session(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        # Given: two simulation sessions that share a logger
+        nested = SESSION.model_copy(update={"simulation_session_id": uuid4()})
+        flush = MagicMock()
+        monkeypatch.setattr(logger_module.SplunkAOLogger, "flush", flush)
+
+        # When: a session re-enters itself and then enters a different session
+        with simulations.session_context(SESSION):
+            splunk_ao_context.get_logger_instance()
+            with simulations.session_context(SESSION):
+                pass
+            flush.assert_not_called()
+            with simulations.session_context(nested):
+                pass
+            flush.assert_called_once()
+
+        # Then: each distinct session flushes once when it exits
+        assert flush.call_count == 2
 
     @pytest.mark.usefixtures("o11y_telemetry")
     def test_simulation_context_restores_scope_when_flush_fails(self, monkeypatch: pytest.MonkeyPatch) -> None:

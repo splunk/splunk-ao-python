@@ -63,6 +63,8 @@ def get_agent_control_target(
     3. ``SPLUNK_AO_AGENT_STREAM_ID`` for ``log_stream`` targets.
     4. The active simulation session or an already-initialized ``splunk_ao_context`` logger.
 
+    When the active simulation session supplies the stream, its project ID is used for audit context.
+
     This helper does not resolve agent stream names over the network. If only an
     agent stream name is available, resolve it with the Splunk AO SDK first and pass
     the resulting ID explicitly.
@@ -109,7 +111,7 @@ def get_agent_control_target(
         return AgentControlTarget(
             target_type=LOG_STREAM_TARGET_TYPE,
             target_id=str(session.agent_stream_id),
-            project_id=explicit_project_id or str(session.project_id),
+            project_id=str(session.project_id),
         )
 
     context_target = _resolve_agent_stream_from_cached_context()

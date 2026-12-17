@@ -161,6 +161,7 @@ def _get_active_simulation_session() -> SimulationSession | None:
 def _simulation_logging_context(session: SimulationSession) -> Generator[None, None, None]:
     """Scope a simulation without changing shared logger session state."""
     mode = _get_mode_or_default(None)
+    should_flush = _mode_context.get() != mode or _get_active_simulation_session() != session
     previous_session = _simulation_session_context.get()
     destination = {"project_id": str(session.project_id), "agent_stream_id": str(session.agent_stream_id)}
     with ExitStack() as restore:
@@ -189,12 +190,13 @@ def _simulation_logging_context(session: SimulationSession) -> Generator[None, N
         try:
             yield
         finally:
-            try:
-                logger = SplunkAOLoggerSingleton().get_existing(**destination, mode=mode)
-                if logger is not None:
-                    logger.flush()
-            except Exception as error:
-                _logger.warning("Could not flush simulation spans: %s", type(error).__name__)
+            if should_flush:
+                try:
+                    logger = SplunkAOLoggerSingleton().get_existing(**destination, mode=mode)
+                    if logger is not None:
+                        logger.flush()
+                except Exception as error:
+                    _logger.warning("Could not flush simulation spans: %s", type(error).__name__)
 
 
 class SplunkAODecorator:

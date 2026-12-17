@@ -12,6 +12,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Expose the scenario's agent stream on simulation runs and sessions. `simulations.session_context()` routes SDK
   logger spans to that stream. The SDK logger and Splunk AO span processor attach the session, run, and scenario IDs.
 
+### Changed
+
+- Deploy the Agent Observability API update before using this SDK to start simulations. Run start now requires the
+  project, scenario, and agent stream IDs and names in the API response.
+- Code that constructs `SimulationRun` or `SimulationSession` directly now supplies `project_name`, `scenario_name`,
+  `agent_stream_id`, and `agent_stream_name`.
+
 ## [0.10.0]
 
 ### Added
