@@ -237,13 +237,19 @@ class _GeneratedMessageWire(BaseModel):
 
 
 class _EndStateWire(BaseModel):
-    """The fields that both end responses share. A run's response also has ``sessions_ended``, which the SDK ignores."""
+    """The fields that both end responses share."""
 
     model_config = ConfigDict(extra="ignore")
 
     id: UUID
     status: StrictStr
     ended_at: datetime
+
+
+class _RunEndStateWire(_EndStateWire):
+    """A run's end response. The SDK does not return ``sessions_ended``, but the contract requires it."""
+
+    sessions_ended: Annotated[StrictInt, Field(ge=0)]
 
 
 class _ScenarioWire(BaseModel):
@@ -950,10 +956,12 @@ def _end_session_kwargs(session: SimulationSession) -> dict[str, Any]:
     )
 
 
-def _check_ended(response: httpx.Response, context: _ErrorContext, ended_id: UUID) -> None:
+def _check_ended(
+    response: httpx.Response, context: _ErrorContext, ended_id: UUID, wire_model: type[_EndStateWire]
+) -> None:
     """Check that the response is the end state of ``ended_id``."""
     _check_ok(response, context)
-    wire = _parse(_EndStateWire, response, context.route)
+    wire = _parse(wire_model, response, context.route)
     if wire.id != ended_id:
         raise InvalidResponseError(context.route, response.status_code, reason="the end state is for another ID")
     if wire.status != "ended":
@@ -1427,7 +1435,7 @@ def end_session(session: SimulationSession, /) -> None:
     """
     kwargs = _end_session_kwargs(session)
     response = _send_with_session_retry(_api_client(), kwargs, _END_SESSION_ROUTE)
-    _check_ended(response, _session_context(_END_SESSION_ROUTE, session), session.simulation_session_id)
+    _check_ended(response, _session_context(_END_SESSION_ROUTE, session), session.simulation_session_id, _EndStateWire)
 
 
 async def async_end_session(session: SimulationSession, /) -> None:
@@ -1455,7 +1463,7 @@ async def async_end_session(session: SimulationSession, /) -> None:
     """
     kwargs = _end_session_kwargs(session)
     response = await _async_send_with_session_retry(_api_client(), kwargs, _END_SESSION_ROUTE)
-    _check_ended(response, _session_context(_END_SESSION_ROUTE, session), session.simulation_session_id)
+    _check_ended(response, _session_context(_END_SESSION_ROUTE, session), session.simulation_session_id, _EndStateWire)
 
 
 def end_run(run: SimulationRun, /) -> None:
@@ -1485,7 +1493,7 @@ def end_run(run: SimulationRun, /) -> None:
     """
     kwargs = _end_run_kwargs(run)
     response = _send(_api_client(), kwargs, _END_RUN_ROUTE)
-    _check_ended(response, _run_context(_END_RUN_ROUTE, run), run.simulation_run_id)
+    _check_ended(response, _run_context(_END_RUN_ROUTE, run), run.simulation_run_id, _RunEndStateWire)
 
 
 async def async_end_run(run: SimulationRun, /) -> None:
@@ -1512,4 +1520,4 @@ async def async_end_run(run: SimulationRun, /) -> None:
     """
     kwargs = _end_run_kwargs(run)
     response = await _async_send(_api_client(), kwargs, _END_RUN_ROUTE)
-    _check_ended(response, _run_context(_END_RUN_ROUTE, run), run.simulation_run_id)
+    _check_ended(response, _run_context(_END_RUN_ROUTE, run), run.simulation_run_id, _RunEndStateWire)

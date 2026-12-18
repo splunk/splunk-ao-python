@@ -82,7 +82,12 @@ def _message_body(content: object = "Hi", *, conversation_ended: object = False)
 
 
 def _end_body(ended_id: UUID, status: object = "ended", **extra: object) -> dict[str, Any]:
-    return {"id": str(ended_id), "status": status, "ended_at": ENDED_AT, **extra}
+    # The run's end response has sessions_ended. The session end ignores it.
+    return {"id": str(ended_id), "status": status, "ended_at": ENDED_AT, "sessions_ended": 2, **extra}
+
+
+def _end_body_without(ended_id: UUID, field: str) -> dict[str, Any]:
+    return {key: value for key, value in _end_body(ended_id).items() if key != field}
 
 
 def _error(status_code: int, error_code: int | None = None, detail: object = "Request failed.") -> httpx.Response:
@@ -473,7 +478,15 @@ END_CONTRACT_VIOLATIONS = [
     pytest.param(lambda ended_id: _end_body(ended_id, "running"), 'the status is not "ended"', id="not-ended"),
     pytest.param(lambda ended_id: _end_body(uuid4()), "the end state is for another ID", id="other-id"),
     pytest.param(lambda ended_id: _end_body(ended_id, None), "status: string_type", id="null-status"),
-    pytest.param(lambda ended_id: {"id": str(ended_id), "status": "ended"}, "ended_at: missing", id="missing-ended-at"),
+    pytest.param(lambda ended_id: _end_body_without(ended_id, "ended_at"), "ended_at: missing", id="missing-ended-at"),
+]
+
+# Each case is a run end body that breaks the contract for sessions_ended, and a regex for the error text.
+END_RUN_CONTRACT_VIOLATIONS = [
+    pytest.param(_end_body_without(RUN_ID, "sessions_ended"), "sessions_ended: missing", id="missing"),
+    pytest.param(_end_body(RUN_ID, sessions_ended=None), "sessions_ended: int_type", id="null"),
+    pytest.param(_end_body(RUN_ID, sessions_ended="2"), "sessions_ended: int_type", id="as-string"),
+    pytest.param(_end_body(RUN_ID, sessions_ended=-1), "sessions_ended: greater_than_equal", id="negative"),
 ]
 
 # Each case is the end URL, the call and the ID that the call ends.
@@ -1149,8 +1162,8 @@ class TestEnd:
     def test_end_sends_a_post_without_body_and_returns_none(
         self, respx_mock: MockRouter, url: str, call: Callable[[], object], ended_id: UUID
     ) -> None:
-        # Given: an API that ends the run or the session, and returns its end state with a field the SDK ignores
-        route = respx_mock.post(url).mock(return_value=httpx.Response(200, json=_end_body(ended_id, sessions_ended=2)))
+        # Given: an API that ends the run or the session, and returns its end state
+        route = respx_mock.post(url).mock(return_value=httpx.Response(200, json=_end_body(ended_id)))
 
         # When: the run or the session ends twice
         results = [call(), call()]
@@ -1198,6 +1211,26 @@ class TestEnd:
         # When / Then: the response is rejected
         with pytest.raises(InvalidResponseError, match=match):
             call()
+
+    @pytest.mark.parametrize(("body", "match"), END_RUN_CONTRACT_VIOLATIONS)
+    def test_end_run_contract_violations(self, respx_mock: MockRouter, body: dict[str, Any], match: str) -> None:
+        # Given: a success response for the run's end that breaks the contract for sessions_ended
+        respx_mock.post(RUN_END_URL).mock(return_value=httpx.Response(200, json=body))
+
+        # When / Then: the response is rejected
+        with pytest.raises(InvalidResponseError, match=match):
+            simulations.end_run(RUN)
+
+    def test_session_end_does_not_require_sessions_ended(self, respx_mock: MockRouter) -> None:
+        # Given: a session end response without sessions_ended, which only a run's end response has
+        body = _end_body_without(SESSION_ID, "sessions_ended")
+        respx_mock.post(SESSION_END_URL).mock(return_value=httpx.Response(200, json=body))
+
+        # When: the session ends
+        result = simulations.end_session(SESSION)
+
+        # Then: the response is accepted
+        assert result is None
 
     def test_new_session_is_retried_before_its_end(self, respx_mock: MockRouter) -> None:
         # Given: a session that the API finds on the second request
@@ -1562,6 +1595,18 @@ class TestAsync:
         # When / Then: the response is rejected
         with pytest.raises(InvalidResponseError, match=match):
             await call()
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(("body", "match"), END_RUN_CONTRACT_VIOLATIONS)
+    async def test_async_end_run_contract_violations(
+        self, respx_mock: MockRouter, body: dict[str, Any], match: str
+    ) -> None:
+        # Given: a success response for the run's end that breaks the contract for sessions_ended
+        respx_mock.post(RUN_END_URL).mock(return_value=httpx.Response(200, json=body))
+
+        # When / Then: the async function rejects the response, as the sync function does
+        with pytest.raises(InvalidResponseError, match=match):
+            await simulations.async_end_run(RUN)
 
     @pytest.mark.asyncio
     async def test_async_end_functions_reject_wrong_types(self, respx_mock: MockRouter) -> None:
