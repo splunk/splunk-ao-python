@@ -53,6 +53,7 @@ from pydantic import (
     ConfigDict,
     Field,
     StrictBool,
+    StrictInt,
     StrictStr,
     TypeAdapter,
     ValidationError,
@@ -1203,8 +1204,10 @@ def session_context(session: SimulationSession, /) -> Iterator[None]:
     """Route SDK logger spans using the session's project and agent stream IDs.
 
     The SDK logger and Splunk AO span processor add the session, simulation run, and scenario IDs to spans
-    started in the block. The span processor uses its configured export destination. Nested sessions with
-    different IDs use independent active trace contexts. The previous logging context is restored on exit.
+    started in the block. The span processor uses its configured export destination. A nested logging scope
+    that changes the destination inherits the conversation ID unless it supplies a session ID. A simulation
+    uses a separate trace context inside a logged SDK call or a manual trace on the scenario logger. The
+    caller's logging context is restored on exit.
 
     Parameters
     ----------

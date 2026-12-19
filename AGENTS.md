@@ -130,6 +130,8 @@ CI supports Python 3.11–3.14; root CI also spans Linux, macOS, and Windows.
   deployment defaults. Routing must agree in OTLP headers and Resource attributes.
 - `simulations.session_context()` selects the scenario's project and stream for SDK logger spans. Capture run and
   scenario attributes when the SDK logger or Splunk AO span processor starts a span.
+  Destination-only SDK scopes inside a simulation inherit the current conversation ID. The default OpenAI Agents
+  processor selects its logger at simulation trace start and uses it for every callback on that trace.
 - `OTEL_RESOURCE_ATTRIBUTES` is not an SDK routing override. Remove reserved routing keys before merging it.
 - Configuration is stateful across `Configuration`, environment variables, and `SplunkAOConfig`; tests that change it
   must reset all affected state and singleton instances.

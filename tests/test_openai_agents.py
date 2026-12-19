@@ -26,11 +26,13 @@ from pydantic import BaseModel
 from pytest import MonkeyPatch, mark
 
 from galileo_core.schemas.logging.span import LlmSpan, ToolSpan
-from splunk_ao import get_tracing_headers
+from splunk_ao import get_tracing_headers, simulations, splunk_ao_context
 from splunk_ao.handlers.openai_agents import SplunkAOTracingProcessor
 from splunk_ao.logger.logger import SplunkAOLogger
 from splunk_ao.schema.handlers import Node
+from splunk_ao.schema.simulations import SimulationSession
 from splunk_ao.utils.openai_agents import _extract_llm_data, _parse_usage
+from splunk_ao.utils.singleton import SplunkAOLoggerSingleton
 from tests.testutils.setup import setup_mock_logstreams_client, setup_mock_projects_client, setup_mock_traces_client
 
 
@@ -470,6 +472,79 @@ def test_openai_agents_public_tracing_lifecycle_exports_and_cleans_state() -> No
     finally:
         set_trace_processors([])
         logger.terminate()
+
+
+@pytest.mark.parametrize("explicit_logger", [False, True])
+def test_openai_agents_simulation_routes_default_logger_at_trace_start(
+    monkeypatch: MonkeyPatch, explicit_logger: bool
+) -> None:
+    # Given: a processor registered before any simulation starts.
+    session = SimulationSession(
+        project_id=uuid.uuid4(),
+        project_name="Simulation project",
+        scenario_id=uuid.uuid4(),
+        scenario_name="Simulation scenario",
+        simulation_run_id=uuid.uuid4(),
+        simulation_session_id=uuid.uuid4(),
+        agent_stream_id=uuid.uuid4(),
+        agent_stream_name="Simulations",
+    )
+    default_sink, simulation_sink = RecordingSink(), RecordingSink()
+    default_logger = SplunkAOLogger(project_id="project-id", agent_stream_id="stream-id", _sink=default_sink)
+    simulation_logger = SplunkAOLogger(
+        project_id=str(session.project_id), agent_stream_id=str(session.agent_stream_id), _sink=simulation_sink
+    )
+
+    def get_logger(**kwargs: Any) -> SplunkAOLogger:
+        if kwargs["project_id"] is None:
+            return default_logger
+        assert kwargs["project_id"] == str(session.project_id)
+        assert kwargs["agent_stream_id"] == str(session.agent_stream_id)
+        return simulation_logger
+
+    resolve_logger = Mock(side_effect=get_logger)
+    monkeypatch.setattr(SplunkAOLoggerSingleton, "get", resolve_logger)
+    processor = SplunkAOTracingProcessor(splunk_ao_logger=default_logger if explicit_logger else None)
+    set_trace_processors([processor])
+    try:
+        # When: a simulation trace and a later ordinary trace each finish.
+        with simulations.session_context(session), agents_tracing.trace("Simulation trace") as simulation_trace:
+            with agent_span("Simulation agent", parent=simulation_trace) as root:
+                with (
+                    splunk_ao_context(project="Default project", agent_stream="Default stream"),
+                    function_span("Lookup", parent=root),
+                ):
+                    pass
+        with agents_tracing.trace("Ordinary trace") as ordinary_trace:
+            with agent_span("Ordinary agent", parent=ordinary_trace):
+                pass
+        default_flushes = default_sink.force_flush_calls
+        processor.force_flush()
+
+        # Then: the full simulation trace uses one destination and carries its session IDs.
+        if explicit_logger:
+            tool, root, ordinary = default_sink.spans
+            assert simulation_sink.spans == []
+            assert resolve_logger.call_count == 1
+        else:
+            tool, root = simulation_sink.spans
+            (ordinary,) = default_sink.spans
+            assert resolve_logger.call_count == 3
+            assert simulation_sink.force_flush_calls == 1
+        assert default_sink.force_flush_calls == default_flushes + 1
+        assert tool.parent == root.context
+        for span in (tool, root):
+            assert span.attributes is not None
+            assert span.attributes["gen_ai.conversation.id"] == str(session.simulation_session_id)
+            assert span.attributes["splunk_ao.simulation.run_id"] == str(session.simulation_run_id)
+            assert span.attributes["splunk_ao.simulation.scenario_id"] == str(session.scenario_id)
+        assert ordinary.attributes is not None
+        assert "splunk_ao.simulation.run_id" not in ordinary.attributes
+        assert processor._trace_states == {}
+    finally:
+        set_trace_processors([])
+        simulation_logger.terminate()
+        default_logger.terminate()
 
 
 @pytest.mark.asyncio

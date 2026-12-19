@@ -171,17 +171,21 @@ def _simulation_logging_context(session: SimulationSession) -> Generator[None, N
         restore.callback(_mode_context.reset, _mode_context.set(mode))
         restore.callback(_simulation_session_context.reset, _simulation_session_context.set(session))
         if previous_session is None or previous_session.simulation_session_id != session.simulation_session_id:
-            isolate_parent = previous_session is not None or _trace_context.get() is not None
+            try:
+                logger = SplunkAOLoggerSingleton().get_existing(**destination, mode=mode)
+            except ConfigurationError:
+                logger = None
+            isolate_parent = (
+                previous_session is not None
+                or _trace_context.get() is not None
+                or (logger is not None and logger.current_parent() is not None)
+            )
             restore.callback(_trace_context.reset, _trace_context.set(None))
             restore.callback(_span_stack_context.reset, _span_stack_context.set([]))
             if isolate_parent:
                 context = otel_trace.set_span_in_context(otel_trace.INVALID_SPAN)
                 restore.callback(otel_context.detach, otel_context.attach(context))
                 restore.callback(_otel_context_state.reset, _otel_context_state.set(None))
-                try:
-                    logger = SplunkAOLoggerSingleton().get_existing(**destination, mode=mode)
-                except ConfigurationError:
-                    logger = None
                 if logger is not None:
                     # Isolate the proprietary parent without consuming the caller's OTel activation tokens.
                     parent_context = logger._parent_context_var
@@ -258,7 +262,10 @@ class SplunkAODecorator:
         restored_selection = _get_or_init_list(_session_id_stack).pop()
         restore_session_selection(restored_selection)
         has_explicit_session, restored_session_id = explicit_session_id(restored_selection)
-        if has_explicit_session and _get_active_simulation_session() is None:
+        simulation = _simulation_session_context.get()
+        # Keep an inherited simulation ID out of cached loggers, including alternate destinations.
+        restores_simulation = simulation is not None and restored_session_id == str(simulation.simulation_session_id)
+        if has_explicit_session and not restores_simulation:
             try:
                 restored_logger = SplunkAOLoggerSingleton().get_existing(
                     project=_project_context.get(),
@@ -301,7 +308,8 @@ class SplunkAODecorator:
         mode
             The logger mode
         session_id
-            The session ID to use for this context
+            The session ID to use for this context. If omitted during a simulation, this context inherits the current
+            conversation ID.
 
         Returns
         -------
@@ -326,7 +334,8 @@ class SplunkAODecorator:
         _agent_stream_context.set(None)
         _experiment_id_context.set(None)
         _mode_context.set(_get_mode_or_default(None))
-        set_session_context(None)
+        if _simulation_session_context.get() is None or session_id is not None:
+            set_session_context(None)
 
         # Override with explicitly provided values
         if project is not None:

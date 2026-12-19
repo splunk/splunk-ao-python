@@ -4,6 +4,7 @@ import uuid
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any, cast
+from weakref import ReferenceType, ref
 
 from agents import Span, Trace, TracingProcessor
 from agents.tracing import ResponseSpanData, get_current_span, get_trace_provider
@@ -20,6 +21,7 @@ from splunk_ao.handlers.span_lifecycle import (
 )
 from splunk_ao.schema.handlers import Node
 from splunk_ao.schema.logged import LoggedLlmSpan
+from splunk_ao.simulation_context import simulation_attributes
 from splunk_ao.utils import _get_timestamp
 from splunk_ao.utils.openai_agents import (
     SplunkAOCustomSpan,
@@ -39,6 +41,7 @@ _logger = logging.getLogger(__name__)
 class _OpenAITraceState:
     """Mutable lifecycle state owned by one OpenAI Agents trace."""
 
+    logger: SplunkAOLogger
     nodes: dict[str, Node] = field(default_factory=dict)
     last_output: Any = None
     last_status_code: int | None = None
@@ -60,7 +63,7 @@ class SplunkAOTracingProcessor(TracingProcessor):
     Attributes
     ----------
     _splunk_ao_logger : SplunkAOLogger
-        The Splunk AO logger instance.
+        The explicit or default logger selected at processor construction.
     _flush_on_trace_end : bool
         Whether to automatically flush the log batch to Splunk AO when a trace ends.
     _trace_states : dict[str, _OpenAITraceState]
@@ -74,11 +77,16 @@ class SplunkAOTracingProcessor(TracingProcessor):
         Parameters
         ----------
         splunk_ao_logger : Optional[SplunkAOLogger]
-            The Splunk AO logger instance. If None, a default instance is created.
+            Explicit logger to use for every trace. If None, simulation traces select their
+            logger at trace start. Other traces keep the default logger selected here.
         flush_on_trace_end : bool
             Whether to automatically flush the log batch to Splunk AO when a trace ends.
         """
-        self._splunk_ao_logger: SplunkAOLogger = splunk_ao_logger or splunk_ao_context.get_logger_instance()
+        self._use_default_logger = splunk_ao_logger is None
+        self._splunk_ao_logger = (
+            splunk_ao_logger if splunk_ao_logger is not None else splunk_ao_context.get_logger_instance()
+        )
+        self._used_loggers: list[ReferenceType[SplunkAOLogger]] = [ref(self._splunk_ao_logger)]
         self._flush_on_trace_end: bool = flush_on_trace_end
         self._trace_states: dict[str, _OpenAITraceState] = {}
         self._state_lock = threading.RLock()
@@ -89,10 +97,22 @@ class SplunkAOTracingProcessor(TracingProcessor):
         with self._state_lock:
             previous = self._trace_states.pop(trace_id, None)
             if previous is not None:
-                release_handler_steps(self._splunk_ao_logger, previous.active_steps)
+                release_handler_steps(previous.logger, previous.active_steps)
                 self._conclude_current_trace_on_failure(previous)
                 _logger.warning("Replacing unfinished OpenAI Agents trace state for %s", trace_id)
 
+            logger = self._splunk_ao_logger
+            if self._use_default_logger and simulation_attributes():
+                try:
+                    logger = splunk_ao_context.get_logger_instance()
+                except Exception as error:
+                    _logger.warning("Failed to select an OpenAI Agents simulation logger: %s", type(error).__name__)
+                    return
+                if all(used_logger() is not logger for used_logger in self._used_loggers):
+                    self._used_loggers = [
+                        used_logger for used_logger in self._used_loggers if used_logger() is not None
+                    ]
+                    self._used_loggers.append(ref(logger))
             node = Node(
                 node_type="agent",
                 run_id=cast(uuid.UUID, trace_id),
@@ -103,12 +123,12 @@ class SplunkAOTracingProcessor(TracingProcessor):
                     "metadata": convert_to_string_dict(trace.metadata),
                 },
             )
-            state = _OpenAITraceState(nodes={trace_id: node})
-            state.caller_parent = self._splunk_ao_logger.current_parent()
+            state = _OpenAITraceState(logger=logger, nodes={trace_id: node})
+            state.caller_parent = state.logger.current_parent()
             self._trace_states[trace_id] = state
             if state.caller_parent is None:
                 try:
-                    state.owned_trace = self._splunk_ao_logger._start_trace_envelope(
+                    state.owned_trace = state.logger._start_trace_envelope(
                         input="Agent Workflow",
                         name="Trace",
                         created_at=datetime.fromisoformat(node.span_params["start_time_iso"]),
@@ -128,7 +148,7 @@ class SplunkAOTracingProcessor(TracingProcessor):
             node = state.nodes.get(trace_id)
             if node is None:
                 _logger.warning("Root node %s is missing at trace end", trace_id)
-                release_handler_steps(self._splunk_ao_logger, state.active_steps)
+                release_handler_steps(state.logger, state.active_steps)
                 self._trace_states.pop(trace_id, None)
                 return
 
@@ -144,18 +164,18 @@ class SplunkAOTracingProcessor(TracingProcessor):
                         len(state.active_steps),
                     )
                     root_was_unfinished = state.owned_root_node_id in state.active_steps
-                    release_handler_steps(self._splunk_ao_logger, state.active_steps)
+                    release_handler_steps(state.logger, state.active_steps)
                     if root_was_unfinished:
                         state.owned_root = None
                         state.owned_root_node_id = None
                 self._commit_trace(trace, state)
                 if self._flush_on_trace_end:
-                    self._splunk_ao_logger.flush()
+                    state.logger.flush()
             except Exception:
                 self._conclude_current_trace_on_failure(state)
                 _logger.warning("Failed to commit OpenAI Agents telemetry", exc_info=True)
             finally:
-                release_handler_steps(self._splunk_ao_logger, state.active_steps)
+                release_handler_steps(state.logger, state.active_steps)
                 self._trace_states.pop(trace_id, None)
 
     def _commit_trace(self, trace: Trace, state: _OpenAITraceState) -> None:
@@ -169,12 +189,12 @@ class SplunkAOTracingProcessor(TracingProcessor):
             _logger.warning("Root node %s not found", trace_id)
             return
 
-        if not getattr(self._splunk_ao_logger, "_ingestion_hook", None):
+        if not getattr(state.logger, "_ingestion_hook", None):
             if state.owned_trace is not None:
                 state.owned_trace.input = state.first_input or "Agent Workflow"
                 state.owned_trace.metrics.duration_ns = root_node.span_params.get("duration_ns")
-                if self._splunk_ao_logger.current_parent() is state.owned_trace:
-                    self._splunk_ao_logger.conclude(output=state.last_output, status_code=state.last_status_code)
+                if state.logger.current_parent() is state.owned_trace:
+                    state.logger.conclude(output=state.last_output, status_code=state.last_status_code)
             return
 
         live_root_node = state.nodes.get(state.owned_root_node_id) if state.owned_root_node_id else None
@@ -189,7 +209,7 @@ class SplunkAOTracingProcessor(TracingProcessor):
                 child = state.nodes.get(child_id)
                 if child is not None:
                     self._log_node_tree(child, state)
-            self._splunk_ao_logger.conclude(output=state.last_output, status_code=state.last_status_code)
+            state.logger.conclude(output=state.last_output, status_code=state.last_status_code)
             return
 
         # A caller-owned operation remains current; log framework operations
@@ -200,13 +220,13 @@ class SplunkAOTracingProcessor(TracingProcessor):
                 self._log_node_tree(child, state)
 
         if state.owned_trace is not None:
-            self._splunk_ao_logger.conclude(output=state.last_output, status_code=state.last_status_code)
+            state.logger.conclude(output=state.last_output, status_code=state.last_status_code)
 
     def _conclude_current_trace_on_failure(self, state: _OpenAITraceState) -> None:
         if state.owned_trace is None:
             return
 
-        current_parent = self._splunk_ao_logger.current_parent()
+        current_parent = state.logger.current_parent()
         if current_parent is None:
             return
 
@@ -214,7 +234,7 @@ class SplunkAOTracingProcessor(TracingProcessor):
         while root._parent is not None:
             root = root._parent
         if root is state.owned_trace:
-            self._splunk_ao_logger.conclude(output="", status_code=500, conclude_all=True)
+            state.logger.conclude(output="", status_code=500, conclude_all=True)
 
     def _log_node_tree(self, node: Node, state: _OpenAITraceState, reuse_current: bool = False) -> None:
         """
@@ -241,7 +261,7 @@ class SplunkAOTracingProcessor(TracingProcessor):
         # Log the current node based on its type
         if node.node_type in ("agent", "chain", "workflow"):
             if not reuse_current:
-                self._splunk_ao_logger.add_workflow_span(
+                state.logger.add_workflow_span(
                     input=input or state.first_input or node.node_type.capitalize() + " Step",
                     output=output,
                     name=name,
@@ -285,9 +305,9 @@ class SplunkAOTracingProcessor(TracingProcessor):
                 status_code=node.span_params.get("status_code", 200),
                 id=uuid.uuid4(),
             )
-            self._splunk_ao_logger._add_completed_leaf(span)
+            state.logger._add_completed_leaf(span)
         elif node.node_type == "retriever":
-            self._splunk_ao_logger.add_retriever_span(
+            state.logger.add_retriever_span(
                 input=input,
                 output=output,
                 name=name,
@@ -297,7 +317,7 @@ class SplunkAOTracingProcessor(TracingProcessor):
                 duration_ns=node.span_params.get("duration_ns"),
             )
         elif node.node_type == "tool":
-            self._splunk_ao_logger.add_tool_span(
+            state.logger.add_tool_span(
                 input=input or node.node_type,
                 output=output,
                 name=name,
@@ -327,7 +347,7 @@ class SplunkAOTracingProcessor(TracingProcessor):
             if error:
                 output = error
                 status_code = 500
-            self._splunk_ao_logger.conclude(
+            state.logger.conclude(
                 output=serialize_to_str(output),
                 duration_ns=node.span_params.get("duration_ns"),
                 status_code=status_code,
@@ -345,7 +365,7 @@ class SplunkAOTracingProcessor(TracingProcessor):
         metadata = node.span_params.get("metadata")
         if metadata is not None:
             metadata = convert_to_string_dict(metadata)
-        state.owned_root = self._splunk_ao_logger.add_workflow_span(
+        state.owned_root = state.logger.add_workflow_span(
             input=node.span_params.get("input") or node.node_type.capitalize() + " Step",
             name=node.span_params.get("name"),
             metadata=metadata,
@@ -353,7 +373,7 @@ class SplunkAOTracingProcessor(TracingProcessor):
             created_at=datetime.fromisoformat(node.span_params["start_time_iso"]),
         )
         if state.owned_root is not None:
-            self._splunk_ao_logger._set_otel_display_name(state.owned_root, node.span_params.get("_otel_display_name"))
+            state.logger._set_otel_display_name(state.owned_root, node.span_params.get("_otel_display_name"))
             state.owned_root_node_id = str(node.run_id)
 
     def _update_owned_root(self, node: Node, state: _OpenAITraceState) -> None:
@@ -389,12 +409,10 @@ class SplunkAOTracingProcessor(TracingProcessor):
         span_state = HandlerSpanState(step=step, activation=None)
         state.active_steps[node_id] = span_state
         try:
-            self._splunk_ao_logger._register_handler_step(
-                step, parent, display_name=node.span_params.get("_otel_display_name")
-            )
-            span_state.activation = self._splunk_ao_logger._activate_handler_step(step)
+            state.logger._register_handler_step(step, parent, display_name=node.span_params.get("_otel_display_name"))
+            span_state.activation = state.logger._activate_handler_step(step)
         except Exception:
-            discard_handler_step(self._splunk_ao_logger, state.active_steps, node_id)
+            discard_handler_step(state.logger, state.active_steps, node_id)
             raise
 
     def _finish_incremental_span(self, node: Node, state: _OpenAITraceState) -> None:
@@ -413,21 +431,21 @@ class SplunkAOTracingProcessor(TracingProcessor):
                     if last_child is not None:
                         node.span_params["output"] = last_child.span_params.get("output", "")
             final = finalize_handler_step(node, span_state, openai_agents=True)
-            final = self._splunk_ao_logger._replace_handler_step(span_state.step, final)
+            final = state.logger._replace_handler_step(span_state.step, final)
             span_state.step = final
             if node_id == state.owned_root_node_id:
                 state.owned_root = final
 
-            self._splunk_ao_logger._restore_handler_step_context(span_state.activation)
+            state.logger._restore_handler_step_context(span_state.activation)
             span_state.activation = None
-            if self._splunk_ao_logger.current_parent() is final:
-                self._splunk_ao_logger._set_current_parent(final._parent)
-            self._splunk_ao_logger._complete_handler_step(final)
+            if state.logger.current_parent() is final:
+                state.logger._set_current_parent(final._parent)
+            state.logger._complete_handler_step(final)
             state.active_steps.pop(node_id, None)
             state.last_output = node.span_params.get("output")
             state.last_status_code = node.span_params.get("status_code", 200)
         except Exception:
-            discard_handler_step(self._splunk_ao_logger, state.active_steps, node_id)
+            discard_handler_step(state.logger, state.active_steps, node_id)
             if node_id == state.owned_root_node_id:
                 self._conclude_current_trace_on_failure(state)
                 state.owned_trace = None
@@ -532,20 +550,20 @@ class SplunkAOTracingProcessor(TracingProcessor):
                 self._start_owned_root(node, state)
             except Exception:
                 self._conclude_current_trace_on_failure(state)
-                release_handler_steps(self._splunk_ao_logger, state.active_steps)
+                release_handler_steps(state.logger, state.active_steps)
                 state.owned_trace = None
                 state.owned_root = None
                 state.owned_root_node_id = None
                 _logger.warning("Failed to start OpenAI Agents root telemetry", exc_info=True)
                 return
-        if not getattr(self._splunk_ao_logger, "_ingestion_hook", None):
+        if not getattr(state.logger, "_ingestion_hook", None):
             try:
                 self._start_incremental_span(node, state)
             except Exception:
-                discard_handler_step(self._splunk_ao_logger, state.active_steps, span_id)
+                discard_handler_step(state.logger, state.active_steps, span_id)
                 if parent_id == trace_id:
                     self._conclude_current_trace_on_failure(state)
-                    release_handler_steps(self._splunk_ao_logger, state.active_steps)
+                    release_handler_steps(state.logger, state.active_steps)
                     state.owned_trace = None
                     state.owned_root = None
                     state.owned_root_node_id = None
@@ -644,16 +662,19 @@ class SplunkAOTracingProcessor(TracingProcessor):
 
         # Update the node's parameters
         node.span_params.update(end_params)
-        if not getattr(self._splunk_ao_logger, "_ingestion_hook", None):
+        if not getattr(state.logger, "_ingestion_hook", None):
             self._finish_incremental_span(node, state)
 
     def shutdown(self) -> None:
         """Called when the application stops. Flushes any remaining logs."""
-        self._splunk_ao_logger.flush()
+        self.force_flush()
 
     def force_flush(self) -> None:
         """Forces an immediate flush of all queued traces/spans."""
-        self._splunk_ao_logger.flush()
+        with self._state_lock:
+            loggers = [logger for used_logger in self._used_loggers if (logger := used_logger()) is not None]
+        for logger in loggers:
+            logger.flush()
 
     def _extract_embedded_tool_calls(self, response: Any) -> list[dict[str, Any]]:
         """Extract embedded tool calls from response.output."""

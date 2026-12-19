@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Expose the scenario's agent stream on simulation runs and sessions. `simulations.session_context()` routes SDK
   logger spans to that stream. The SDK logger and Splunk AO span processor attach the session, run, and scenario IDs.
+  The default OpenAI Agents processor selects the active logger at the start of a simulation trace.
 - Add `simulations.end_session()` and `simulations.end_run()`, with the `async_` variants. `end_run()` also ends each
   active session of the run. Ending a run or a session that has ended succeeds and changes nothing.
 - `simulations.generate_message()` and `simulations.simulate_tool_call()` raise `ConflictError` with a session message

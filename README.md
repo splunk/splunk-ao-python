@@ -808,11 +808,16 @@ finally:
   and Splunk AO span processor spans carry the simulation run and scenario IDs. The session ID is
   `gen_ai.conversation.id`. The span processor exports to its configured destination.
 - An explicit `splunk_ao_context` inside `session_context` can select a different destination for SDK logger spans.
-  Spans started there still carry the enclosing simulation run and scenario IDs.
+  Spans keep the simulation run and scenario IDs. They also keep the current conversation ID unless the nested
+  scope supplies a session ID.
+- The default OpenAI Agents processor selects the active logger when a trace starts inside `session_context`,
+  even if you registered the processor earlier. An explicitly supplied logger keeps its configured destination.
+- LangChain callbacks and middleware, CrewAI listeners, and Google ADK callbacks and plugins keep the logger
+  selected when you create them. For LangChain, create the callback inside `session_context` for that invocation.
 - Use one `session_context` block per conversation to batch its spans. The outer block synchronously flushes the
   scenario logger on exit. A nested `splunk_ao_context` manages the flush for its own logger.
-- Entering a simulation session inside a logged SDK call starts a separate trace context for the simulation.
-  The caller's trace context resumes when the simulation block exits.
+- A simulation gets a separate trace context inside a logged SDK call or a manual trace on the scenario logger.
+  The caller's trace resumes when the simulation block exits.
 - Each simulation endpoint has an `async_` variant, for example `await simulations.async_generate_message(...)`.
   The same `with` block works in async code. The exit flush can block the event loop while it drains spans.
 - `start_run()` takes `project_name` or `project_id`. Without either, it uses `SPLUNK_AO_PROJECT_ID` or

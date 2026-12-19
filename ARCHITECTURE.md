@@ -115,6 +115,8 @@ client/server wrapping and message-context propagation.
 The SDK logger and `SplunkAOSpanProcessor` capture simulation run and scenario IDs from `simulations.session_context()`
 when the operation starts. The helper selects the destination for SDK logger spans. The processor exports to its
 configured destination.
+A destination-only SDK scope inside a simulation inherits the current conversation ID. The simulation detaches from
+the decorator's caller trace or a manual trace on the scenario logger. It restores the caller's logging context on exit.
 
 The SDK may add processors, but it must never silently replace the global tracer provider. The application owns the
 provider and calls `shutdown()`; SDK-owned logger/export resources use their own termination path.
@@ -276,6 +278,9 @@ the caller open.
 The LangChain callbacks use root metadata or each run's resolved callback name as its display name.
 LangChain supplies both configured and inferred run names through the same callback argument. Child callbacks
 take their display name from their own run so inherited root metadata stays separate.
+
+The default OpenAI Agents processor resolves the logger at the start of a simulation trace. It uses that logger for
+every callback on the trace. An explicitly supplied logger keeps its configured destination.
 
 ### OpenAI wrapper
 
