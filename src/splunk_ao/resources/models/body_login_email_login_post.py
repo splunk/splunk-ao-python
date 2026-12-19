@@ -17,6 +17,7 @@ class BodyLoginEmailLoginPost:
     Attributes:
         username (str):
         password (str):
+        cf_turnstile_response (None | str | Unset):
         grant_type (None | str | Unset):
         scope (str | Unset):  Default: ''.
         client_id (None | str | Unset):
@@ -25,6 +26,7 @@ class BodyLoginEmailLoginPost:
 
     username: str
     password: str
+    cf_turnstile_response: None | str | Unset = UNSET
     grant_type: None | str | Unset = UNSET
     scope: str | Unset = ""
     client_id: None | str | Unset = UNSET
@@ -35,6 +37,12 @@ class BodyLoginEmailLoginPost:
         username = self.username
 
         password = self.password
+
+        cf_turnstile_response: None | str | Unset
+        if isinstance(self.cf_turnstile_response, Unset):
+            cf_turnstile_response = UNSET
+        else:
+            cf_turnstile_response = self.cf_turnstile_response
 
         grant_type: None | str | Unset
         if isinstance(self.grant_type, Unset):
@@ -59,6 +67,8 @@ class BodyLoginEmailLoginPost:
         field_dict: dict[str, Any] = {}
         field_dict.update(self.additional_properties)
         field_dict.update({"username": username, "password": password})
+        if cf_turnstile_response is not UNSET:
+            field_dict["cf-turnstile-response"] = cf_turnstile_response
         if grant_type is not UNSET:
             field_dict["grant_type"] = grant_type
         if scope is not UNSET:
@@ -76,6 +86,15 @@ class BodyLoginEmailLoginPost:
         username = d.pop("username")
 
         password = d.pop("password")
+
+        def _parse_cf_turnstile_response(data: object) -> None | str | Unset:
+            if data is None:
+                return data
+            if isinstance(data, Unset):
+                return data
+            return cast(None | str | Unset, data)
+
+        cf_turnstile_response = _parse_cf_turnstile_response(d.pop("cf-turnstile-response", UNSET))
 
         def _parse_grant_type(data: object) -> None | str | Unset:
             if data is None:
@@ -109,6 +128,7 @@ class BodyLoginEmailLoginPost:
         body_login_email_login_post = cls(
             username=username,
             password=password,
+            cf_turnstile_response=cf_turnstile_response,
             grant_type=grant_type,
             scope=scope,
             client_id=client_id,

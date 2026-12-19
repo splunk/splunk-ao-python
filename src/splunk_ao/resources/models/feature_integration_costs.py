@@ -9,6 +9,7 @@ from attrs import field as _attrs_field
 from ..types import UNSET, Unset
 
 if TYPE_CHECKING:
+    from ..models.integration_costs_data_point import IntegrationCostsDataPoint
     from ..models.project_integration_costs import ProjectIntegrationCosts
 
 
@@ -22,11 +23,13 @@ class FeatureIntegrationCosts:
         feature_name (str):
         total_cost (float | Unset):  Default: 0.0.
         projects (list[ProjectIntegrationCosts] | Unset):
+        data_points (list[IntegrationCostsDataPoint] | Unset):
     """
 
     feature_name: str
     total_cost: float | Unset = 0.0
     projects: list[ProjectIntegrationCosts] | Unset = UNSET
+    data_points: list[IntegrationCostsDataPoint] | Unset = UNSET
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
@@ -41,6 +44,13 @@ class FeatureIntegrationCosts:
                 projects_item = projects_item_data.to_dict()
                 projects.append(projects_item)
 
+        data_points: list[dict[str, Any]] | Unset = UNSET
+        if not isinstance(self.data_points, Unset):
+            data_points = []
+            for data_points_item_data in self.data_points:
+                data_points_item = data_points_item_data.to_dict()
+                data_points.append(data_points_item)
+
         field_dict: dict[str, Any] = {}
         field_dict.update(self.additional_properties)
         field_dict.update({"feature_name": feature_name})
@@ -48,11 +58,14 @@ class FeatureIntegrationCosts:
             field_dict["total_cost"] = total_cost
         if projects is not UNSET:
             field_dict["projects"] = projects
+        if data_points is not UNSET:
+            field_dict["data_points"] = data_points
 
         return field_dict
 
     @classmethod
     def from_dict(cls: type[T], src_dict: Mapping[str, Any]) -> T:
+        from ..models.integration_costs_data_point import IntegrationCostsDataPoint
         from ..models.project_integration_costs import ProjectIntegrationCosts
 
         d = dict(src_dict)
@@ -69,7 +82,18 @@ class FeatureIntegrationCosts:
 
                 projects.append(projects_item)
 
-        feature_integration_costs = cls(feature_name=feature_name, total_cost=total_cost, projects=projects)
+        _data_points = d.pop("data_points", UNSET)
+        data_points: list[IntegrationCostsDataPoint] | Unset = UNSET
+        if _data_points is not UNSET:
+            data_points = []
+            for data_points_item_data in _data_points:
+                data_points_item = IntegrationCostsDataPoint.from_dict(data_points_item_data)
+
+                data_points.append(data_points_item)
+
+        feature_integration_costs = cls(
+            feature_name=feature_name, total_cost=total_cost, projects=projects, data_points=data_points
+        )
 
         feature_integration_costs.additional_properties = d
         return feature_integration_costs

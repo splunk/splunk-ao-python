@@ -102,6 +102,10 @@ def sync_detailed(
 
      Generate the actor's next message in a session, and say whether the conversation has ended.
 
+    Each user message in `messages` uses one of the scenario's turns. The reply that uses the last turn
+    ends the
+    conversation. A request after the last turn gets an empty message, and the conversation has ended.
+
     Args:
         project_id (str):
         scenario_id (str):
@@ -139,6 +143,10 @@ def sync(
 
      Generate the actor's next message in a session, and say whether the conversation has ended.
 
+    Each user message in `messages` uses one of the scenario's turns. The reply that uses the last turn
+    ends the
+    conversation. A request after the last turn gets an empty message, and the conversation has ended.
+
     Args:
         project_id (str):
         scenario_id (str):
@@ -171,6 +179,10 @@ async def asyncio_detailed(
     """Generate Simulation Message
 
      Generate the actor's next message in a session, and say whether the conversation has ended.
+
+    Each user message in `messages` uses one of the scenario's turns. The reply that uses the last turn
+    ends the
+    conversation. A request after the last turn gets an empty message, and the conversation has ended.
 
     Args:
         project_id (str):
@@ -208,6 +220,10 @@ async def asyncio(
     """Generate Simulation Message
 
      Generate the actor's next message in a session, and say whether the conversation has ended.
+
+    Each user message in `messages` uses one of the scenario's turns. The reply that uses the last turn
+    ends the
+    conversation. A request after the last turn gets an empty message, and the conversation has ended.
 
     Args:
         project_id (str):

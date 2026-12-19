@@ -17,20 +17,23 @@ if TYPE_CHECKING:
     from ..models.scenario_goal import ScenarioGoal
     from ..models.scenario_limits import ScenarioLimits
     from ..models.scenario_model_config import ScenarioModelConfig
+    from ..models.scenario_run_list_item import ScenarioRunListItem
     from ..models.scenario_simulated_tool import ScenarioSimulatedTool
     from ..models.user_info import UserInfo
 
 
-T = TypeVar("T", bound="ScenarioResponse")
+T = TypeVar("T", bound="ScenarioListItem")
 
 
 @_attrs_define
-class ScenarioResponse:
-    """A scenario: one test of an agent, in a project.
+class ScenarioListItem:
+    """A scenario in the list, with a summary of its briefs and its runs.
 
     Attributes:
         id (str):
         project_id (str):
+        agent_stream_id (str):
+        agent_stream_name (str):
         name (str):
         purpose (str):
         origin (ScenarioOrigin):
@@ -40,6 +43,10 @@ class ScenarioResponse:
         content_hash (str):
         created_at (datetime.datetime):
         updated_at (datetime.datetime):
+        brief_count (int): The number of the scenario's actor briefs that are not archived. A new run plays these.
+        run_count (int): The number of the scenario's simulation runs.
+        last_run (None | ScenarioRunListItem): The scenario's run with the highest number. Null when the scenario has no
+            runs.
         agent_description (None | str | Unset):
         agent_intent_id (None | str | Unset):
         user_context (None | str | Unset):
@@ -59,6 +66,8 @@ class ScenarioResponse:
 
     id: str
     project_id: str
+    agent_stream_id: str
+    agent_stream_name: str
     name: str
     purpose: str
     origin: ScenarioOrigin
@@ -68,6 +77,9 @@ class ScenarioResponse:
     content_hash: str
     created_at: datetime.datetime
     updated_at: datetime.datetime
+    brief_count: int
+    run_count: int
+    last_run: None | ScenarioRunListItem
     agent_description: None | str | Unset = UNSET
     agent_intent_id: None | str | Unset = UNSET
     user_context: None | str | Unset = UNSET
@@ -84,11 +96,16 @@ class ScenarioResponse:
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
+        from ..models.scenario_run_list_item import ScenarioRunListItem
         from ..models.user_info import UserInfo
 
         id = self.id
 
         project_id = self.project_id
+
+        agent_stream_id = self.agent_stream_id
+
+        agent_stream_name = self.agent_stream_name
 
         name = self.name
 
@@ -107,6 +124,16 @@ class ScenarioResponse:
         created_at = self.created_at.isoformat()
 
         updated_at = self.updated_at.isoformat()
+
+        brief_count = self.brief_count
+
+        run_count = self.run_count
+
+        last_run: dict[str, Any] | None
+        if isinstance(self.last_run, ScenarioRunListItem):
+            last_run = self.last_run.to_dict()
+        else:
+            last_run = self.last_run
 
         agent_description: None | str | Unset
         if isinstance(self.agent_description, Unset):
@@ -201,6 +228,8 @@ class ScenarioResponse:
             {
                 "id": id,
                 "project_id": project_id,
+                "agent_stream_id": agent_stream_id,
+                "agent_stream_name": agent_stream_name,
                 "name": name,
                 "purpose": purpose,
                 "origin": origin,
@@ -210,6 +239,9 @@ class ScenarioResponse:
                 "content_hash": content_hash,
                 "created_at": created_at,
                 "updated_at": updated_at,
+                "brief_count": brief_count,
+                "run_count": run_count,
+                "last_run": last_run,
             }
         )
         if agent_description is not UNSET:
@@ -249,6 +281,7 @@ class ScenarioResponse:
         from ..models.scenario_goal import ScenarioGoal
         from ..models.scenario_limits import ScenarioLimits
         from ..models.scenario_model_config import ScenarioModelConfig
+        from ..models.scenario_run_list_item import ScenarioRunListItem
         from ..models.scenario_simulated_tool import ScenarioSimulatedTool
         from ..models.user_info import UserInfo
 
@@ -256,6 +289,10 @@ class ScenarioResponse:
         id = d.pop("id")
 
         project_id = d.pop("project_id")
+
+        agent_stream_id = d.pop("agent_stream_id")
+
+        agent_stream_name = d.pop("agent_stream_name")
 
         name = d.pop("name")
 
@@ -274,6 +311,25 @@ class ScenarioResponse:
         created_at = datetime.datetime.fromisoformat(d.pop("created_at"))
 
         updated_at = datetime.datetime.fromisoformat(d.pop("updated_at"))
+
+        brief_count = d.pop("brief_count")
+
+        run_count = d.pop("run_count")
+
+        def _parse_last_run(data: object) -> None | ScenarioRunListItem:
+            if data is None:
+                return data
+            try:
+                if not isinstance(data, dict):
+                    raise TypeError()
+                last_run_type_0 = ScenarioRunListItem.from_dict(data)
+
+                return last_run_type_0
+            except:  # noqa: E722
+                pass
+            return cast(None | ScenarioRunListItem, data)
+
+        last_run = _parse_last_run(d.pop("last_run"))
 
         def _parse_agent_description(data: object) -> None | str | Unset:
             if data is None:
@@ -408,9 +464,11 @@ class ScenarioResponse:
 
         updated_by_user = _parse_updated_by_user(d.pop("updated_by_user", UNSET))
 
-        scenario_response = cls(
+        scenario_list_item = cls(
             id=id,
             project_id=project_id,
+            agent_stream_id=agent_stream_id,
+            agent_stream_name=agent_stream_name,
             name=name,
             purpose=purpose,
             origin=origin,
@@ -420,6 +478,9 @@ class ScenarioResponse:
             content_hash=content_hash,
             created_at=created_at,
             updated_at=updated_at,
+            brief_count=brief_count,
+            run_count=run_count,
+            last_run=last_run,
             agent_description=agent_description,
             agent_intent_id=agent_intent_id,
             user_context=user_context,
@@ -435,8 +496,8 @@ class ScenarioResponse:
             updated_by_user=updated_by_user,
         )
 
-        scenario_response.additional_properties = d
-        return scenario_response
+        scenario_list_item.additional_properties = d
+        return scenario_list_item
 
     @property
     def additional_keys(self) -> list[str]:

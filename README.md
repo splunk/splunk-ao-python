@@ -770,24 +770,36 @@ simulated actor sends messages, and your agent answers them.
 from splunk_ao import Message, MessageRole, simulations, splunk_ao_context
 
 run = simulations.start_run(project_name="my-project", scenario_name="Refund request", agent_version="1.4.0")
-for _ in range(run.actor_brief_count):
-    session = simulations.start_session(run)
-    messages: list[Message] = []
-    while True:
-        generated = simulations.generate_message(session, messages=messages)
-        if generated.conversation_ended and not generated.message.content:
-            break  # The conversation used its last turn. There is no message to answer.
-        messages.append(generated.message)
-        with splunk_ao_context(session_id=str(session.simulation_session_id)):
-            reply = my_agent.answer(generated.message.content)  # Your agent keeps its own state.
-        messages.append(Message(role=MessageRole.assistant, content=reply))
-        if generated.conversation_ended:
-            break
+try:
+    for _ in range(run.actor_brief_count):
+        session = simulations.start_session(run)
+        messages: list[Message] = []
+        while True:
+            generated = simulations.generate_message(session, messages=messages)
+            if generated.conversation_ended and not generated.message.content:
+                break  # The conversation used its last turn. There is no message to answer.
+            messages.append(generated.message)
+            with splunk_ao_context(session_id=str(session.simulation_session_id)):
+                reply = my_agent.answer(generated.message.content)  # Your agent keeps its own state.
+            messages.append(Message(role=MessageRole.assistant, content=reply))
+            if generated.conversation_ended:
+                break
+        simulations.end_session(session)
+finally:
+    simulations.end_run(run)  # Also ends a session that an error left active.
 ```
 
 - When `generated.conversation_ended` is `True`, the session loop stops after this message:
   - If `generated.message` has content, it is the actor's last message. Your agent answers it.
   - If `generated.message` is empty, the conversation used its last turn. Do not send the empty message to your agent.
+- `end_session(session)` ends a session, and `end_run(run)` ends a run and each active session of the run. An ended
+  run takes no new sessions. A message or tool call in an ended session raises `ConflictError`. For a short time
+  after an end, a message or tool call can still succeed.
+- The end of a conversation does not end its session. Call `end_session()` when the session is complete.
+- If `end_run()` raises in the `finally` block, its error replaces the error that the loop raised. The traceback
+  still shows the loop's error, but an `except` block for that error type no longer catches it. To keep the loop's
+  error, catch the `end_run()` error inside the `finally` block.
+- Ending a run or a session that has ended succeeds and changes nothing, so a retried end does not fail.
 - With an empty `messages` list, the actor speaks first. If your agent opens the conversation, start `messages` with
   its greeting as an `assistant` message.
 - `simulate_tool_call(session, tool_name="lookup_order", arguments={"id": 7})` returns the simulated output of a
@@ -800,8 +812,8 @@ for _ in range(run.actor_brief_count):
 - The SDK caches each resolved project and scenario name in memory for `simulations.NAME_CACHE_TTL_SECONDS` (default
   300). Set it to `0` to disable the cache. Each configuration has its own cache, so a new configuration, for example
   after `SplunkAOConfig.reset()`, starts with an empty cache.
-- A new session can take a short time to become visible. `generate_message()` and `simulate_tool_call()` retry after
-  each delay in `simulations.SESSION_LOOKUP_RETRY_DELAYS_SECONDS`.
+- A new session can take a short time to become visible. `generate_message()`, `simulate_tool_call()` and
+  `end_session()` retry after each delay in `simulations.SESSION_LOOKUP_RETRY_DELAYS_SECONDS`.
 - Invalid inputs raise `ValueError` before the SDK sends a request. API failures raise the SDK API
   errors, for example `NotFoundError` or `ConflictError`. A response that breaks the API contract raises
   `InvalidResponseError`.
