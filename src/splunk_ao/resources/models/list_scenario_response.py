@@ -9,7 +9,7 @@ from attrs import field as _attrs_field
 from ..types import UNSET, Unset
 
 if TYPE_CHECKING:
-    from ..models.scenario_response import ScenarioResponse
+    from ..models.scenario_list_item import ScenarioListItem
 
 
 T = TypeVar("T", bound="ListScenarioResponse")
@@ -23,7 +23,7 @@ class ListScenarioResponse:
         limit (int | Unset):  Default: 100.
         paginated (bool | Unset):  Default: False.
         next_starting_token (int | None | Unset):
-        scenarios (list[ScenarioResponse] | Unset):
+        scenarios (list[ScenarioListItem] | Unset):
         total_count (int | Unset):  Default: 0.
     """
 
@@ -31,7 +31,7 @@ class ListScenarioResponse:
     limit: int | Unset = 100
     paginated: bool | Unset = False
     next_starting_token: int | None | Unset = UNSET
-    scenarios: list[ScenarioResponse] | Unset = UNSET
+    scenarios: list[ScenarioListItem] | Unset = UNSET
     total_count: int | Unset = 0
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
 
@@ -77,7 +77,7 @@ class ListScenarioResponse:
 
     @classmethod
     def from_dict(cls: type[T], src_dict: Mapping[str, Any]) -> T:
-        from ..models.scenario_response import ScenarioResponse
+        from ..models.scenario_list_item import ScenarioListItem
 
         d = dict(src_dict)
         starting_token = d.pop("starting_token", UNSET)
@@ -96,11 +96,11 @@ class ListScenarioResponse:
         next_starting_token = _parse_next_starting_token(d.pop("next_starting_token", UNSET))
 
         _scenarios = d.pop("scenarios", UNSET)
-        scenarios: list[ScenarioResponse] | Unset = UNSET
+        scenarios: list[ScenarioListItem] | Unset = UNSET
         if _scenarios is not UNSET:
             scenarios = []
             for scenarios_item_data in _scenarios:
-                scenarios_item = ScenarioResponse.from_dict(scenarios_item_data)
+                scenarios_item = ScenarioListItem.from_dict(scenarios_item_data)
 
                 scenarios.append(scenarios_item)
 

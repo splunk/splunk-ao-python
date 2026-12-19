@@ -1456,6 +1456,7 @@ from .scenario_fact_type import ScenarioFactType
 from .scenario_goal import ScenarioGoal
 from .scenario_goal_behavior import ScenarioGoalBehavior
 from .scenario_limits import ScenarioLimits
+from .scenario_list_item import ScenarioListItem
 from .scenario_model_config import ScenarioModelConfig
 from .scenario_name_filter import ScenarioNameFilter
 from .scenario_name_filter_operator import ScenarioNameFilterOperator
@@ -1464,10 +1465,13 @@ from .scenario_origin import ScenarioOrigin
 from .scenario_origin_filter import ScenarioOriginFilter
 from .scenario_origin_filter_operator import ScenarioOriginFilterOperator
 from .scenario_pass_threshold import ScenarioPassThreshold
-from .scenario_response import ScenarioResponse
+from .scenario_run_end_response import ScenarioRunEndResponse
+from .scenario_run_list_item import ScenarioRunListItem
 from .scenario_run_start_request import ScenarioRunStartRequest
 from .scenario_run_start_response import ScenarioRunStartResponse
 from .scenario_run_started_via import ScenarioRunStartedVia
+from .scenario_run_status import ScenarioRunStatus
+from .scenario_run_verdict import ScenarioRunVerdict
 from .scenario_simulated_tool import ScenarioSimulatedTool
 from .scenario_simulated_tool_arguments_schema import ScenarioSimulatedToolArgumentsSchema
 from .scenario_simulated_tool_response_format import ScenarioSimulatedToolResponseFormat
@@ -1544,7 +1548,9 @@ from .session_create_request_user_metadata_type_0 import SessionCreateRequestUse
 from .session_create_response import SessionCreateResponse
 from .simulation_message_generate_request import SimulationMessageGenerateRequest
 from .simulation_message_generate_response import SimulationMessageGenerateResponse
+from .simulation_session_end_response import SimulationSessionEndResponse
 from .simulation_session_start_response import SimulationSessionStartResponse
+from .simulation_session_status import SimulationSessionStatus
 from .simulation_tool_call_boolean_result import SimulationToolCallBooleanResult
 from .simulation_tool_call_number_result import SimulationToolCallNumberResult
 from .simulation_tool_call_object_result import SimulationToolCallObjectResult
@@ -2837,6 +2843,7 @@ __all__ = (
     "ScenarioGoal",
     "ScenarioGoalBehavior",
     "ScenarioLimits",
+    "ScenarioListItem",
     "ScenarioModelConfig",
     "ScenarioNameFilter",
     "ScenarioNameFilterOperator",
@@ -2845,10 +2852,13 @@ __all__ = (
     "ScenarioOriginFilter",
     "ScenarioOriginFilterOperator",
     "ScenarioPassThreshold",
-    "ScenarioResponse",
+    "ScenarioRunEndResponse",
+    "ScenarioRunListItem",
     "ScenarioRunStartedVia",
     "ScenarioRunStartRequest",
     "ScenarioRunStartResponse",
+    "ScenarioRunStatus",
+    "ScenarioRunVerdict",
     "ScenarioSimulatedTool",
     "ScenarioSimulatedToolArgumentsSchema",
     "ScenarioSimulatedToolResponseFormat",
@@ -2923,7 +2933,9 @@ __all__ = (
     "SessionCreateResponse",
     "SimulationMessageGenerateRequest",
     "SimulationMessageGenerateResponse",
+    "SimulationSessionEndResponse",
     "SimulationSessionStartResponse",
+    "SimulationSessionStatus",
     "SimulationToolCallBooleanResult",
     "SimulationToolCallNumberResult",
     "SimulationToolCallObjectResult",

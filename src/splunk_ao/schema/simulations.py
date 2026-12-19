@@ -31,7 +31,8 @@ class StartedVia(StrEnum):
 class SimulationRun(BaseModel):
     """A started simulation run of one scenario.
 
-    Pass it to :func:`splunk_ao.simulations.start_session` to start one session per actor brief.
+    Pass it to :func:`splunk_ao.simulations.start_session` to start one session per actor brief. Pass it to
+    :func:`splunk_ao.simulations.end_run` to end the run and each active session of the run.
 
     Attributes
     ----------
@@ -69,7 +70,8 @@ class SimulationSession(BaseModel):
     """A started simulation session: one conversation of a simulation run.
 
     Pass it to :func:`splunk_ao.simulations.generate_message` and
-    :func:`splunk_ao.simulations.simulate_tool_call`.
+    :func:`splunk_ao.simulations.simulate_tool_call`. Pass it to :func:`splunk_ao.simulations.end_session` when the
+    session is complete.
 
     Attributes
     ----------

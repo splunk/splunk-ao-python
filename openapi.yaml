@@ -11585,6 +11585,63 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+  /projects/{project_id}/scenarios/{scenario_id}/runs/{run_id}/end:
+    post:
+      tags:
+        - scenario_runs
+      summary: End Scenario Run
+      description: 'End the run and each of its active sessions, and return the run''s
+        end state.
+
+
+        An ended run takes no new sessions. An ended session takes no new messages
+        or tool calls. A run that has already
+
+        ended comes back unchanged. A missing scenario, or a scenario without a run
+        with this id, returns 404 with error
+
+        code 13800.'
+      operationId: end_scenario_run_projects__project_id__scenarios__scenario_id__runs__run_id__end_post
+      security:
+        - APIKeyHeader: []
+        - ClassicAPIKeyHeader: []
+        - OAuth2PasswordBearer: []
+        - HTTPBasic: []
+      parameters:
+        - name: project_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid4
+            title: Project Id
+        - name: scenario_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid4
+            title: Scenario Id
+        - name: run_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+            title: Run Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScenarioRunEndResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
   /projects/{project_id}/scenarios/{scenario_id}/runs/{run_id}/sessions:
     post:
       tags:
@@ -11638,13 +11695,81 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+  /projects/{project_id}/scenarios/{scenario_id}/runs/{run_id}/sessions/{session_id}/end:
+    post:
+      tags:
+        - simulation_sessions
+      summary: End Simulation Session
+      description: 'End a session of a simulation run, and return the session''s end
+        state.
+
+
+        An ended session takes no new messages or tool calls. A session that has already
+        ended comes back unchanged. The
+
+        end of the conversation in a message response does not end the session.'
+      operationId: end_simulation_session_projects__project_id__scenarios__scenario_id__runs__run_id__sessions__session_id__end_post
+      security:
+        - APIKeyHeader: []
+        - ClassicAPIKeyHeader: []
+        - OAuth2PasswordBearer: []
+        - HTTPBasic: []
+      parameters:
+        - name: project_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid4
+            title: Project Id
+        - name: scenario_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid4
+            title: Scenario Id
+        - name: run_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+            title: Run Id
+        - name: session_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+            title: Session Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SimulationSessionEndResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
   /projects/{project_id}/scenarios/{scenario_id}/runs/{run_id}/sessions/{session_id}/messages:
     post:
       tags:
         - simulation_sessions
       summary: Generate Simulation Message
-      description: Generate the actor's next message in a session, and say whether
+      description: 'Generate the actor''s next message in a session, and say whether
         the conversation has ended.
+
+
+        Each user message in `messages` uses one of the scenario''s turns. The reply
+        that uses the last turn ends the
+
+        conversation. A request after the last turn gets an empty message, and the
+        conversation has ended.'
       operationId: generate_simulation_message_projects__project_id__scenarios__scenario_id__runs__run_id__sessions__session_id__messages_post
       security:
         - APIKeyHeader: []
@@ -11704,7 +11829,17 @@ paths:
       tags:
         - simulation_sessions
       summary: Simulate Tool Call
-      description: Simulate the output of a tool call in a session.
+      description: 'Simulate the output of a call of one of the run''s tools in a
+        session.
+
+
+        The output follows the tool''s `response_format`. Arguments that do not match
+        the tool''s `arguments_schema` get the
+
+        failure that the tool would return, not an error response. A tool name that
+        the run does not declare gets a
+
+        string result that says that the tool does not exist.'
       operationId: simulate_tool_call_projects__project_id__scenarios__scenario_id__runs__run_id__sessions__session_id__tool_calls_post
       security:
         - APIKeyHeader: []
@@ -15002,8 +15137,8 @@ components:
             validation task.'
         file:
           type: string
-          title: File
           format: binary
+          title: File
       type: object
       required:
         - validation_result
@@ -15060,6 +15195,11 @@ components:
       title: Body_create_dataset_datasets_post
     Body_login_email_login_post:
       properties:
+        cf-turnstile-response:
+          anyOf:
+            - type: string
+            - type: 'null'
+          title: Cf-Turnstile-Response
         grant_type:
           anyOf:
             - type: string
@@ -15165,8 +15305,8 @@ components:
           title: Score Type
         file:
           type: string
-          title: File
           format: binary
+          title: File
       type: object
       required:
         - dataset_id
@@ -15235,8 +15375,8 @@ components:
           title: Score Type
         file:
           type: string
-          title: File
           format: binary
+          title: File
       type: object
       required:
         - file
@@ -15271,8 +15411,8 @@ components:
           title: Scoreable Node Types
         file:
           type: string
-          title: File
           format: binary
+          title: File
       type: object
       required:
         - file
@@ -29095,6 +29235,11 @@ components:
             $ref: '#/components/schemas/ProjectIntegrationCosts'
           type: array
           title: Projects
+        data_points:
+          items:
+            $ref: '#/components/schemas/IntegrationCostsDataPoint'
+          type: array
+          title: Data Points
       type: object
       required:
         - feature_name
@@ -31411,7 +31556,7 @@ components:
           title: Next Starting Token
         scenarios:
           items:
-            $ref: '#/components/schemas/ScenarioResponse'
+            $ref: '#/components/schemas/ScenarioListItem'
           type: array
           title: Scenarios
         total_count:
@@ -47458,6 +47603,15 @@ components:
           title: Key
         type:
           $ref: '#/components/schemas/ScenarioFactType'
+        description:
+          anyOf:
+            - type: string
+              maxLength: 1024
+              minLength: 1
+            - type: 'null'
+          title: Description
+          description: What the fact is. Actor brief generation shows it next to the
+            fact. Absent when the fact has none.
         value:
           anyOf:
             - type: string
@@ -47549,6 +47703,164 @@ components:
         - max_turns
       title: ScenarioLimits
       description: Bounds on each simulated session.
+    ScenarioListItem:
+      properties:
+        id:
+          type: string
+          format: uuid4
+          title: Id
+        project_id:
+          type: string
+          format: uuid4
+          title: Project Id
+        agent_stream_id:
+          type: string
+          format: uuid4
+          title: Agent Stream Id
+        agent_stream_name:
+          type: string
+          title: Agent Stream Name
+        name:
+          type: string
+          maxLength: 128
+          minLength: 1
+          title: Name
+        purpose:
+          type: string
+          maxLength: 5000
+          minLength: 1
+          title: Purpose
+        origin:
+          $ref: '#/components/schemas/ScenarioOrigin'
+        agent_name:
+          type: string
+          maxLength: 255
+          minLength: 1
+          pattern: ^[A-Za-z0-9][A-Za-z0-9._-]*$
+          title: Agent Name
+        agent_description:
+          anyOf:
+            - type: string
+              maxLength: 2000
+            - type: 'null'
+          title: Agent Description
+        agent_intent_id:
+          anyOf:
+            - type: string
+              format: uuid4
+            - type: 'null'
+          title: Agent Intent Id
+        user_context:
+          anyOf:
+            - type: string
+              maxLength: 5000
+            - type: 'null'
+          title: User Context
+        model:
+          $ref: '#/components/schemas/ScenarioModelConfig'
+        limits:
+          $ref: '#/components/schemas/ScenarioLimits'
+        goals:
+          items:
+            $ref: '#/components/schemas/ScenarioGoal'
+          type: array
+          title: Goals
+        actor_mix:
+          items:
+            $ref: '#/components/schemas/ScenarioActorMixEntry'
+          type: array
+          title: Actor Mix
+        facts:
+          items:
+            $ref: '#/components/schemas/ScenarioFact'
+          type: array
+          title: Facts
+        tools:
+          items:
+            $ref: '#/components/schemas/ScenarioSimulatedTool'
+          type: array
+          title: Tools
+        evaluation_items:
+          items:
+            $ref: '#/components/schemas/ScenarioEvaluationItem'
+          type: array
+          title: Evaluation Items
+        content_hash:
+          type: string
+          title: Content Hash
+        briefs_content_hash:
+          anyOf:
+            - type: string
+            - type: 'null'
+          title: Briefs Content Hash
+          description: The hash of the scenario snapshot that the last recorded brief
+            generation run used. Null until a run records one. It is a snapshot hash,
+            so do not compare it with content_hash.
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+        created_by:
+          anyOf:
+            - type: string
+              format: uuid4
+            - type: 'null'
+          title: Created By
+        created_by_user:
+          anyOf:
+            - $ref: '#/components/schemas/UserInfo'
+            - type: 'null'
+        updated_at:
+          type: string
+          format: date-time
+          title: Updated At
+        updated_by:
+          anyOf:
+            - type: string
+              format: uuid4
+            - type: 'null'
+          title: Updated By
+        updated_by_user:
+          anyOf:
+            - $ref: '#/components/schemas/UserInfo'
+            - type: 'null'
+        brief_count:
+          type: integer
+          minimum: 0.0
+          title: Brief Count
+          description: The number of the scenario's actor briefs that are not archived.
+            A new run plays these.
+        run_count:
+          type: integer
+          minimum: 0.0
+          title: Run Count
+          description: The number of the scenario's simulation runs.
+        last_run:
+          anyOf:
+            - $ref: '#/components/schemas/ScenarioRunListItem'
+            - type: 'null'
+          description: The scenario's run with the highest number. Null when the scenario
+            has no runs.
+      type: object
+      required:
+        - id
+        - project_id
+        - agent_stream_id
+        - agent_stream_name
+        - name
+        - purpose
+        - origin
+        - agent_name
+        - model
+        - limits
+        - content_hash
+        - created_at
+        - updated_at
+        - brief_count
+        - run_count
+        - last_run
+      title: ScenarioListItem
+      description: A scenario in the list, with a summary of its briefs and its runs.
     ScenarioModelConfig:
       properties:
         integration_id:
@@ -47666,135 +47978,111 @@ components:
         - green
         - yellow
       title: ScenarioPassThreshold
-    ScenarioResponse:
+    ScenarioRunEndResponse:
       properties:
         id:
           type: string
           format: uuid4
           title: Id
-        project_id:
-          type: string
-          format: uuid4
-          title: Project Id
-        name:
-          type: string
-          maxLength: 128
-          minLength: 1
-          title: Name
-        purpose:
-          type: string
-          maxLength: 5000
-          minLength: 1
-          title: Purpose
-        origin:
-          $ref: '#/components/schemas/ScenarioOrigin'
-        agent_name:
-          type: string
-          maxLength: 255
-          minLength: 1
-          pattern: ^[A-Za-z0-9][A-Za-z0-9._-]*$
-          title: Agent Name
-        agent_description:
-          anyOf:
-            - type: string
-              maxLength: 2000
-            - type: 'null'
-          title: Agent Description
-        agent_intent_id:
-          anyOf:
-            - type: string
-              format: uuid4
-            - type: 'null'
-          title: Agent Intent Id
-        user_context:
-          anyOf:
-            - type: string
-              maxLength: 5000
-            - type: 'null'
-          title: User Context
-        model:
-          $ref: '#/components/schemas/ScenarioModelConfig'
-        limits:
-          $ref: '#/components/schemas/ScenarioLimits'
-        goals:
-          items:
-            $ref: '#/components/schemas/ScenarioGoal'
-          type: array
-          title: Goals
-        actor_mix:
-          items:
-            $ref: '#/components/schemas/ScenarioActorMixEntry'
-          type: array
-          title: Actor Mix
-        facts:
-          items:
-            $ref: '#/components/schemas/ScenarioFact'
-          type: array
-          title: Facts
-        tools:
-          items:
-            $ref: '#/components/schemas/ScenarioSimulatedTool'
-          type: array
-          title: Tools
-        evaluation_items:
-          items:
-            $ref: '#/components/schemas/ScenarioEvaluationItem'
-          type: array
-          title: Evaluation Items
-        content_hash:
-          type: string
-          title: Content Hash
-        briefs_content_hash:
-          anyOf:
-            - type: string
-            - type: 'null'
-          title: Briefs Content Hash
-          description: The hash of the scenario snapshot that the last recorded brief
-            generation run used. Null until a run records one. It is a snapshot hash,
-            so do not compare it with content_hash.
-        created_at:
+        status:
+          $ref: '#/components/schemas/ScenarioRunStatus'
+        ended_at:
           type: string
           format: date-time
-          title: Created At
-        created_by:
-          anyOf:
-            - type: string
-              format: uuid4
-            - type: 'null'
-          title: Created By
-        created_by_user:
-          anyOf:
-            - $ref: '#/components/schemas/UserInfo'
-            - type: 'null'
-        updated_at:
-          type: string
-          format: date-time
-          title: Updated At
-        updated_by:
-          anyOf:
-            - type: string
-              format: uuid4
-            - type: 'null'
-          title: Updated By
-        updated_by_user:
-          anyOf:
-            - $ref: '#/components/schemas/UserInfo'
-            - type: 'null'
+          title: Ended At
+          description: When the run ended. A repeated end returns the time of the
+            first end.
+        sessions_ended:
+          type: integer
+          title: Sessions Ended
+          description: The number of the run's stored sessions that have ended.
       type: object
       required:
         - id
-        - project_id
-        - name
-        - purpose
-        - origin
+        - status
+        - ended_at
+        - sessions_ended
+      title: ScenarioRunEndResponse
+      description: The run's state after an end request.
+    ScenarioRunListItem:
+      properties:
+        id:
+          type: string
+          format: uuid4
+          title: Id
+        number:
+          type: integer
+          title: Number
+        scenario_edited_since:
+          type: boolean
+          title: Scenario Edited Since
+        agent_name:
+          type: string
+          title: Agent Name
+        agent_version:
+          anyOf:
+            - type: string
+            - type: 'null'
+          title: Agent Version
+        status:
+          $ref: '#/components/schemas/ScenarioRunStatus'
+        sessions_total:
+          type: integer
+          title: Sessions Total
+          description: The number of actor briefs in the run's snapshot. The run's
+            sessions play these briefs in turn, so a run can store more sessions than
+            this.
+        sessions_ended:
+          type: integer
+          title: Sessions Ended
+          description: The number of the run's stored sessions that have ended.
+        verdict:
+          anyOf:
+            - $ref: '#/components/schemas/ScenarioRunVerdict'
+            - type: 'null'
+        evaluators_graded:
+          type: integer
+          title: Evaluators Graded
+        evaluators_passed:
+          anyOf:
+            - type: integer
+            - type: 'null'
+          title: Evaluators Passed
+        pass_rate:
+          anyOf:
+            - type: number
+              maximum: 100.0
+              minimum: 0.0
+            - type: 'null'
+          title: Pass Rate
+        started_at:
+          type: string
+          format: date-time
+          title: Started At
+        ended_at:
+          anyOf:
+            - type: string
+              format: date-time
+            - type: 'null'
+          title: Ended At
+          description: When the run ended. Null while it is running.
+        started_via:
+          $ref: '#/components/schemas/ScenarioRunStartedVia'
+      type: object
+      required:
+        - id
+        - number
+        - scenario_edited_since
         - agent_name
-        - model
-        - limits
-        - content_hash
-        - created_at
-        - updated_at
-      title: ScenarioResponse
-      description: 'A scenario: one test of an agent, in a project.'
+        - status
+        - sessions_total
+        - sessions_ended
+        - evaluators_graded
+        - started_at
+        - started_via
+      title: ScenarioRunListItem
+      description: One run of a scenario, with the fields that the Runs table and
+        its bar chart show.
     ScenarioRunStartRequest:
       properties:
         agent_version:
@@ -47858,6 +48146,18 @@ components:
         - local
         - ci
       title: ScenarioRunStartedVia
+    ScenarioRunStatus:
+      type: string
+      enum:
+        - running
+        - ended
+      title: ScenarioRunStatus
+    ScenarioRunVerdict:
+      type: string
+      enum:
+        - pass
+        - fail
+      title: ScenarioRunVerdict
     ScenarioSimulatedTool:
       properties:
         id:
@@ -49774,6 +50074,27 @@ components:
         - message
         - conversation_ended
       title: SimulationMessageGenerateResponse
+    SimulationSessionEndResponse:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        status:
+          $ref: '#/components/schemas/SimulationSessionStatus'
+        ended_at:
+          type: string
+          format: date-time
+          title: Ended At
+          description: When the session ended. A repeated end returns the time of
+            the first end.
+      type: object
+      required:
+        - id
+        - status
+        - ended_at
+      title: SimulationSessionEndResponse
+      description: The session's state after an end request.
     SimulationSessionStartResponse:
       properties:
         simulation_session_id:
@@ -49784,6 +50105,12 @@ components:
       required:
         - simulation_session_id
       title: SimulationSessionStartResponse
+    SimulationSessionStatus:
+      type: string
+      enum:
+        - active
+        - ended
+      title: SimulationSessionStatus
     SimulationToolCallBooleanResult:
       properties:
         return_type:

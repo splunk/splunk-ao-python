@@ -11,19 +11,26 @@ Examples
 --------
 >>> from splunk_ao import Message, MessageRole, simulations
 >>> run = simulations.start_run(scenario_name="Refund request", project_name="my-project")
->>> for _ in range(run.actor_brief_count):
-...     session = simulations.start_session(run)
-...     messages: list[Message] = []
-...     while True:
-...         generated = simulations.generate_message(session, messages=messages)
-...         if generated.conversation_ended and not generated.message.content:
-...             break  # The conversation used its last turn. There is no message to answer.
-...         messages.append(generated.message)
+>>> try:
+...     for _ in range(run.actor_brief_count):
+...         session = simulations.start_session(run)
+...         messages: list[Message] = []
 ...         with simulations.session_context(session):
-...             reply = my_agent.answer(generated.message.content)  # Your agent keeps its own state.
-...         messages.append(Message(role=MessageRole.assistant, content=reply))
-...         if generated.conversation_ended:
-...             break
+...             while True:
+...                 generated = simulations.generate_message(session, messages=messages)
+...                 if generated.conversation_ended and not generated.message.content:
+...                     break  # The conversation used its last turn. There is no message to answer.
+...                 messages.append(generated.message)
+...                 reply = my_agent.answer(generated.message.content)  # Your agent keeps its own state.
+...                 messages.append(Message(role=MessageRole.assistant, content=reply))
+...                 if generated.conversation_ended:
+...                     break
+...         simulations.end_session(session)
+... finally:
+...     simulations.end_run(run)  # Also ends a session that an error left active.
+
+If ``end_run()`` raises in the ``finally`` block, its error replaces the error that the loop raised. To keep the
+loop's error, catch the ``end_run()`` error inside the ``finally`` block.
 """
 
 import asyncio
@@ -35,6 +42,7 @@ from collections import OrderedDict
 from collections.abc import Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
+from datetime import datetime
 from typing import Annotated, Any, NoReturn, TypeVar
 from uuid import UUID
 
@@ -69,9 +77,15 @@ from splunk_ao.exceptions import (
 )
 from splunk_ao.resources.api.projects import get_projects_projects_get as _list_projects_api
 from splunk_ao.resources.api.scenario_runs import (
+    end_scenario_run_projects_project_id_scenarios_scenario_id_runs_run_id_end_post as _end_run_api,
+)
+from splunk_ao.resources.api.scenario_runs import (
     start_scenario_run_projects_project_id_scenarios_scenario_id_runs_post as _start_run_api,
 )
 from splunk_ao.resources.api.scenarios import query_scenarios_projects_project_id_scenarios_query_post as _query_api
+from splunk_ao.resources.api.simulation_sessions import (
+    end_simulation_session_projects_project_id_scenarios_scenario_id_runs_run_id_sessions_session_id_end_post as _end_session_api,
+)
 from splunk_ao.resources.api.simulation_sessions import (
     generate_simulation_message_projects_project_id_scenarios_scenario_id_runs_run_id_sessions_session_id_messages_post as _generate_message_api,
 )
@@ -120,10 +134,14 @@ __all__ = [
     "SimulationSession",
     "StartedVia",
     "StringToolResult",
+    "async_end_run",
+    "async_end_session",
     "async_generate_message",
     "async_simulate_tool_call",
     "async_start_run",
     "async_start_session",
+    "end_run",
+    "end_session",
     "generate_message",
     "session_context",
     "simulate_tool_call",
@@ -145,7 +163,7 @@ _NAME_CACHE_MAX_ENTRIES = 1024
 # Request limits of the Client API. The API rejects a request that breaks a limit with HTTP 422, so the SDK checks
 # each limit first. Keep each value in sync with the source that its comment names.
 #
-# openapi.yaml: maxLength of ScenarioResponse.name, ScenarioRunStartRequest.agent_version and
+# openapi.yaml: maxLength of ScenarioListItem.name, ScenarioRunStartRequest.agent_version and
 # SimulationToolCallSimulateRequest.tool_name. The API strips scenario and tool names before it checks them.
 _MAX_NAME_LENGTH = 128
 # openapi.yaml: maxItems of SimulationMessageGenerateRequest.messages.
@@ -171,6 +189,7 @@ _SESSION_NOT_FOUND = 13851
 _RUN_ENDED = 13852
 _RUN_HAS_NO_BRIEFS = 13853
 _RUN_ENDED_FOR_MESSAGES = 13854
+_SESSION_ENDED = 13857
 
 # Route templates. Error messages use them, so the messages hold no request data.
 _LIST_PROJECTS_ROUTE = "/projects"
@@ -179,6 +198,8 @@ _START_RUN_ROUTE = "/projects/{project_id}/scenarios/{scenario_id}/runs"
 _START_SESSION_ROUTE = f"{_START_RUN_ROUTE}/{{run_id}}/sessions"
 _GENERATE_MESSAGE_ROUTE = f"{_START_SESSION_ROUTE}/{{session_id}}/messages"
 _SIMULATE_TOOL_CALL_ROUTE = f"{_START_SESSION_ROUTE}/{{session_id}}/tool_calls"
+_END_RUN_ROUTE = f"{_START_RUN_ROUTE}/{{run_id}}/end"
+_END_SESSION_ROUTE = f"{_START_SESSION_ROUTE}/{{session_id}}/end"
 
 _READ_PROJECTS = "read projects"
 _READ_SCENARIOS = "read scenarios"
@@ -216,6 +237,22 @@ class _GeneratedMessageWire(BaseModel):
         if isinstance(value, dict) and value.get("content") is None:
             raise PydanticCustomError("content_required", "The message content must not be null or missing.")
         return value
+
+
+class _EndStateWire(BaseModel):
+    """The fields that both end responses share."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    id: UUID
+    status: StrictStr
+    ended_at: datetime
+
+
+class _RunEndStateWire(_EndStateWire):
+    """A run's end response. The SDK does not return ``sessions_ended``, but the contract requires it."""
+
+    sessions_ended: Annotated[StrictInt, Field(ge=0)]
 
 
 class _ScenarioWire(BaseModel):
@@ -626,6 +663,8 @@ def _raise_api_error(response: httpx.Response, context: _ErrorContext) -> NoRetu
     if status == 409:
         if code in (_RUN_ENDED, _RUN_ENDED_FOR_MESSAGES):
             message = f"Simulation run {context.run_id} has ended. Start a new run."
+        elif code == _SESSION_ENDED:
+            message = f"Simulation session {context.session_id} has ended. Start a new session."
         else:
             message = f"The request to {context.route} conflicts with the current state."
         raise _api_error(ConflictError, status, content, message)
@@ -848,6 +887,12 @@ def _session_from_response(response: httpx.Response, run: SimulationRun) -> Simu
     )
 
 
+def _run_context(route: str, run: SimulationRun) -> _ErrorContext:
+    return _ErrorContext(
+        route, _RUN_SIMULATIONS, project_id=run.project_id, scenario_id=run.scenario_id, run_id=run.simulation_run_id
+    )
+
+
 def _session_context(route: str, session: SimulationSession) -> _ErrorContext:
     return _ErrorContext(
         route,
@@ -910,6 +955,34 @@ def _tool_result_from_response(response: httpx.Response, session: SimulationSess
         ) from None
     # Return the public model, which forbids extra fields, not the wire variant.
     return _PUBLIC_TOOL_RESULTS[wire.return_type].model_validate(wire.model_dump())
+
+
+def _end_run_kwargs(run: SimulationRun) -> dict[str, Any]:
+    _require_instance(run, SimulationRun, "run")
+    _require_version4(run.project_id, "run.project_id")
+    _require_version4(run.scenario_id, "run.scenario_id")
+    return _end_run_api._get_kwargs(str(run.project_id), str(run.scenario_id), run.simulation_run_id)
+
+
+def _end_session_kwargs(session: SimulationSession) -> dict[str, Any]:
+    _require_instance(session, SimulationSession, "session")
+    _require_version4(session.project_id, "session.project_id")
+    _require_version4(session.scenario_id, "session.scenario_id")
+    return _end_session_api._get_kwargs(
+        str(session.project_id), str(session.scenario_id), session.simulation_run_id, session.simulation_session_id
+    )
+
+
+def _check_ended(
+    response: httpx.Response, context: _ErrorContext, ended_id: UUID, wire_model: type[_EndStateWire]
+) -> None:
+    """Check that the response is the end state of ``ended_id``."""
+    _check_ok(response, context)
+    wire = _parse(wire_model, response, context.route)
+    if wire.id != ended_id:
+        raise InvalidResponseError(context.route, response.status_code, reason="the end state is for another ID")
+    if wire.status != "ended":
+        raise InvalidResponseError(context.route, response.status_code, reason='the status is not "ended"')
 
 
 def _log_session_retry(route: str, attempt: int, attempts: int, delay_seconds: float) -> None:
@@ -1239,7 +1312,7 @@ def generate_message(session: SimulationSession, /, *, messages: Sequence[CoreMe
     NotFoundError
         If the session, the run or the actor brief of the session does not exist.
     ConflictError
-        If the run has ended.
+        If the run or the session has ended.
     InvalidResponseError
         If the response does not match the API contract.
     SplunkAOAPIError
@@ -1278,7 +1351,7 @@ async def async_generate_message(session: SimulationSession, /, *, messages: Seq
     NotFoundError
         If the session, the run or the actor brief of the session does not exist.
     ConflictError
-        If the run has ended.
+        If the run or the session has ended.
     InvalidResponseError
         If the response does not match the API contract.
     SplunkAOAPIError
@@ -1318,7 +1391,7 @@ def simulate_tool_call(
     NotFoundError
         If the session or the run does not exist.
     ConflictError
-        If the run has ended.
+        If the run or the session has ended.
     InvalidResponseError
         If the response does not match the API contract.
     SplunkAOAPIError
@@ -1358,7 +1431,7 @@ async def async_simulate_tool_call(
     NotFoundError
         If the session or the run does not exist.
     ConflictError
-        If the run has ended.
+        If the run or the session has ended.
     InvalidResponseError
         If the response does not match the API contract.
     SplunkAOAPIError
@@ -1367,3 +1440,119 @@ async def async_simulate_tool_call(
     kwargs = _simulate_tool_call_kwargs(session, tool_name, arguments)
     response = await _async_send_with_session_retry(_api_client(), kwargs, _SIMULATE_TOOL_CALL_ROUTE)
     return _tool_result_from_response(response, session)
+
+
+def end_session(session: SimulationSession, /) -> None:
+    """End a simulation session. An ended session takes no new messages or tool calls.
+
+    Ending a session that has ended succeeds and changes nothing, so a retried call does not fail. The end of a
+    conversation (``GeneratedMessage.conversation_ended``) does not end the session. When the API does not find the
+    session, the SDK retries after each delay in ``SESSION_LOOKUP_RETRY_DELAYS_SECONDS``.
+
+    For a short time after the end, a message or tool call in the session can still succeed.
+
+    Parameters
+    ----------
+    session : SimulationSession
+        The session that :func:`start_session` returned.
+
+    Raises
+    ------
+    ValueError
+        If ``session`` is not a ``SimulationSession``, or its project or scenario ID is not a version 4 UUID. The SDK
+        sends no request.
+    NotFoundError
+        If the session or the run does not exist.
+    InvalidResponseError
+        If the response does not match the API contract, or it does not show this session as ended.
+    SplunkAOAPIError
+        For other API failures.
+    """
+    kwargs = _end_session_kwargs(session)
+    response = _send_with_session_retry(_api_client(), kwargs, _END_SESSION_ROUTE)
+    _check_ended(response, _session_context(_END_SESSION_ROUTE, session), session.simulation_session_id, _EndStateWire)
+
+
+async def async_end_session(session: SimulationSession, /) -> None:
+    """End a simulation session. The async variant of :func:`end_session`.
+
+    Ending a session that has ended succeeds and changes nothing. When the API does not find the session, the SDK
+    retries after each delay in ``SESSION_LOOKUP_RETRY_DELAYS_SECONDS``.
+
+    Parameters
+    ----------
+    session : SimulationSession
+        The session that :func:`async_start_session` returned.
+
+    Raises
+    ------
+    ValueError
+        If ``session`` is not a ``SimulationSession``, or its project or scenario ID is not a version 4 UUID. The SDK
+        sends no request.
+    NotFoundError
+        If the session or the run does not exist.
+    InvalidResponseError
+        If the response does not match the API contract, or it does not show this session as ended.
+    SplunkAOAPIError
+        For other API failures.
+    """
+    kwargs = _end_session_kwargs(session)
+    response = await _async_send_with_session_retry(_api_client(), kwargs, _END_SESSION_ROUTE)
+    _check_ended(response, _session_context(_END_SESSION_ROUTE, session), session.simulation_session_id, _EndStateWire)
+
+
+def end_run(run: SimulationRun, /) -> None:
+    """End a simulation run and each active session of the run.
+
+    An ended run takes no new sessions, and its sessions take no new messages or tool calls. Ending a run that has
+    ended succeeds and changes nothing, so a retried call does not fail.
+
+    For a short time after the end, a message or tool call in a session of the run can still succeed.
+
+    Parameters
+    ----------
+    run : SimulationRun
+        The run that :func:`start_run` returned.
+
+    Raises
+    ------
+    ValueError
+        If ``run`` is not a ``SimulationRun``, or its project or scenario ID is not a version 4 UUID. The SDK sends
+        no request.
+    NotFoundError
+        If the run does not exist.
+    InvalidResponseError
+        If the response does not match the API contract, or it does not show this run as ended.
+    SplunkAOAPIError
+        For other API failures.
+    """
+    kwargs = _end_run_kwargs(run)
+    response = _send(_api_client(), kwargs, _END_RUN_ROUTE)
+    _check_ended(response, _run_context(_END_RUN_ROUTE, run), run.simulation_run_id, _RunEndStateWire)
+
+
+async def async_end_run(run: SimulationRun, /) -> None:
+    """End a simulation run and each active session of the run. The async variant of :func:`end_run`.
+
+    Ending a run that has ended succeeds and changes nothing.
+
+    Parameters
+    ----------
+    run : SimulationRun
+        The run that :func:`async_start_run` returned.
+
+    Raises
+    ------
+    ValueError
+        If ``run`` is not a ``SimulationRun``, or its project or scenario ID is not a version 4 UUID. The SDK sends
+        no request.
+    NotFoundError
+        If the run does not exist.
+    InvalidResponseError
+        If the response does not match the API contract, or it does not show this run as ended.
+    SplunkAOAPIError
+        For other API failures.
+    """
+    kwargs = _end_run_kwargs(run)
+    response = await _async_send(_api_client(), kwargs, _END_RUN_ROUTE)
+    _check_ended(response, _run_context(_END_RUN_ROUTE, run), run.simulation_run_id, _RunEndStateWire)

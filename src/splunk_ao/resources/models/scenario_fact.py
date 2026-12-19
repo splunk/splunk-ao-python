@@ -20,6 +20,8 @@ class ScenarioFact:
         id (str):
         key (str):
         type_ (ScenarioFactType):
+        description (None | str | Unset): What the fact is. Actor brief generation shows it next to the fact. Absent
+            when the fact has none.
         value (bool | float | int | None | str | Unset):
         min_ (float | None | Unset):
         max_ (float | None | Unset):
@@ -29,6 +31,7 @@ class ScenarioFact:
     id: str
     key: str
     type_: ScenarioFactType
+    description: None | str | Unset = UNSET
     value: bool | float | int | None | str | Unset = UNSET
     min_: float | None | Unset = UNSET
     max_: float | None | Unset = UNSET
@@ -41,6 +44,12 @@ class ScenarioFact:
         key = self.key
 
         type_ = self.type_.value
+
+        description: None | str | Unset
+        if isinstance(self.description, Unset):
+            description = UNSET
+        else:
+            description = self.description
 
         value: bool | float | int | None | str | Unset
         if isinstance(self.value, Unset):
@@ -72,6 +81,8 @@ class ScenarioFact:
         field_dict: dict[str, Any] = {}
         field_dict.update(self.additional_properties)
         field_dict.update({"id": id, "key": key, "type": type_})
+        if description is not UNSET:
+            field_dict["description"] = description
         if value is not UNSET:
             field_dict["value"] = value
         if min_ is not UNSET:
@@ -91,6 +102,15 @@ class ScenarioFact:
         key = d.pop("key")
 
         type_ = ScenarioFactType(d.pop("type"))
+
+        def _parse_description(data: object) -> None | str | Unset:
+            if data is None:
+                return data
+            if isinstance(data, Unset):
+                return data
+            return cast(None | str | Unset, data)
+
+        description = _parse_description(d.pop("description", UNSET))
 
         def _parse_value(data: object) -> bool | float | int | None | str | Unset:
             if data is None:
@@ -137,7 +157,14 @@ class ScenarioFact:
         allowed_values = _parse_allowed_values(d.pop("allowed_values", UNSET))
 
         scenario_fact = cls(
-            id=id, key=key, type_=type_, value=value, min_=min_, max_=max_, allowed_values=allowed_values
+            id=id,
+            key=key,
+            type_=type_,
+            description=description,
+            value=value,
+            min_=min_,
+            max_=max_,
+            allowed_values=allowed_values,
         )
 
         scenario_fact.additional_properties = d

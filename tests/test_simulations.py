@@ -1,7 +1,7 @@
 import asyncio
 import json
 import logging
-from collections.abc import Callable, Generator
+from collections.abc import Awaitable, Callable, Generator
 from functools import partial
 from typing import Any
 from unittest.mock import MagicMock
@@ -66,6 +66,9 @@ OTHER_PROJECT_RUNS_URL = f"{BASE_URL}/projects/{OTHER_PROJECT_ID}/scenarios/{OTH
 SESSIONS_URL = f"{RUNS_URL}/{RUN_ID}/sessions"
 MESSAGES_URL = f"{SESSIONS_URL}/{SESSION_ID}/messages"
 TOOL_CALLS_URL = f"{SESSIONS_URL}/{SESSION_ID}/tool_calls"
+RUN_END_URL = f"{RUNS_URL}/{RUN_ID}/end"
+SESSION_END_URL = f"{SESSIONS_URL}/{SESSION_ID}/end"
+ENDED_AT = "2026-12-16T21:00:00Z"
 
 RUN = SimulationRun(
     project_id=PROJECT_ID,
@@ -106,6 +109,15 @@ def _scenarios_body(*scenarios: tuple[UUID, str]) -> dict[str, Any]:
 
 def _message_body(content: object = "Hi", *, conversation_ended: object = False) -> dict[str, Any]:
     return {"message": {"role": "user", "content": content}, "conversation_ended": conversation_ended}
+
+
+def _end_body(ended_id: UUID, status: object = "ended", **extra: object) -> dict[str, Any]:
+    # The run's end response has sessions_ended. The session end ignores it.
+    return {"id": str(ended_id), "status": status, "ended_at": ENDED_AT, "sessions_ended": 2, **extra}
+
+
+def _end_body_without(ended_id: UUID, field: str) -> dict[str, Any]:
+    return {key: value for key, value in _end_body(ended_id).items() if key != field}
 
 
 def _error(status_code: int, error_code: int | None = None, detail: object = "Request failed.") -> httpx.Response:
@@ -250,6 +262,12 @@ GENERATE_MESSAGE_ERROR_CASES = [
         ConflictError,
         f"Simulation run {RUN_ID} has ended. Start a new run.",
         id="run-ended",
+    ),
+    pytest.param(
+        partial(_error, 409, simulations._SESSION_ENDED),
+        ConflictError,
+        f"Simulation session {SESSION_ID} has ended. Start a new session.",
+        id="session-ended",
     ),
     pytest.param(
         partial(_error, 404, simulations._RUN_NOT_FOUND),
@@ -446,6 +464,76 @@ INVALID_TOOL_CALL_ARGUMENTS = [
 ]
 
 
+END_RUN_ERROR_CASES = [
+    pytest.param(
+        partial(_error, 404, simulations._RUN_NOT_FOUND),
+        NotFoundError,
+        f"Simulation run {RUN_ID} was not found in scenario {SCENARIO_ID}",
+        id="run-not-found",
+    ),
+    pytest.param(
+        partial(_error, 404, simulations._PROJECT_NOT_FOUND),
+        NotFoundError,
+        f"Project {PROJECT_ID} was not found",
+        id="project-not-found",
+    ),
+    pytest.param(
+        partial(_error, 404, simulations._FEATURE_DISABLED),
+        NotFoundError,
+        "Simulations are not enabled",
+        id="feature-disabled",
+    ),
+    pytest.param(
+        partial(_error, 403), ForbiddenError, f"create simulation runs in project {PROJECT_ID}", id="forbidden"
+    ),
+    pytest.param(partial(_error, 503), ServerError, r"failed to process the request to \S+/end\.", id="server-error"),
+    pytest.param(partial(httpx.Response, 204), InvalidResponseError, "HTTP 200 only", id="unexpected-success-status"),
+]
+
+END_SESSION_ERROR_CASES = [
+    pytest.param(
+        partial(_error, 404, simulations._SESSION_NOT_FOUND),
+        NotFoundError,
+        f"Simulation session {SESSION_ID} was not found in run {RUN_ID}",
+        id="session-not-found-after-retries",
+    ),
+    pytest.param(
+        partial(_error, 404, simulations._RUN_NOT_FOUND),
+        NotFoundError,
+        f"Simulation run {RUN_ID} was not found",
+        id="run-not-found",
+    ),
+    pytest.param(partial(_error, 403), ForbiddenError, "create simulation runs", id="forbidden"),
+    pytest.param(partial(_error, 503), ServerError, r"failed to process the request to \S+/end\.", id="server-error"),
+]
+
+# Each case builds a success body from the ID that the call ends, and gives a regex for the error text.
+END_CONTRACT_VIOLATIONS = [
+    pytest.param(lambda ended_id: _end_body(ended_id, "running"), 'the status is not "ended"', id="not-ended"),
+    pytest.param(lambda ended_id: _end_body(uuid4()), "the end state is for another ID", id="other-id"),
+    pytest.param(lambda ended_id: _end_body(ended_id, None), "status: string_type", id="null-status"),
+    pytest.param(lambda ended_id: _end_body_without(ended_id, "ended_at"), "ended_at: missing", id="missing-ended-at"),
+]
+
+# Each case is a run end body that breaks the contract for sessions_ended, and a regex for the error text.
+END_RUN_CONTRACT_VIOLATIONS = [
+    pytest.param(_end_body_without(RUN_ID, "sessions_ended"), "sessions_ended: missing", id="missing"),
+    pytest.param(_end_body(RUN_ID, sessions_ended=None), "sessions_ended: int_type", id="null"),
+    pytest.param(_end_body(RUN_ID, sessions_ended="2"), "sessions_ended: int_type", id="as-string"),
+    pytest.param(_end_body(RUN_ID, sessions_ended=-1), "sessions_ended: greater_than_equal", id="negative"),
+]
+
+# Each case is the end URL, the call and the ID that the call ends.
+END_CALLS = [
+    pytest.param(RUN_END_URL, partial(simulations.end_run, RUN), RUN_ID, id="end-run"),
+    pytest.param(SESSION_END_URL, partial(simulations.end_session, SESSION), SESSION_ID, id="end-session"),
+]
+ASYNC_END_CALLS = [
+    pytest.param(RUN_END_URL, partial(simulations.async_end_run, RUN), RUN_ID, id="async-end-run"),
+    pytest.param(SESSION_END_URL, partial(simulations.async_end_session, SESSION), SESSION_ID, id="async-end-session"),
+]
+
+
 @pytest.fixture(autouse=True)
 def isolated_simulation_state(monkeypatch: pytest.MonkeyPatch) -> Generator[None, None, None]:
     # Given: session retries that do not sleep. Each test gets a new configuration, so the name caches start empty.
@@ -529,11 +617,17 @@ class TestStartRun:
         respx_mock.post(f"{runs_url}/{run_id}/sessions/{session_id}/messages").mock(
             return_value=httpx.Response(200, json=_message_body())
         )
+        respx_mock.post(f"{runs_url}/{run_id}/sessions/{session_id}/end").mock(
+            return_value=httpx.Response(200, json=_end_body(session_id))
+        )
+        respx_mock.post(f"{runs_url}/{run_id}/end").mock(return_value=httpx.Response(200, json=_end_body(run_id)))
 
-        # When: a run and a session start, and the session generates a message
+        # When: a run and a session start, the session generates a message, and the session and the run end
         run = simulations.start_run(project_id=str(project_id), scenario_id=scenario_id)
         session = simulations.start_session(run)
         simulations.generate_message(session, messages=[])
+        simulations.end_session(session)
+        simulations.end_run(run)
 
         # Then: the SDK sends and returns each ID unchanged
         assert (run.project_id, run.scenario_id, run.simulation_run_id) == (project_id, scenario_id, run_id)
@@ -562,6 +656,8 @@ class TestStartRun:
             pytest.param(
                 lambda run, session: simulations.simulate_tool_call(session, tool_name="ping"), id="simulate-tool-call"
             ),
+            pytest.param(lambda run, session: simulations.end_session(session), id="end-session"),
+            pytest.param(lambda run, session: simulations.end_run(run), id="end-run"),
         ],
     )
     def test_session_functions_require_version_4_project_and_scenario_ids(
@@ -1536,6 +1632,134 @@ class TestSimulateToolCall:
             simulations.simulate_tool_call(SESSION, **kwargs)
         assert len(respx_mock.calls) == sent_before
 
+    def test_ended_session_raises_conflict(self, respx_mock: MockRouter) -> None:
+        # Given: a session that has ended
+        respx_mock.post(TOOL_CALLS_URL).mock(return_value=_error(409, simulations._SESSION_ENDED))
+
+        # When / Then: the error names the session
+        with pytest.raises(ConflictError, match=f"Simulation session {SESSION_ID} has ended. Start a new session."):
+            simulations.simulate_tool_call(SESSION, tool_name="ping")
+
+
+class TestEnd:
+    @pytest.mark.parametrize(("url", "call", "ended_id"), END_CALLS)
+    def test_end_sends_a_post_without_body_and_returns_none(
+        self, respx_mock: MockRouter, url: str, call: Callable[[], object], ended_id: UUID
+    ) -> None:
+        # Given: an API that ends the run or the session, and returns its end state
+        route = respx_mock.post(url).mock(return_value=httpx.Response(200, json=_end_body(ended_id)))
+
+        # When: the run or the session ends twice
+        results = [call(), call()]
+
+        # Then: each call sends a POST without a body, and returns None
+        assert results == [None, None]
+        assert [sent.request.content for sent in route.calls] == [b"", b""]
+
+    @pytest.mark.parametrize(("make_response", "error", "match"), END_RUN_ERROR_CASES)
+    def test_end_run_errors(
+        self, respx_mock: MockRouter, make_response: ResponseFactory, error: type[Exception], match: str
+    ) -> None:
+        # Given: a run that cannot end
+        respx_mock.post(RUN_END_URL).mock(return_value=make_response())
+
+        # When / Then: the error is specific
+        with pytest.raises(error, match=match):
+            simulations.end_run(RUN)
+
+    @pytest.mark.parametrize(("make_response", "error", "match"), END_SESSION_ERROR_CASES)
+    def test_end_session_errors(
+        self, respx_mock: MockRouter, make_response: ResponseFactory, error: type[Exception], match: str
+    ) -> None:
+        # Given: a session that cannot end
+        respx_mock.post(SESSION_END_URL).mock(return_value=make_response())
+
+        # When / Then: the error is specific
+        with pytest.raises(error, match=match):
+            simulations.end_session(SESSION)
+
+    @pytest.mark.parametrize(("make_body", "match"), END_CONTRACT_VIOLATIONS)
+    @pytest.mark.parametrize(("url", "call", "ended_id"), END_CALLS)
+    def test_end_contract_violations(
+        self,
+        respx_mock: MockRouter,
+        url: str,
+        call: Callable[[], object],
+        ended_id: UUID,
+        make_body: Callable[[UUID], Any],
+        match: str,
+    ) -> None:
+        # Given: a success response that does not show the run or the session as ended
+        respx_mock.post(url).mock(return_value=httpx.Response(200, json=make_body(ended_id)))
+
+        # When / Then: the response is rejected
+        with pytest.raises(InvalidResponseError, match=match):
+            call()
+
+    @pytest.mark.parametrize(("body", "match"), END_RUN_CONTRACT_VIOLATIONS)
+    def test_end_run_contract_violations(self, respx_mock: MockRouter, body: dict[str, Any], match: str) -> None:
+        # Given: a success response for the run's end that breaks the contract for sessions_ended
+        respx_mock.post(RUN_END_URL).mock(return_value=httpx.Response(200, json=body))
+
+        # When / Then: the response is rejected
+        with pytest.raises(InvalidResponseError, match=match):
+            simulations.end_run(RUN)
+
+    def test_session_end_does_not_require_sessions_ended(self, respx_mock: MockRouter) -> None:
+        # Given: a session end response without sessions_ended, which only a run's end response has
+        body = _end_body_without(SESSION_ID, "sessions_ended")
+        respx_mock.post(SESSION_END_URL).mock(return_value=httpx.Response(200, json=body))
+
+        # When: the session ends
+        result = simulations.end_session(SESSION)
+
+        # Then: the response is accepted
+        assert result is None
+
+    def test_new_session_is_retried_before_its_end(self, respx_mock: MockRouter) -> None:
+        # Given: a session that the API finds on the second request
+        route = respx_mock.post(SESSION_END_URL).mock(
+            side_effect=[_error(404, simulations._SESSION_NOT_FOUND), httpx.Response(200, json=_end_body(SESSION_ID))]
+        )
+
+        # When: the session ends
+        simulations.end_session(SESSION)
+
+        # Then: the SDK retried once
+        assert route.call_count == 2
+
+    def test_missing_session_end_raises_after_retries(self, respx_mock: MockRouter) -> None:
+        # Given: a session that the API never finds
+        route = respx_mock.post(SESSION_END_URL).mock(return_value=_error(404, simulations._SESSION_NOT_FOUND))
+
+        # When / Then: the SDK retries once per delay, then raises
+        with pytest.raises(NotFoundError, match=f"Simulation session {SESSION_ID} was not found"):
+            simulations.end_session(SESSION)
+        assert route.call_count == 1 + len(simulations.SESSION_LOOKUP_RETRY_DELAYS_SECONDS)
+
+    @pytest.mark.parametrize(("url", "call", "ended_id"), END_CALLS)
+    def test_missing_run_end_is_not_retried(
+        self, respx_mock: MockRouter, url: str, call: Callable[[], object], ended_id: UUID
+    ) -> None:
+        # Given: a run that does not exist
+        route = respx_mock.post(url).mock(return_value=_error(404, simulations._RUN_NOT_FOUND))
+
+        # When / Then: the SDK raises at once. A session end retries only a missing session, not a missing run.
+        with pytest.raises(NotFoundError, match=f"Simulation run {RUN_ID} was not found"):
+            call()
+        assert route.call_count == 1
+
+    def test_end_functions_reject_wrong_types(self, respx_mock: MockRouter) -> None:
+        # Given: the requests sent so far
+        sent_before = len(respx_mock.calls)
+
+        # When / Then: a session in place of a run, or a run in place of a session, fails locally without a request
+        with pytest.raises(ValueError, match="run must be a SimulationRun"):
+            simulations.end_run(SESSION)  # type: ignore[arg-type]
+        with pytest.raises(ValueError, match="session must be a SimulationSession"):
+            simulations.end_session(RUN)  # type: ignore[arg-type]
+        assert len(respx_mock.calls) == sent_before
+
 
 class TestAsync:
     @pytest.mark.asyncio
@@ -1815,6 +2039,101 @@ class TestAsync:
         # When / Then: invalid inputs raise ValueError, without a request
         with pytest.raises(ValueError, match=match):
             await simulations.async_simulate_tool_call(SESSION, **kwargs)
+        assert len(respx_mock.calls) == sent_before
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(("url", "call", "ended_id"), ASYNC_END_CALLS)
+    async def test_async_end_returns_none(
+        self, respx_mock: MockRouter, url: str, call: Callable[[], Awaitable[object]], ended_id: UUID
+    ) -> None:
+        # Given: an API that ends the run or the session
+        route = respx_mock.post(url).mock(return_value=httpx.Response(200, json=_end_body(ended_id)))
+
+        # When: the run or the session ends
+        result = await call()
+
+        # Then: the call sent one POST without a body, and returned None
+        assert result is None
+        assert route.calls.last.request.content == b""
+
+    @pytest.mark.asyncio
+    async def test_async_end_session_retries_new_session(self, respx_mock: MockRouter) -> None:
+        # Given: a session that the API finds on the second request
+        route = respx_mock.post(SESSION_END_URL).mock(
+            side_effect=[_error(404, simulations._SESSION_NOT_FOUND), httpx.Response(200, json=_end_body(SESSION_ID))]
+        )
+
+        # When: the session ends
+        await simulations.async_end_session(SESSION)
+
+        # Then: the SDK retried once
+        assert route.call_count == 2
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(("make_response", "error", "match"), END_RUN_ERROR_CASES)
+    async def test_async_end_run_errors(
+        self, respx_mock: MockRouter, make_response: ResponseFactory, error: type[Exception], match: str
+    ) -> None:
+        # Given: a run that cannot end
+        respx_mock.post(RUN_END_URL).mock(return_value=make_response())
+
+        # When / Then: the async function raises the same error as the sync function
+        with pytest.raises(error, match=match):
+            await simulations.async_end_run(RUN)
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(("make_response", "error", "match"), END_SESSION_ERROR_CASES)
+    async def test_async_end_session_errors(
+        self, respx_mock: MockRouter, make_response: ResponseFactory, error: type[Exception], match: str
+    ) -> None:
+        # Given: a session that cannot end
+        respx_mock.post(SESSION_END_URL).mock(return_value=make_response())
+
+        # When / Then: the async function raises the same error as the sync function
+        with pytest.raises(error, match=match):
+            await simulations.async_end_session(SESSION)
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(("make_body", "match"), END_CONTRACT_VIOLATIONS)
+    @pytest.mark.parametrize(("url", "call", "ended_id"), ASYNC_END_CALLS)
+    async def test_async_end_contract_violations(
+        self,
+        respx_mock: MockRouter,
+        url: str,
+        call: Callable[[], Awaitable[object]],
+        ended_id: UUID,
+        make_body: Callable[[UUID], Any],
+        match: str,
+    ) -> None:
+        # Given: a success response that does not show the run or the session as ended
+        respx_mock.post(url).mock(return_value=httpx.Response(200, json=make_body(ended_id)))
+
+        # When / Then: the response is rejected
+        with pytest.raises(InvalidResponseError, match=match):
+            await call()
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(("body", "match"), END_RUN_CONTRACT_VIOLATIONS)
+    async def test_async_end_run_contract_violations(
+        self, respx_mock: MockRouter, body: dict[str, Any], match: str
+    ) -> None:
+        # Given: a success response for the run's end that breaks the contract for sessions_ended
+        respx_mock.post(RUN_END_URL).mock(return_value=httpx.Response(200, json=body))
+
+        # When / Then: the async function rejects the response, as the sync function does
+        with pytest.raises(InvalidResponseError, match=match):
+            await simulations.async_end_run(RUN)
+
+    @pytest.mark.asyncio
+    async def test_async_end_functions_reject_wrong_types(self, respx_mock: MockRouter) -> None:
+        # Given: the requests sent so far
+        sent_before = len(respx_mock.calls)
+
+        # When / Then: a session in place of a run, or a run in place of a session, fails locally without a request
+        with pytest.raises(ValueError, match="run must be a SimulationRun"):
+            await simulations.async_end_run(SESSION)  # type: ignore[arg-type]
+        with pytest.raises(ValueError, match="session must be a SimulationSession"):
+            await simulations.async_end_session(RUN)  # type: ignore[arg-type]
         assert len(respx_mock.calls) == sent_before
 
 
