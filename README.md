@@ -767,23 +767,23 @@ A simulation run executes one scenario against your agent. Each session of the r
 simulated actor sends messages, and your agent answers them.
 
 ```python
-from splunk_ao import Message, MessageRole, simulations, splunk_ao_context
+from splunk_ao import Message, MessageRole, simulations
 
 run = simulations.start_run(project_name="my-project", scenario_name="Refund request", agent_version="1.4.0")
 try:
     for _ in range(run.actor_brief_count):
         session = simulations.start_session(run)
         messages: list[Message] = []
-        while True:
-            generated = simulations.generate_message(session, messages=messages)
-            if generated.conversation_ended and not generated.message.content:
-                break  # The conversation used its last turn. There is no message to answer.
-            messages.append(generated.message)
-            with splunk_ao_context(session_id=str(session.simulation_session_id)):
+        with simulations.session_context(session):
+            while True:
+                generated = simulations.generate_message(session, messages=messages)
+                if generated.conversation_ended and not generated.message.content:
+                    break  # The conversation used its last turn. There is no message to answer.
+                messages.append(generated.message)
                 reply = my_agent.answer(generated.message.content)  # Your agent keeps its own state.
-            messages.append(Message(role=MessageRole.assistant, content=reply))
-            if generated.conversation_ended:
-                break
+                messages.append(Message(role=MessageRole.assistant, content=reply))
+                if generated.conversation_ended:
+                    break
         simulations.end_session(session)
 finally:
     simulations.end_run(run)  # Also ends a session that an error left active.
@@ -804,9 +804,22 @@ finally:
   its greeting as an `assistant` message.
 - `simulate_tool_call(session, tool_name="lookup_order", arguments={"id": 7})` returns the simulated output of a
   scenario tool. The result is a `StringToolResult`, `BooleanToolResult`, `NumberToolResult` or `ObjectToolResult`.
-- The example uses `session.simulation_session_id` as the session ID of your agent's telemetry. The SDK exports it as
-  `gen_ai.conversation.id`.
-- Each function has an `async_` variant, for example `await simulations.async_generate_message(...)`.
+- Use `with simulations.session_context(session)` to route SDK logger spans by project and agent stream ID. SDK logger
+  and Splunk AO span processor spans carry the simulation run and scenario IDs. The session ID is
+  `gen_ai.conversation.id`. The span processor exports to its configured destination.
+- An explicit `splunk_ao_context` inside `session_context` can select a different destination for SDK logger spans.
+  Spans keep the simulation run and scenario IDs. They also keep the current conversation ID unless the nested
+  scope supplies a session ID.
+- The default OpenAI Agents processor selects the active logger when a trace starts inside `session_context`,
+  even if you registered the processor earlier. An explicitly supplied logger keeps its configured destination.
+- LangChain callbacks and middleware, CrewAI listeners, and Google ADK callbacks and plugins keep the logger
+  selected when you create them. For LangChain, create the callback inside `session_context` for that invocation.
+- Use one `session_context` block per conversation to batch its spans. The outer block synchronously flushes the
+  scenario logger on exit. A nested `splunk_ao_context` manages the flush for its own logger.
+- A simulation gets a separate trace context inside a logged SDK call or a manual trace on the scenario logger.
+  The caller's trace resumes when the simulation block exits.
+- Each simulation endpoint has an `async_` variant, for example `await simulations.async_generate_message(...)`.
+  The same `with` block works in async code. The exit flush can block the event loop while it drains spans.
 - `start_run()` takes `project_name` or `project_id`. Without either, it uses `SPLUNK_AO_PROJECT_ID` or
   `SPLUNK_AO_PROJECT`. It takes `scenario_name` or `scenario_id`. Project and scenario IDs must be version 4 UUIDs.
 - The SDK caches each resolved project and scenario name in memory for `simulations.NAME_CACHE_TTL_SECONDS` (default
@@ -817,6 +830,8 @@ finally:
 - Invalid inputs raise `ValueError` before the SDK sends a request. API failures raise the SDK API
   errors, for example `NotFoundError` or `ConflictError`. A response that breaks the API contract raises
   `InvalidResponseError`.
+- Deploy the Agent Observability API that returns the project, scenario, and agent stream IDs and names before
+  upgrading to this SDK. Run start raises `InvalidResponseError` if the API omits the required fields.
 - Your credentials need permission to create simulation runs in the project. A project name lookup also needs read
   access to projects, and a scenario name lookup needs read access to scenarios.
 

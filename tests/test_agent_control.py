@@ -4,7 +4,7 @@ from uuid import uuid4
 
 import pytest
 
-from splunk_ao import AgentControlTarget, AgentControlTargetUnresolvedError, get_agent_control_target
+from splunk_ao import AgentControlTarget, AgentControlTargetUnresolvedError, get_agent_control_target, simulations
 from splunk_ao.constants import DEFAULT_AGENT_STREAM_NAME, DEFAULT_PROJECT_NAME
 from splunk_ao.decorator import splunk_ao_context
 from splunk_ao.logger.control import ControlAppliesTo
@@ -98,6 +98,64 @@ def test_get_agent_control_target_uses_env_log_stream_id(monkeypatch) -> None:
 
     # Then: the target uses the env-provided IDs
     assert target == AgentControlTarget(target_type="log_stream", target_id=agent_stream_id, project_id=project_id)
+
+
+@pytest.fixture
+def a_simulation_session() -> simulations.SimulationSession:
+    return simulations.SimulationSession(
+        project_id=uuid4(),
+        project_name="simulation-project",
+        scenario_id=uuid4(),
+        scenario_name="scenario",
+        simulation_run_id=uuid4(),
+        simulation_session_id=uuid4(),
+        agent_stream_id=uuid4(),
+        agent_stream_name="scenario-stream",
+    )
+
+
+def test_get_agent_control_target_uses_simulation_project_for_implicit_stream(
+    a_simulation_session: simulations.SimulationSession,
+) -> None:
+    # Given: a simulation session and a caller-supplied project ID from another project
+    explicit_project_id = str(uuid4())
+
+    # When: resolving the session's stream without a target override
+    with simulations.session_context(a_simulation_session):
+        target = get_agent_control_target(project_id=explicit_project_id)
+
+    # Then: the audit project belongs to the resolved stream
+    assert target == AgentControlTarget(
+        target_type="log_stream",
+        target_id=str(a_simulation_session.agent_stream_id),
+        project_id=str(a_simulation_session.project_id),
+    )
+
+
+@pytest.mark.parametrize("env_key", ("SPLUNK_AO_AGENT_STREAM_ID", "SPLUNK_AO_LOG_STREAM_ID"))
+def test_get_agent_control_target_prefers_active_simulation_over_environment(
+    monkeypatch: pytest.MonkeyPatch, a_simulation_session: simulations.SimulationSession, env_key: str
+) -> None:
+    # Given: an environment default that points to a different project and stream
+    env_stream_id = str(uuid4())
+    env_project_id = str(uuid4())
+    monkeypatch.setenv(env_key, env_stream_id)
+    monkeypatch.setenv("SPLUNK_AO_PROJECT_ID", env_project_id)
+
+    # When: resolving the target inside the simulation and again after it exits
+    with simulations.session_context(a_simulation_session):
+        simulation_target = get_agent_control_target()
+    environment_target = get_agent_control_target()
+
+    # Then: the session supplies both IDs while it is active
+    assert simulation_target == AgentControlTarget(
+        target_type="log_stream",
+        target_id=str(a_simulation_session.agent_stream_id),
+        project_id=str(a_simulation_session.project_id),
+    )
+    assert environment_target == AgentControlTarget(
+        target_type="log_stream", target_id=env_stream_id, project_id=env_project_id
+    )
 
 
 def test_get_agent_control_target_strips_env_ids(monkeypatch) -> None:

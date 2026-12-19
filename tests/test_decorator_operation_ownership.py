@@ -2,12 +2,14 @@ import asyncio
 import json
 from collections.abc import Generator
 from unittest.mock import patch
+from uuid import uuid4
 
 import pytest
 from opentelemetry import trace as otel_trace
 from opentelemetry.sdk.trace import TracerProvider
 
-from splunk_ao import get_tracing_headers, log, splunk_ao_context
+from splunk_ao import get_tracing_headers, log, simulations, splunk_ao_context
+from splunk_ao.schema.simulations import SimulationSession
 from splunk_ao.schema.trace import SPAN_TYPE
 from tests.testutils.setup import setup_mock_logstreams_client, setup_mock_projects_client, setup_mock_traces_client
 
@@ -269,6 +271,92 @@ def test_decorator_does_not_conclude_caller_owned_trace(initialized_context: Non
 
     logger.conclude(output="done")
     assert logger.current_parent() is None
+
+
+@pytest.fixture
+def simulation_session() -> SimulationSession:
+    return SimulationSession(
+        project_id=uuid4(),
+        project_name="Support",
+        scenario_id=uuid4(),
+        scenario_name="Refund request",
+        simulation_run_id=uuid4(),
+        simulation_session_id=uuid4(),
+        agent_stream_id=uuid4(),
+        agent_stream_name="simulation-scenario-refund-request",
+    )
+
+
+def test_simulation_restores_manual_trace_with_the_same_logger(
+    initialized_context: None, simulation_session: SimulationSession
+) -> None:
+    # Given: a manual trace with the same logger the simulation will use.
+    logger = splunk_ao_context.get_logger_instance(
+        project_id=str(simulation_session.project_id), agent_stream_id=str(simulation_session.agent_stream_id)
+    )
+    caller_trace = logger.start_trace(name="caller")
+    caller_context = otel_trace.get_current_span().get_span_context()
+    assert caller_trace is not None
+    assert caller_context.is_valid
+    assert splunk_ao_context.get_current_trace() is None
+
+    @log(span_type="workflow")
+    def simulated_operation() -> str:
+        return "simulated response"
+
+    # When: the simulation runs within the manual trace.
+    with simulations.session_context(simulation_session):
+        assert splunk_ao_context.get_logger_instance() is logger
+        assert simulated_operation() == "simulated response"
+
+    # Then: its span uses a separate trace, and the caller resumes its own trace.
+    assert logger.current_parent() is caller_trace
+    assert otel_trace.get_current_span().get_span_context() == caller_context
+    logger.add_tool_span(input="request", output="result", name="continued")
+    logger.conclude(output="done")
+    simulated, continued = logger._sink.spans
+    assert simulated.parent is None
+    assert simulated.context.trace_id != caller_context.trace_id
+    assert continued.context.trace_id == caller_context.trace_id
+    assert simulated.attributes["gen_ai.conversation.id"] == str(simulation_session.simulation_session_id)
+    assert "gen_ai.conversation.id" not in continued.attributes
+
+
+def test_simulation_preserves_conversation_when_only_destination_changes(
+    initialized_context: None, simulation_session: SimulationSession
+) -> None:
+    # Given: a simulation and two alternate stream destinations.
+    override_id = str(uuid4())
+
+    @log(span_type="workflow")
+    def operation() -> str:
+        return "answer"
+
+    # When: a nested destination inherits the simulation session and a second one overrides it.
+    with simulations.session_context(simulation_session):
+        with splunk_ao_context(project="alternate-project", agent_stream="alternate-stream"):
+            alternate_logger = splunk_ao_context.get_logger_instance()
+            operation()
+            with splunk_ao_context(project="override-project", agent_stream="override-stream", session_id=override_id):
+                override_logger = splunk_ao_context.get_logger_instance()
+                operation()
+            operation()
+
+    # Then: restoring a simulation session never stores that session on the shared destination logger.
+    assert alternate_logger.session_id is None
+    with splunk_ao_context(project="alternate-project", agent_stream="alternate-stream"):
+        operation()
+    inherited, restored, ordinary = alternate_logger._sink.spans
+    (overridden,) = override_logger._sink.spans
+    for span, session_id in (
+        (inherited, str(simulation_session.simulation_session_id)),
+        (overridden, override_id),
+        (restored, str(simulation_session.simulation_session_id)),
+    ):
+        assert span.attributes["gen_ai.conversation.id"] == session_id
+        assert span.attributes["splunk_ao.simulation.run_id"] == str(simulation_session.simulation_run_id)
+        assert span.attributes["splunk_ao.simulation.scenario_id"] == str(simulation_session.scenario_id)
+    assert "gen_ai.conversation.id" not in ordinary.attributes
 
 
 @pytest.mark.parametrize("span_type", ["workflow", "tool"])

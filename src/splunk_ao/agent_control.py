@@ -13,7 +13,7 @@ import threading
 from dataclasses import dataclass
 from uuid import UUID
 
-from splunk_ao.decorator import splunk_ao_context
+from splunk_ao.decorator import _get_active_simulation_session, splunk_ao_context
 from splunk_ao.utils.env_helpers import _get_agent_stream_or_default, _get_project_or_default
 from splunk_ao.utils.singleton import SplunkAOLoggerSingleton
 
@@ -60,8 +60,11 @@ def get_agent_control_target(
 
     1. Explicit ``target_id``.
     2. Explicit ``agent_stream_id`` for ``log_stream`` targets.
-    3. ``SPLUNK_AO_AGENT_STREAM_ID`` for ``log_stream`` targets.
-    4. An already-initialized ``splunk_ao_context`` logger.
+    3. The active simulation session for ``log_stream`` targets.
+    4. ``SPLUNK_AO_AGENT_STREAM_ID`` for ``log_stream`` targets.
+    5. An already-initialized ``splunk_ao_context`` logger.
+
+    When the active simulation session supplies the stream, its project ID is used for audit context.
 
     This helper does not resolve agent stream names over the network. If only an
     agent stream name is available, resolve it with the Splunk AO SDK first and pass
@@ -92,6 +95,14 @@ def get_agent_control_target(
         raise AgentControlTargetUnresolvedError(
             f"Could not resolve Agent Control target for target_type={target_type!r}. "
             "Provide target_id=<id> explicitly."
+        )
+
+    session = _get_active_simulation_session()
+    if session is not None:
+        return AgentControlTarget(
+            target_type=LOG_STREAM_TARGET_TYPE,
+            target_id=str(session.agent_stream_id),
+            project_id=str(session.project_id),
         )
 
     # SPLUNK_AO_LOG_STREAM_ID is a deprecated alias; SPLUNK_AO_AGENT_STREAM_ID takes precedence.

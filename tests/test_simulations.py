@@ -1,17 +1,24 @@
+import asyncio
 import json
 import logging
 from collections.abc import Awaitable, Callable, Generator
 from functools import partial
 from typing import Any
+from unittest.mock import MagicMock
 from uuid import UUID, uuid1, uuid4
 
 import httpx
 import pytest
+from opentelemetry import baggage
+from opentelemetry import context as otel_context
+from opentelemetry.sdk.trace import TracerProvider
+from opentelemetry.sdk.trace.export import SimpleSpanProcessor
+from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 from pydantic import SecretStr, ValidationError
 from respx import MockRouter
 from test_support.config import fast_config_validation
 
-from splunk_ao import simulations
+from splunk_ao import get_agent_control_target, log, simulations, splunk_ao_context
 from splunk_ao.config import O11yApiClient, SplunkAOConfig
 from splunk_ao.exceptions import (
     AuthenticationError,
@@ -24,8 +31,12 @@ from splunk_ao.exceptions import (
     ServerError,
     SplunkAOAPIError,
 )
+from splunk_ao.exporter import build_span_sink
+from splunk_ao.logger import logger as logger_module
+from splunk_ao.otel import SplunkAOSpanProcessor
 from splunk_ao.schema.content_blocks import DataContentBlock
 from splunk_ao.schema.message import LoggedMessage, Message
+from splunk_ao.session_context import get_effective_session_id, get_session_selection
 from splunk_ao.simulations import (
     BooleanToolResult,
     GeneratedMessage,
@@ -44,6 +55,7 @@ SCENARIO_ID = UUID("9a6d2f3c-7b1e-4c55-a0d8-3e2f1b4c5d03")
 OTHER_SCENARIO_ID = UUID("1e2d3c4b-5a69-4788-9a0b-c1d2e3f4a504")
 RUN_ID = UUID("2b3c4d5e-6f70-4182-93a4-b5c6d7e8f905")
 SESSION_ID = UUID("3c4d5e6f-7081-4293-a4b5-c6d7e8f90a06")
+AGENT_STREAM_ID = UUID("10b73cb0-e3d9-4aca-a8da-e1d981550773")
 
 PROJECTS_URL = f"{BASE_URL}/projects"
 QUERY_URL = f"{BASE_URL}/projects/{PROJECT_ID}/scenarios/query"
@@ -58,15 +70,33 @@ RUN_END_URL = f"{RUNS_URL}/{RUN_ID}/end"
 SESSION_END_URL = f"{SESSIONS_URL}/{SESSION_ID}/end"
 ENDED_AT = "2026-12-16T21:00:00Z"
 
-RUN = SimulationRun(project_id=PROJECT_ID, scenario_id=SCENARIO_ID, simulation_run_id=RUN_ID, actor_brief_count=2)
-SESSION = SimulationSession(
-    project_id=PROJECT_ID, scenario_id=SCENARIO_ID, simulation_run_id=RUN_ID, simulation_session_id=SESSION_ID
+RUN = SimulationRun(
+    project_id=PROJECT_ID,
+    project_name="Support",
+    scenario_id=SCENARIO_ID,
+    scenario_name="Refund request",
+    simulation_run_id=RUN_ID,
+    actor_brief_count=2,
+    agent_stream_id=AGENT_STREAM_ID,
+    agent_stream_name="simulation-scenario-refund-request",
 )
+SESSION = SimulationSession(simulation_session_id=SESSION_ID, **RUN.model_dump(exclude={"actor_brief_count"}))
 TOOL_CALL = {"id": "call-1", "function": {"name": "lookup_order", "arguments": '{"id": 7}'}}
 
 
-def _run_body(run_id: UUID = RUN_ID, actor_brief_count: object = 2) -> dict[str, Any]:
-    return {"simulation_run_id": str(run_id), "actor_brief_count": actor_brief_count}
+def _run_body(
+    run_id: UUID = RUN_ID,
+    actor_brief_count: object = 2,
+    *,
+    project_id: UUID = PROJECT_ID,
+    scenario_id: UUID = SCENARIO_ID,
+) -> dict[str, Any]:
+    return RUN.model_dump(mode="json") | {
+        "simulation_run_id": str(run_id),
+        "actor_brief_count": actor_brief_count,
+        "project_id": str(project_id),
+        "scenario_id": str(scenario_id),
+    }
 
 
 def _projects_body(*project_ids: UUID) -> list[dict[str, Any]]:
@@ -121,7 +151,9 @@ def _mock_stale_scenario(respx_mock: MockRouter) -> Any:
     respx_mock.post(RUNS_URL).mock(
         side_effect=[httpx.Response(200, json=_run_body()), _error(404, simulations._SCENARIO_NOT_FOUND)]
     )
-    return respx_mock.post(OTHER_RUNS_URL).mock(return_value=httpx.Response(200, json=_run_body()))
+    return respx_mock.post(OTHER_RUNS_URL).mock(
+        return_value=httpx.Response(200, json=_run_body(scenario_id=OTHER_SCENARIO_ID))
+    )
 
 
 def _mock_stale_project(respx_mock: MockRouter, projects: Any) -> Any:
@@ -140,7 +172,9 @@ def _mock_stale_project(respx_mock: MockRouter, projects: Any) -> Any:
     respx_mock.post(OTHER_PROJECT_QUERY_URL).mock(
         return_value=httpx.Response(200, json=_scenarios_body((OTHER_SCENARIO_ID, "Other")))
     )
-    return respx_mock.post(OTHER_PROJECT_RUNS_URL).mock(return_value=httpx.Response(200, json=_run_body()))
+    return respx_mock.post(OTHER_PROJECT_RUNS_URL).mock(
+        return_value=httpx.Response(200, json=_run_body(project_id=OTHER_PROJECT_ID, scenario_id=OTHER_SCENARIO_ID))
+    )
 
 
 ResponseFactory = Callable[[], httpx.Response]
@@ -513,6 +547,14 @@ def projects(respx_mock: MockRouter) -> Any:
     return respx_mock.get(PROJECTS_URL).mock(return_value=httpx.Response(200, json=_projects_body(PROJECT_ID)))
 
 
+@pytest.fixture
+def o11y_telemetry(monkeypatch: pytest.MonkeyPatch) -> None:
+    for key in ("SPLUNK_AO_API_KEY", "SPLUNK_AO_API_URL", "SPLUNK_AO_CONSOLE_URL"):
+        monkeypatch.delenv(key, raising=False)
+    monkeypatch.setenv("SPLUNK_AO_REALM", "us1")
+    monkeypatch.setenv("SPLUNK_AO_O11Y_TOKEN", "test-token")
+
+
 class TestStartRun:
     def test_start_run_with_ids_sends_documented_request(self, respx_mock: MockRouter) -> None:
         # Given: a scenario that has two actor briefs
@@ -527,11 +569,48 @@ class TestStartRun:
         assert _sent_json(route) == {"agent_version": "v1.2", "started_via": "ci"}
         assert run == RUN
 
+    def test_start_run_passes_scenario_destination_to_session(self, respx_mock: MockRouter) -> None:
+        # Given: the run response names its owning project, scenario and agent stream
+        routing = {
+            "project_id": str(PROJECT_ID),
+            "project_name": "Support",
+            "scenario_id": str(SCENARIO_ID),
+            "scenario_name": "Refund request",
+            "agent_stream_id": str(AGENT_STREAM_ID),
+            "agent_stream_name": "simulation-scenario-refund-request",
+        }
+        respx_mock.post(RUNS_URL).mock(return_value=httpx.Response(200, json={**_run_body(), **routing}))
+        respx_mock.post(SESSIONS_URL).mock(
+            return_value=httpx.Response(200, json={"simulation_session_id": str(SESSION_ID)})
+        )
+
+        # When: a run and a session start
+        run = simulations.start_run(project_id=PROJECT_ID, scenario_id=SCENARIO_ID)
+        session = simulations.start_session(run)
+
+        # Then: both public objects expose the same destination
+        assert run.model_dump(mode="json", include=set(routing)) == routing
+        assert session.model_dump(mode="json", include=set(routing)) == routing
+
+    @pytest.mark.parametrize("field", ["project_id", "scenario_id"])
+    def test_start_run_rejects_mismatched_scope(self, respx_mock: MockRouter, field: str) -> None:
+        # Given: a run response whose route and body disagree on the owner
+        response = {**_run_body(), field: str(OTHER_SCENARIO_ID)}
+        respx_mock.post(RUNS_URL).mock(return_value=httpx.Response(200, json=response))
+
+        # When / Then: the SDK rejects the inconsistent destination
+        with pytest.raises(InvalidResponseError, match="project or scenario ID does not match"):
+            simulations.start_run(project_id=PROJECT_ID, scenario_id=SCENARIO_ID)
+
     def test_run_and_session_ids_of_any_uuid_version_are_accepted(self, respx_mock: MockRouter) -> None:
         # Given: version 4 project and scenario IDs, and version 1 run and session IDs
         project_id, scenario_id, run_id, session_id = uuid4(), uuid4(), uuid1(), uuid1()
         runs_url = f"{BASE_URL}/projects/{project_id}/scenarios/{scenario_id}/runs"
-        respx_mock.post(runs_url).mock(return_value=httpx.Response(200, json=_run_body(run_id=run_id)))
+        respx_mock.post(runs_url).mock(
+            return_value=httpx.Response(
+                200, json=_run_body(run_id=run_id, project_id=project_id, scenario_id=scenario_id)
+            )
+        )
         respx_mock.post(f"{runs_url}/{run_id}/sessions").mock(
             return_value=httpx.Response(200, json={"simulation_session_id": str(session_id)})
         )
@@ -773,7 +852,28 @@ class TestStartRun:
         [
             pytest.param(_run_body(actor_brief_count="2"), "actor_brief_count", "int_type", id="count-as-string"),
             pytest.param(_run_body(actor_brief_count=-1), "actor_brief_count", "greater_than_equal", id="negative"),
-            pytest.param({"actor_brief_count": 1}, "simulation_run_id", "missing", id="missing-run-id"),
+            *(
+                pytest.param(
+                    {key: value for key, value in _run_body().items() if key != field},
+                    field,
+                    "missing",
+                    id=f"missing-{field}",
+                )
+                for field in SimulationRun.model_fields
+                if field != "actor_brief_count"
+            ),
+            pytest.param(
+                _run_body() | {"agent_stream_name": 128}, "agent_stream_name", "string_type", id="name-as-int"
+            ),
+            pytest.param(
+                _run_body() | {"agent_stream_id": "invalid"}, "agent_stream_id", "uuid_parsing", id="invalid-id"
+            ),
+            pytest.param(
+                _run_body() | {"agent_stream_id": str(uuid1())},
+                "agent_stream_id",
+                "uuid_version",
+                id="wrong-agent-stream-id-version",
+            ),
         ],
     )
     def test_response_contract_violations_raise_invalid_response(
@@ -888,6 +988,390 @@ class TestSessions:
 
         # Then: the session carries the run's IDs
         assert session == SESSION
+
+    @pytest.mark.usefixtures("o11y_telemetry")
+    def test_session_context_tags_sdk_and_processor_spans(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        # Given: two in-memory exporters for the SDK logger and Splunk AO processor
+        sdk_exporter = InMemorySpanExporter()
+        build_exporter = MagicMock(return_value=sdk_exporter)
+        monkeypatch.setattr(logger_module, "build_o11y_exporter", build_exporter)
+        monkeypatch.setattr(logger_module, "build_span_sink", build_span_sink)
+        processor_exporter = InMemorySpanExporter()
+        provider = TracerProvider()
+        provider.add_span_processor(
+            SplunkAOSpanProcessor(_exporter=processor_exporter, SpanProcessor=SimpleSpanProcessor)
+        )
+        tracer = provider.get_tracer(__name__)
+
+        @log(span_type="workflow")
+        def answer() -> str:
+            with tracer.start_as_current_span("lookup"):
+                return "answer"
+
+        # When: an agent produces both kinds of spans inside and outside the session context
+        try:
+            with simulations.session_context(SESSION):
+                assert answer() == "answer"
+                with simulations.session_context(SESSION):
+                    pass
+            with splunk_ao_context(project=SESSION.project_name, agent_stream=SESSION.agent_stream_name):
+                assert answer() == "answer"
+        finally:
+            provider.shutdown()
+
+        # Then: the simulation routes by ID and both paths tag only the first operation
+        simulation_call, ordinary_call = build_exporter.call_args_list
+        assert simulation_call.args[1].project_id == str(SESSION.project_id)
+        assert simulation_call.args[1].agent_stream_id == str(SESSION.agent_stream_id)
+        assert ordinary_call.args[1].project_name == SESSION.project_name
+        assert ordinary_call.args[1].agent_stream_name == SESSION.agent_stream_name
+        for exporter in (sdk_exporter, processor_exporter):
+            simulated, ordinary = exporter.get_finished_spans()
+            assert simulated.attributes["gen_ai.conversation.id"] == str(SESSION_ID)
+            assert simulated.attributes["splunk_ao.simulation.run_id"] == str(RUN_ID)
+            assert simulated.attributes["splunk_ao.simulation.scenario_id"] == str(SCENARIO_ID)
+            assert "gen_ai.conversation.id" not in ordinary.attributes
+            assert "splunk_ao.simulation.run_id" not in ordinary.attributes
+            assert "splunk_ao.simulation.scenario_id" not in ordinary.attributes
+
+    @pytest.mark.parametrize("deployment", ("standalone", "o11y"))
+    @pytest.mark.parametrize("rename", (False, True), ids=("duplicate-names", "renamed-destination"))
+    def test_session_context_uses_destination_ids(
+        self, monkeypatch: pytest.MonkeyPatch, request: pytest.FixtureRequest, deployment: str, rename: bool
+    ) -> None:
+        # Given: a renamed destination or a second destination with the same display names
+        destination = (
+            {"project_name": "Renamed project", "agent_stream_name": "Renamed stream"}
+            if rename
+            else {"project_id": uuid4(), "agent_stream_id": uuid4()}
+        )
+        second = SESSION.model_copy(update={"simulation_session_id": uuid4(), **destination})
+        first_exporter = InMemorySpanExporter()
+        second_exporter = InMemorySpanExporter()
+        exporter_factory = MagicMock(side_effect=[first_exporter, second_exporter])
+        if deployment == "o11y":
+            request.getfixturevalue("o11y_telemetry")
+        build_name = f"build_{deployment}_exporter"
+        build_exporter = getattr(logger_module, build_name)
+        monkeypatch.setattr(logger_module, build_name, partial(build_exporter, _exporter_factory=exporter_factory))
+        monkeypatch.setattr(logger_module, "build_span_sink", build_span_sink)
+
+        @log(span_type="workflow")
+        def answer() -> None:
+            pass
+
+        # When: both sessions run
+        for session in (SESSION, second):
+            with simulations.session_context(session):
+                assert splunk_ao_context.get_current_project() == session.project_name
+                assert splunk_ao_context.get_current_agent_stream() == session.agent_stream_name
+                answer()
+
+        # Then: exporter reuse follows the destination IDs
+        assert exporter_factory.call_count == (1 if rename else 2)
+        second_destination = first_exporter if rename else second_exporter
+        first_span = first_exporter.get_finished_spans()[0]
+        second_span = second_destination.get_finished_spans()[-1]
+        for span, session in ((first_span, SESSION), (second_span, second)):
+            assert span.attributes["gen_ai.conversation.id"] == str(session.simulation_session_id)
+            assert span.resource.attributes["splunk_ao.project.id"] == str(session.project_id)
+            assert span.resource.attributes["splunk_ao.logstream.id"] == str(session.agent_stream_id)
+        for call, session in zip(
+            exporter_factory.call_args_list, (SESSION,) if rename else (SESSION, second), strict=True
+        ):
+            assert call.kwargs["headers"]["projectid"] == str(session.project_id)
+            assert call.kwargs["headers"]["logstreamid"] == str(session.agent_stream_id)
+
+    @pytest.mark.usefixtures("o11y_telemetry")
+    def test_session_context_preserves_explicit_logger_routing(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        # Given: an agent that exports its spans in memory
+        exporter = InMemorySpanExporter()
+        build_exporter = partial(logger_module.build_o11y_exporter, _exporter_factory=lambda **_: exporter)
+        monkeypatch.setattr(logger_module, "build_o11y_exporter", build_exporter)
+        monkeypatch.setattr(logger_module, "build_span_sink", build_span_sink)
+
+        @log(span_type="workflow")
+        def answer() -> None:
+            pass
+
+        # When: callers request their own routing inside a simulation
+        with simulations.session_context(SESSION):
+            default = splunk_ao_context.get_logger_instance()
+            explicit = splunk_ao_context.get_logger_instance(project="Explicit", agent_stream="explicit-stream")
+            with splunk_ao_context(project="Scoped", agent_stream="scoped-stream"):
+                scoped = splunk_ao_context.get_logger_instance()
+                answer()
+            restored = splunk_ao_context.get_logger_instance()
+
+        # Then: explicit routes take precedence while spans retain the simulation's run and scenario IDs
+        assert (default.project_id, default.agent_stream_id) == (str(SESSION.project_id), str(SESSION.agent_stream_id))
+        assert (explicit.project_name, explicit.agent_stream_name) == ("Explicit", "explicit-stream")
+        (span,) = exporter.get_finished_spans()
+        assert span.resource.attributes["splunk_ao.project.name"] == scoped.project_name == "Scoped"
+        assert span.resource.attributes["splunk_ao.logstream.name"] == scoped.agent_stream_name == "scoped-stream"
+        assert span.attributes["splunk_ao.simulation.run_id"] == str(RUN_ID)
+        assert span.attributes["splunk_ao.simulation.scenario_id"] == str(SCENARIO_ID)
+        assert restored is default
+
+    def test_session_context_resolves_agent_control_target_without_a_logger(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        # Given: no environment override for the Agent Control target
+        monkeypatch.delenv("SPLUNK_AO_AGENT_STREAM_ID", raising=False)
+        monkeypatch.delenv("SPLUNK_AO_LOG_STREAM_ID", raising=False)
+
+        # When: Agent Control resolves the destination within the session
+        with simulations.session_context(SESSION):
+            default = get_agent_control_target()
+            override = get_agent_control_target(agent_stream_id=str(OTHER_PROJECT_ID))
+
+        # Then: the session IDs are available before logger creation and explicit IDs still take precedence
+        assert (default.project_id, default.target_id) == (str(SESSION.project_id), str(SESSION.agent_stream_id))
+        assert override.target_id == str(OTHER_PROJECT_ID)
+
+    @pytest.mark.usefixtures("o11y_telemetry")
+    def test_nested_simulation_sessions_keep_sdk_traces_separate(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        # Given: two sessions for the same run and agent stream
+        nested = SESSION.model_copy(update={"simulation_session_id": uuid4()})
+        exporter = InMemorySpanExporter()
+        build_exporter = MagicMock(return_value=exporter)
+        monkeypatch.setattr(logger_module, "build_o11y_exporter", build_exporter)
+        monkeypatch.setattr(logger_module, "build_span_sink", build_span_sink)
+
+        @log(span_type="workflow")
+        def nested_agent() -> None:
+            pass
+
+        @log(span_type="workflow")
+        def outer_child() -> None:
+            pass
+
+        @log(span_type="workflow")
+        def outer_agent() -> None:
+            with simulations.session_context(SESSION):
+                outer_child()
+            with simulations.session_context(nested):
+                nested_agent()
+            outer_child()
+
+        # When: an agent starts work for a second session before it finishes the first
+        with simulations.session_context(SESSION):
+            outer_agent()
+
+        # Then: the sessions have independent trace roots and share the configured destination
+        routing = build_exporter.call_args.args[1]
+        assert routing.project_id == str(SESSION.project_id)
+        assert routing.agent_stream_id == str(SESSION.agent_stream_id)
+        assert build_exporter.call_count == 1
+        first_child, inner, last_child, outer = exporter.get_finished_spans()
+        assert inner.attributes["gen_ai.conversation.id"] == str(nested.simulation_session_id)
+        assert outer.attributes["gen_ai.conversation.id"] == str(SESSION_ID)
+        assert inner.context.trace_id != outer.context.trace_id
+        assert inner.parent is None
+        for child in (first_child, last_child):
+            assert child.parent == outer.context
+            assert child.attributes["gen_ai.conversation.id"] == str(SESSION_ID)
+
+    @pytest.mark.usefixtures("o11y_telemetry")
+    def test_nested_simulation_sessions_keep_native_traces_separate(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        # Given: two sessions and a native tracer configured independently of the SDK logger
+        for key in ("SPLUNK_AO_REALM", "SPLUNK_AO_O11Y_TOKEN", "SPLUNK_AO_O11Y_API_TOKEN", "SPLUNK_AO_O11Y_API_URL"):
+            monkeypatch.delenv(key, raising=False)
+        nested = SESSION.model_copy(update={"simulation_session_id": uuid4()})
+        exporter = InMemorySpanExporter()
+        provider = TracerProvider()
+        provider.add_span_processor(SplunkAOSpanProcessor(_exporter=exporter, SpanProcessor=SimpleSpanProcessor))
+        tracer = provider.get_tracer(__name__)
+
+        # When: a second session starts a span while the outer span is active
+        token = otel_context.attach(baggage.set_baggage("request-key", "example"))
+        try:
+            with tracer.start_as_current_span("caller"):
+                with simulations.session_context(SESSION), tracer.start_as_current_span("outer"):
+                    with simulations.session_context(SESSION), tracer.start_as_current_span("same_session"):
+                        pass
+                    with simulations.session_context(nested), tracer.start_as_current_span("inner"):
+                        assert baggage.get_baggage("request-key") == "example"
+                    with tracer.start_as_current_span("continued"):
+                        pass
+        finally:
+            otel_context.detach(token)
+            provider.shutdown()
+
+        # Then: only the span for the different session starts a new trace
+        spans = {span.name: span for span in exporter.get_finished_spans()}
+        outer, inner = spans["outer"], spans["inner"]
+        assert inner.attributes["gen_ai.conversation.id"] == str(nested.simulation_session_id)
+        assert outer.attributes["gen_ai.conversation.id"] == str(SESSION_ID)
+        assert inner.context.trace_id != outer.context.trace_id
+        assert inner.parent is None
+        assert outer.parent == spans["caller"].context
+        assert spans["same_session"].parent == outer.context
+        assert spans["continued"].parent == outer.context
+        assert spans["continued"].attributes["gen_ai.conversation.id"] == str(SESSION_ID)
+
+    @pytest.mark.usefixtures("o11y_telemetry")
+    def test_session_context_isolates_spans_from_an_active_sdk_trace(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        # Given: an ordinary agent and a simulation session that share a logger destination
+        monkeypatch.delenv("SPLUNK_AO_PROJECT")
+        monkeypatch.delenv("SPLUNK_AO_AGENT_STREAM", raising=False)
+        monkeypatch.delenv("SPLUNK_AO_LOG_STREAM")
+        monkeypatch.setenv("SPLUNK_AO_PROJECT_ID", str(PROJECT_ID))
+        monkeypatch.setenv("SPLUNK_AO_AGENT_STREAM_ID", str(AGENT_STREAM_ID))
+        sdk_exporter = InMemorySpanExporter()
+        monkeypatch.setattr(logger_module, "build_o11y_exporter", lambda *_: sdk_exporter)
+        monkeypatch.setattr(logger_module, "build_span_sink", build_span_sink)
+        native_exporter = InMemorySpanExporter()
+        provider = TracerProvider()
+        provider.add_span_processor(SplunkAOSpanProcessor(_exporter=native_exporter, SpanProcessor=SimpleSpanProcessor))
+        tracer = provider.get_tracer(__name__)
+        ordinary_logger = splunk_ao_context.get_logger_instance()
+
+        @log(span_type="workflow")
+        def simulated_agent() -> None:
+            with tracer.start_as_current_span("simulation child"):
+                pass
+
+        @log(span_type="workflow")
+        def caller() -> None:
+            with simulations.session_context(SESSION):
+                assert splunk_ao_context.get_logger_instance() is ordinary_logger
+                with tracer.start_as_current_span("simulation root"):
+                    pass
+                simulated_agent()
+            with tracer.start_as_current_span("caller continued"):
+                pass
+
+        # When: the ordinary SDK trace starts a simulation, then continues its own work
+        try:
+            caller()
+            ordinary_logger.flush()
+        finally:
+            provider.shutdown()
+
+        # Then: simulation spans start separate roots, and leaving restores the caller's parent
+        simulated, ordinary = sdk_exporter.get_finished_spans()
+        native_spans = {span.name: span for span in native_exporter.get_finished_spans()}
+        native_root = native_spans["simulation root"]
+        assert simulated.parent is None
+        assert simulated.context.trace_id != ordinary.context.trace_id
+        assert native_root.parent is None
+        assert native_root.context.trace_id != ordinary.context.trace_id
+        assert native_spans["simulation child"].parent == simulated.context
+        assert native_spans["caller continued"].parent == ordinary.context
+        assert simulated.attributes["gen_ai.conversation.id"] == str(SESSION_ID)
+        assert native_root.attributes["gen_ai.conversation.id"] == str(SESSION_ID)
+
+    @pytest.mark.usefixtures("o11y_telemetry")
+    def test_session_context_uses_enclosing_logger_mode(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        # Given: a logger context whose mode differs from the environment
+        monkeypatch.setattr(logger_module, "build_o11y_exporter", lambda *_: InMemorySpanExporter())
+        monkeypatch.setenv("SPLUNK_AO_MODE", "batch")
+
+        # When / Then: the simulation uses the surrounding logger mode
+        with splunk_ao_context(mode="distributed"):
+            with simulations.session_context(SESSION):
+                assert splunk_ao_context.get_logger_instance().mode == "distributed"
+
+    @pytest.mark.asyncio
+    @pytest.mark.usefixtures("o11y_telemetry")
+    async def test_simulation_context_isolates_concurrent_sessions(self) -> None:
+        # Given: two overlapping tasks created from the same active context
+        nested = SESSION.model_copy(
+            update={"simulation_session_id": OTHER_SCENARIO_ID, "agent_stream_name": "nested-stream"}
+        )
+        second = SESSION.model_copy(
+            update={
+                "simulation_session_id": OTHER_PROJECT_ID,
+                "project_name": "Other",
+                "agent_stream_name": "other-stream",
+            }
+        )
+        first_entered, second_entered, first_exited = asyncio.Event(), asyncio.Event(), asyncio.Event()
+
+        async def first_task() -> None:
+            try:
+                with simulations.session_context(SESSION):
+                    with simulations.session_context(nested):
+                        first_entered.set()
+                        await second_entered.wait()
+                        assert get_effective_session_id() == str(nested.simulation_session_id)
+                    assert splunk_ao_context.get_current_project() == SESSION.project_name
+                    assert splunk_ao_context.get_current_agent_stream() == SESSION.agent_stream_name
+                    assert get_effective_session_id() == str(SESSION_ID)
+            finally:
+                first_exited.set()
+            assert splunk_ao_context.get_current_project() == "Outer"
+            assert get_effective_session_id() == "outer-session"
+
+        async def second_task() -> None:
+            await first_entered.wait()
+            with simulations.session_context(second):
+                second_entered.set()
+                await first_exited.wait()
+                assert splunk_ao_context.get_current_agent_stream() == second.agent_stream_name
+                assert get_effective_session_id() == str(second.simulation_session_id)
+            assert splunk_ao_context.get_current_project() == "Outer"
+            assert get_effective_session_id() == "outer-session"
+
+        # When: the first task exits before the second
+        with splunk_ao_context(project="Outer", agent_stream="outer-stream", session_id="outer-session"):
+            await asyncio.gather(first_task(), second_task())
+            # Then: each task restores its own inherited session
+            assert get_effective_session_id() == "outer-session"
+
+    @pytest.mark.usefixtures("o11y_telemetry")
+    def test_simulation_context_restores_session_after_exception(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        # Given: API access without telemetry credentials and no cached logger
+        monkeypatch.delenv("SPLUNK_AO_O11Y_TOKEN")
+        monkeypatch.setenv("SPLUNK_AO_O11Y_API_TOKEN", "test-api-token")
+        outer_selection = get_session_selection()
+
+        # When: the agent raises inside the scope
+        with pytest.raises(RuntimeError, match="agent failed"), simulations.session_context(SESSION):
+            raise RuntimeError("agent failed")
+
+        # Then: the caller's selection is restored
+        assert get_session_selection() == outer_selection
+
+    @pytest.mark.usefixtures("o11y_telemetry")
+    def test_session_context_flushes_on_exit_for_each_session(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        # Given: two simulation sessions that share a logger
+        nested = SESSION.model_copy(update={"simulation_session_id": uuid4()})
+        flush = MagicMock()
+        monkeypatch.setattr(logger_module.SplunkAOLogger, "flush", flush)
+
+        # When: a session re-enters itself and then enters a different session
+        with simulations.session_context(SESSION):
+            splunk_ao_context.get_logger_instance()
+            with simulations.session_context(SESSION):
+                pass
+            flush.assert_not_called()
+            with simulations.session_context(nested):
+                pass
+            flush.assert_called_once()
+
+        # Then: each distinct session flushes once when it exits
+        assert flush.call_count == 2
+
+    @pytest.mark.usefixtures("o11y_telemetry")
+    def test_simulation_context_restores_scope_when_flush_fails(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        # Given: an agent failure followed by a failure in the cached logger's flush
+        flush = MagicMock(side_effect=RuntimeError("export failed"))
+        with splunk_ao_context(project="Outer", agent_stream="outer-stream", session_id="outer-session"):
+            with monkeypatch.context() as mocks:
+                mocks.setattr(logger_module.SplunkAOLogger, "flush", flush)
+
+                # When: the agent raises inside the simulation
+                with pytest.raises(ValueError, match="agent failed"), simulations.session_context(SESSION):
+                    splunk_ao_context.get_logger_instance()
+                    raise ValueError("agent failed")
+
+            # Then: the caller receives the agent failure and its original context
+            flush.assert_called_once()
+            assert splunk_ao_context.get_current_project() == "Outer"
+            assert splunk_ao_context.get_current_agent_stream() == "outer-stream"
+            assert get_effective_session_id() == "outer-session"
 
     @pytest.mark.parametrize(("make_response", "error", "match"), START_SESSION_ERROR_CASES)
     def test_start_session_errors(
@@ -1307,6 +1791,38 @@ class TestAsync:
         assert projects.call_count == 1
 
     @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("body", "match"),
+        [
+            *(
+                pytest.param(
+                    {key: value for key, value in _run_body().items() if key != field},
+                    f"{field}: missing",
+                    id=f"missing-{field}",
+                )
+                for field in ("project_name", "scenario_name", "agent_stream_id", "agent_stream_name")
+            ),
+            *(
+                pytest.param(
+                    _run_body() | {field: str(OTHER_SCENARIO_ID)},
+                    "project or scenario ID does not match",
+                    id=f"mismatched-{field}",
+                )
+                for field in ("project_id", "scenario_id")
+            ),
+        ],
+    )
+    async def test_async_start_run_enforces_routing_contract(
+        self, respx_mock: MockRouter, body: dict[str, Any], match: str
+    ) -> None:
+        # Given: a run response with missing or inconsistent routing metadata
+        respx_mock.post(RUNS_URL).mock(return_value=httpx.Response(200, json=body))
+
+        # When / Then: the async client rejects the response
+        with pytest.raises(InvalidResponseError, match=match):
+            await simulations.async_start_run(project_id=PROJECT_ID, scenario_id=SCENARIO_ID)
+
+    @pytest.mark.asyncio
     async def test_async_names_are_cached(self, respx_mock: MockRouter, projects: Any) -> None:
         # Given: a project and a scenario that exist by name
         query = _mock_names(respx_mock)
@@ -1706,7 +2222,7 @@ class TestCacheLifecycle:
             )
             runs[token] = respx_mock.post(
                 f"{host}/ao/api/projects/{project_id}/scenarios/{SCENARIO_ID}/runs", headers={"X-SF-Token": token}
-            ).mock(return_value=httpx.Response(200, json=_run_body()))
+            ).mock(return_value=httpx.Response(200, json=_run_body(project_id=project_id)))
         active = ["token-a"]
         monkeypatch.setattr(simulations, "_api_client", lambda: clients[active[0]])
 
