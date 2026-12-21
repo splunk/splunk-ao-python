@@ -503,7 +503,8 @@ def test_openai_agents_simulation_routes_default_logger_at_trace_start(
         return simulation_logger
 
     resolve_logger = Mock(side_effect=get_logger)
-    monkeypatch.setattr(SplunkAOLoggerSingleton, "get", resolve_logger)
+    # Patch the shared instance: an earlier fixture can leave a bound `get` on it that hides a class patch.
+    monkeypatch.setattr(SplunkAOLoggerSingleton(), "get", resolve_logger)
     processor = SplunkAOTracingProcessor(splunk_ao_logger=default_logger if explicit_logger else None)
     set_trace_processors([processor])
     try:
