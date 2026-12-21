@@ -1,6 +1,6 @@
 import operator
 import os
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from datetime import datetime
 from functools import reduce
 from statistics import mean
@@ -56,10 +56,14 @@ from tests.testutils.setup import setup_mock_logstreams_client, setup_mock_proje
 
 
 @pytest.fixture
-def reset_context(legacy_logger_capture) -> None:
+def reset_context(legacy_logger_capture) -> Iterator[None]:
     splunk_ao_context.reset()
     os.environ.pop("SPLUNK_AO_PROJECT", None)
     os.environ.pop("SPLUNK_AO_PROJECT_ID", None)
+    try:
+        yield
+    finally:
+        splunk_ao_context.reset()
 
 
 def project():

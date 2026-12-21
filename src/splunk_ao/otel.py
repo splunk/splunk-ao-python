@@ -39,6 +39,7 @@ from splunk_ao.exporter.diagnostics import get_export_health
 from splunk_ao.exporter.otel_pipeline import application_span_processor, build_otel_pipeline_exporter, use_otel_pipeline
 from splunk_ao.session_context import get_effective_session_id
 from splunk_ao.shared.exceptions import ConfigurationError
+from splunk_ao.simulation_context import simulation_attributes
 
 logger = logging.getLogger(__name__)
 
@@ -257,6 +258,9 @@ class SplunkAOSpanProcessor(SpanProcessor):
 
         if session_id:
             span.set_attribute("gen_ai.conversation.id", session_id)
+
+        for key, value in simulation_attributes():
+            span.set_attribute(key, value)
 
         # Set dataset attributes for ground truth/reference output support
         _apply_dataset_attributes(

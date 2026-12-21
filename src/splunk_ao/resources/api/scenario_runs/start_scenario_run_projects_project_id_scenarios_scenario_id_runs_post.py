@@ -93,9 +93,7 @@ def sync_detailed(
 
      Start a simulation run of the scenario.
 
-    The run executes a snapshot of the scenario as it is now. The response gives the number of actor
-    briefs in that
-    snapshot.
+    The response includes the snapshot's brief count and the agent stream for the run's telemetry.
 
     Args:
         project_id (str):
@@ -124,9 +122,7 @@ def sync(
 
      Start a simulation run of the scenario.
 
-    The run executes a snapshot of the scenario as it is now. The response gives the number of actor
-    briefs in that
-    snapshot.
+    The response includes the snapshot's brief count and the agent stream for the run's telemetry.
 
     Args:
         project_id (str):
@@ -151,9 +147,7 @@ async def asyncio_detailed(
 
      Start a simulation run of the scenario.
 
-    The run executes a snapshot of the scenario as it is now. The response gives the number of actor
-    briefs in that
-    snapshot.
+    The response includes the snapshot's brief count and the agent stream for the run's telemetry.
 
     Args:
         project_id (str):
@@ -182,9 +176,7 @@ async def asyncio(
 
      Start a simulation run of the scenario.
 
-    The run executes a snapshot of the scenario as it is now. The response gives the number of actor
-    briefs in that
-    snapshot.
+    The response includes the snapshot's brief count and the agent stream for the run's telemetry.
 
     Args:
         project_id (str):

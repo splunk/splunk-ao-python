@@ -44,6 +44,14 @@ class SimulationRun(BaseModel):
         The run.
     actor_brief_count : int
         The number of actor briefs in the scenario snapshot that the run executes.
+    project_name : str
+        The project's name.
+    scenario_name : str
+        The scenario name in the run's snapshot.
+    agent_stream_id : UUID
+        The scenario's agent stream.
+    agent_stream_name : str
+        The name of the agent stream when the run started.
     """
 
     model_config = ConfigDict(frozen=True, extra="forbid")
@@ -52,6 +60,10 @@ class SimulationRun(BaseModel):
     scenario_id: UUID
     simulation_run_id: UUID
     actor_brief_count: Annotated[StrictInt, Field(ge=0)]
+    project_name: StrictStr
+    scenario_name: StrictStr
+    agent_stream_id: UUID
+    agent_stream_name: StrictStr
 
 
 class SimulationSession(BaseModel):
@@ -71,6 +83,14 @@ class SimulationSession(BaseModel):
         The run that the session belongs to.
     simulation_session_id : UUID
         The session. Use it as the agent's ``gen_ai.conversation.id``.
+    project_name : str
+        The project's name when the run started.
+    scenario_name : str
+        The scenario name in the run's snapshot.
+    agent_stream_id : UUID
+        The scenario's agent stream.
+    agent_stream_name : str
+        The name of the agent stream when the run started.
     """
 
     model_config = ConfigDict(frozen=True, extra="forbid")
@@ -79,6 +99,10 @@ class SimulationSession(BaseModel):
     scenario_id: UUID
     simulation_run_id: UUID
     simulation_session_id: UUID
+    project_name: StrictStr
+    scenario_name: StrictStr
+    agent_stream_id: UUID
+    agent_stream_name: StrictStr
 
 
 class GeneratedMessage(BaseModel):
