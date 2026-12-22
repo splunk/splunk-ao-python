@@ -1,14 +1,20 @@
 """Tests for shared and standalone OTLP exporter configuration."""
 
 from typing import Any
-from unittest.mock import patch
+from unittest.mock import Mock, patch
+from uuid import uuid4
+
+from opentelemetry.sdk.resources import Resource
+from opentelemetry.sdk.trace import ReadableSpan
+from opentelemetry.sdk.trace.export import SpanExportResult
 
 from splunk_ao.deployment import DeploymentMode, StandaloneConfig
 from splunk_ao.exporter.config import RoutingAttrs, create_otel_resource, routing_resource_attributes
-from splunk_ao.exporter.span_transform import NormalizingSpanExporter
+from splunk_ao.exporter.span_transform import NormalizingSpanExporter, route_simulation_span
 from splunk_ao.exporter.standalone import build_standalone_exporter, resolve_standalone_exporter_config
 from splunk_ao.logger import logger as logger_module
 from splunk_ao.logger.logger import SplunkAOLogger
+from splunk_ao.simulation_context import SimulationSpanContext
 
 
 def make_routing(**kwargs: str) -> RoutingAttrs:
@@ -169,15 +175,19 @@ def test_resource_drops_reserved_environment_routing_when_sdk_routing_absent(mon
     assert resource.attributes["deployment.environment.name"] == "test"
 
 
-def test_resource_removes_conflicting_routing_forms(monkeypatch: Any) -> None:
+def test_resource_preserves_existing_routing_aliases(monkeypatch: Any) -> None:
     monkeypatch.setenv(
-        "OTEL_RESOURCE_ATTRIBUTES", "splunk_ao.project.name=stale-project,splunk_ao.logstream.name=stale-stream"
+        "OTEL_RESOURCE_ATTRIBUTES",
+        "splunk_ao.project.name=stale-project,splunk_ao.logstream.name=stale-stream,"
+        "splunk_ao.agentstream.id=stale-stream-id,galileo.experiment.id=stale-experiment",
     )
 
     resource = create_otel_resource(make_routing(project_id="project-id", agent_stream_id="stream-id"))
 
     assert "splunk_ao.project.name" not in resource.attributes
     assert "splunk_ao.logstream.name" not in resource.attributes
+    assert resource.attributes["splunk_ao.agentstream.id"] == "stale-stream-id"
+    assert resource.attributes["galileo.experiment.id"] == "stale-experiment"
     assert resource.attributes["splunk_ao.project.id"] == "project-id"
     assert resource.attributes["splunk_ao.logstream.id"] == "stream-id"
 
@@ -200,6 +210,52 @@ def test_build_standalone_exporter_passes_resolved_public_config_to_factory() ->
         "endpoint": "https://api.demo.galileocloud.io/otel/v1/traces",
         "headers": {"Splunk-AO-API-Key": "key", "project": "p"},
     }
+
+
+def test_simulation_route_overrides_experiment_resource_but_keeps_transport(monkeypatch: Any) -> None:
+    # Given: a standalone exporter configured to send ordinary spans to an experiment.
+    monkeypatch.setenv("OTEL_SERVICE_NAME", "detected-service")
+    monkeypatch.setenv("OTEL_RESOURCE_ATTRIBUTES", "cloud.region=test-region,galileo.project.name=detected-project")
+    delegate = Mock()
+    delegate.export.return_value = SpanExportResult.SUCCESS
+    factory = Mock(return_value=delegate)
+    config = make_standalone_cfg()
+    exporter = build_standalone_exporter(config, make_routing(project_name="p", experiment_id="e"), factory)
+    simulation = SimulationSpanContext(uuid4(), uuid4(), uuid4(), uuid4())
+    resource = Resource(
+        {
+            "splunk_ao.experiment.id": "application-experiment",
+            "splunk_ao.agentstream.id": "application-stream",
+            "galileo.experiment.id": "legacy-experiment",
+            "service.name": "source-service",
+        },
+        schema_url="https://opentelemetry.io/schemas/1.38.0",
+    )
+
+    # When: simulation and ordinary spans share the request.
+    simulated = route_simulation_span(ReadableSpan("simulation", resource=resource), simulation)
+    simulated_with_defaults = route_simulation_span(ReadableSpan("simulation", resource=Resource({})), simulation)
+    ordinary_span = ReadableSpan("ordinary", resource=Resource({"service.name": "source-service"}))
+    assert exporter.export((simulated, simulated_with_defaults, ordinary_span)) == SpanExportResult.SUCCESS
+
+    # Then: the complete simulation Resource takes precedence over both experiment headers and aliases.
+    factory.assert_called_once_with(
+        endpoint=config.otlp_endpoint, headers={"Splunk-AO-API-Key": "key", "project": "p", "experimentid": "e"}
+    )
+    routed, routed_with_defaults, ordinary = delegate.export.call_args.args[0]
+    assert routed.resource.attributes["splunk_ao.project.id"] == str(simulation.project_id)
+    assert routed.resource.attributes["splunk_ao.logstream.id"] == str(simulation.agent_stream_id)
+    for key in ("splunk_ao.experiment.id", "splunk_ao.agentstream.id", "galileo.experiment.id", "galileo.project.name"):
+        assert key not in routed.resource.attributes
+    assert routed.resource.attributes["service.name"] == "source-service"
+    assert routed.resource.attributes["cloud.region"] == "test-region"
+    assert routed.resource.schema_url == resource.schema_url
+    assert routed_with_defaults.resource.attributes["service.name"] == "detected-service"
+    assert "splunk_ao.experiment.id" not in routed_with_defaults.resource.attributes
+    assert ordinary.resource.attributes["splunk_ao.project.name"] == "p"
+    assert ordinary.resource.attributes["splunk_ao.experiment.id"] == "e"
+    assert ordinary.resource.attributes["galileo.project.name"] == "detected-project"
+    assert resource.attributes["splunk_ao.experiment.id"] == "application-experiment"
 
 
 def test_standalone_exporter_passes_deployment_explicitly_to_diagnostics() -> None:

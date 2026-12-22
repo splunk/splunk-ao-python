@@ -170,7 +170,9 @@ Routing configuration is shared by both deployments:
 | Environment variable | Description |
 | --- | --- |
 | `SPLUNK_AO_PROJECT` | Project name |
+| `SPLUNK_AO_PROJECT_ID` | Project ID |
 | `SPLUNK_AO_AGENT_STREAM` | Agent Stream name |
+| `SPLUNK_AO_AGENT_STREAM_ID` | Agent Stream ID |
 
 Configure Project and Agent Stream routing by name:
 
@@ -184,9 +186,9 @@ which takes precedence over environment variables. The deprecated
 `SPLUNK_AO_LOG_STREAM` variable remains a compatibility alias; use
 `SPLUNK_AO_AGENT_STREAM` in new applications.
 
-Routing is captured when an OTLP exporter is constructed and remains fixed for
-that exporter's lifetime. Use a separate processor and exporter for each
-additional destination.
+An OTLP exporter captures its configured destination when it starts. On direct
+AO export, the SDK can select the destination for each simulation span.
+See [Routing simulation spans](#routing-simulation-spans).
 
 Routing is SDK configuration, not a general OpenTelemetry Resource setting. Do
 not set Agent Observability routing in `OTEL_RESOURCE_ATTRIBUTES`. Use the
@@ -319,6 +321,9 @@ with splunk_ao_context(project="gen-ai-project", agent_stream="production"):
     make_nested_call()
 ```
 
+Use `project_id` and `agent_stream_id` to select a destination by ID. Supply
+one identifier for each resource.
+
 For manual logging, conclude every trace or span that you start. In finite
 scripts and jobs, call `terminate()` during teardown so the final queued batch
 is delivered:
@@ -418,10 +423,11 @@ agent_control.init(
 ```
 
 Agent Control requires the Agent Stream target ID; the project can still be
-configured by name with `SPLUNK_AO_PROJECT`. The helper resolves an explicit
-Agent Stream ID, `SPLUNK_AO_AGENT_STREAM_ID` (or the deprecated
-`SPLUNK_AO_LOG_STREAM_ID` alias), or an already-initialized
-`splunk_ao_context` logger with resolved IDs. It does not import the Agent
+configured by name with `SPLUNK_AO_PROJECT`. The helper looks for an explicit
+stream ID argument, a local simulation session, and an ID set with
+`splunk_ao_context(agent_stream_id=...)`, in that order. It then checks
+`SPLUNK_AO_AGENT_STREAM_ID` (or its deprecated `SPLUNK_AO_LOG_STREAM_ID` alias)
+and an already-initialized logger with resolved IDs. The helper does not import the Agent
 Control SDK or resolve Agent Stream names over the network. If you use a direct
 Agent Control client instead of `agent_control.init(...)`, pass
 `target.target_type` and `target.target_id` on each evaluation call.
@@ -804,18 +810,16 @@ finally:
   its greeting as an `assistant` message.
 - `simulate_tool_call(session, tool_name="lookup_order", arguments={"id": 7})` returns the simulated output of a
   scenario tool. The result is a `StringToolResult`, `BooleanToolResult`, `NumberToolResult` or `ObjectToolResult`.
-- Use `with simulations.session_context(session)` to route SDK logger spans by project and agent stream ID. SDK logger
-  and Splunk AO span processor spans carry the simulation run and scenario IDs. The session ID is
-  `gen_ai.conversation.id`. The span processor exports to its configured destination.
-- An explicit `splunk_ao_context` inside `session_context` can select a different destination for SDK logger spans.
-  Spans keep the simulation run and scenario IDs. They also keep the current conversation ID unless the nested
-  scope supplies a session ID.
-- The default OpenAI Agents processor selects the active logger when a trace starts inside `session_context`,
-  even if you registered the processor earlier. An explicitly supplied logger keeps its configured destination.
-- LangChain callbacks and middleware, CrewAI listeners, and Google ADK callbacks and plugins keep the logger
-  selected when you create them. For LangChain, create the callback inside `session_context` for that invocation.
-- Use one `session_context` block per conversation to batch its spans. The outer block synchronously flushes the
-  scenario logger on exit. A nested `splunk_ao_context` manages the flush for its own logger.
+- Use `with simulations.session_context(session)` to route SDK logger and `SplunkAOSpanProcessor` spans in the
+  agent's process on direct AO export. The spans carry the simulation run and scenario IDs. The session ID is
+  `gen_ai.conversation.id`. See [Routing simulation spans](#routing-simulation-spans).
+- A nested `splunk_ao_context` inherits the current conversation ID unless it supplies a session ID.
+- The default OpenAI Agents processor selects the active logger when the trace starts. LangChain, CrewAI, and Google
+  ADK integrations select their logger when you create them. Simulation routing applies when a span starts in
+  local simulation context and uses direct SDK export.
+- Use one `session_context` block per conversation to batch its spans. On exit, the block synchronously flushes
+  the SDK loggers and Splunk AO span processors that recorded completed simulation spans. Finish your agent's
+  work before exiting so the flush can include those spans.
 - A simulation gets a separate trace context inside a logged SDK call or a manual trace on the scenario logger.
   The caller's trace resumes when the simulation block exits.
 - Each simulation endpoint has an `async_` variant, for example `await simulations.async_generate_message(...)`.
@@ -834,6 +838,60 @@ finally:
   upgrading to this SDK. Run start raises `InvalidResponseError` if the API omits the required fields.
 - Your credentials need permission to create simulation runs in the project. A project name lookup also needs read
   access to projects, and a scenario name lookup needs read access to scenarios.
+
+##### Routing simulation spans
+
+Dynamic destination selection is supported for direct AO OTLP ingestion. Cloud and generic OTLP exporters
+keep their configured destination and include the run and scenario tags. Use the
+[dedicated simulation deployment](#configure-a-dedicated-simulation-deployment) to set that destination.
+
+For direct export, a simulation route takes priority over the configured project, Agent Stream, or experiment.
+That rule applies to a logger built with explicit destination arguments, a nested `splunk_ao_context()`, and an
+explicit logger passed to the OpenAI Agents processor. The configured destination serves as the fallback when
+the span has no simulation route. The SDK warns once per simulation scope when direct export replaces a
+configured experiment destination.
+
+Use `splunk_ao_context(include_in_simulation=False)` for work that needs its own destination. Spans in that
+scope use the configured destination and omit the `splunk_ao.simulation.run_id` and
+`splunk_ao.simulation.scenario_id` attributes. Each process uses its configured credentials and endpoint.
+Direct AO export requires `log_data` permission on the scenario's project.
+
+Simulation routing and run attributes stay in the agent's process. Instrumented HTTP calls can still propagate
+`gen_ai.conversation.id` through distributed tracing. Called services use their own configured destinations.
+For executor work, copy the active execution context before submitting the task. A child span can also inherit
+simulation routing from its open local parent after the simulation block exits.
+
+##### Configure a dedicated simulation deployment
+
+If the agent and its called services handle one scenario exclusively, configure each process to export to the
+scenario's Agent Stream.
+
+```shell
+export SPLUNK_AO_PROJECT_ID="$SCENARIO_PROJECT_ID"
+export SPLUNK_AO_AGENT_STREAM_ID="$SCENARIO_AGENT_STREAM_ID"
+```
+
+Use the scenario's project and Agent Stream IDs. For plain OpenTelemetry export to a standalone deployment,
+set the Resource attributes `splunk_ao.project.id` and `splunk_ao.agentstream.id`, or the exporter headers
+`projectid` and `logstreamid`. See [how data reaches Splunk Agent Observability](https://agent-observability-docs.splunk.com/concepts/logging/how-data-reaches-ao)
+for the endpoints and routing options by deployment.
+
+Set up [automatic distributed tracing](#automatic-http-distributed-tracing) in each process to propagate the
+conversation ID. In the agent process, you can add `SimulationSpanProcessor` to an application-owned provider
+to attach run and scenario IDs before export.
+
+```python
+from splunk_ao import instrument_distributed_tracing
+from splunk_ao.otel import SimulationSpanProcessor
+
+# provider is your OpenTelemetry TracerProvider with its exporter configured.
+provider.add_span_processor(SimulationSpanProcessor())
+instrument_distributed_tracing(tracer_provider=provider, app=app)
+```
+
+Register the processor once with your application's other processors. It adds the run and scenario attributes
+from the local simulation context. The application's exporter owns its destination. Use direct SDK export for
+a process that needs to route spans from multiple scenarios or ordinary traffic.
 
 ### Sessions
 

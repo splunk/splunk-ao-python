@@ -5,8 +5,10 @@ import logging
 from collections.abc import Callable, Generator, Sequence
 from contextlib import contextmanager
 from contextvars import Context, ContextVar
-from threading import Lock
+from functools import partial
+from threading import Lock, RLock
 from typing import Any, Protocol, cast
+from weakref import ref
 
 from opentelemetry import context, trace
 from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
@@ -21,11 +23,13 @@ from splunk_ao.config import SplunkAOConfig
 from splunk_ao.converter import build_span_attributes
 from splunk_ao.decorator import (
     _agent_stream_context,
+    _agent_stream_id_context,
     _dataset_input_context,
     _dataset_metadata_context,
     _dataset_output_context,
     _experiment_id_context,
     _project_context,
+    _project_id_context,
 )
 from splunk_ao.deployment import DeploymentMode, O11yConfig, StandaloneConfig, resolve_deployment
 from splunk_ao.exporter import (
@@ -37,9 +41,15 @@ from splunk_ao.exporter import (
 )
 from splunk_ao.exporter.diagnostics import get_export_health
 from splunk_ao.exporter.otel_pipeline import application_span_processor, build_otel_pipeline_exporter, use_otel_pipeline
+from splunk_ao.exporter.span_transform import route_simulation_span
 from splunk_ao.session_context import get_effective_session_id
 from splunk_ao.shared.exceptions import ConfigurationError
-from splunk_ao.simulation_context import simulation_attributes
+from splunk_ao.simulation_context import (
+    SimulationSpanContext,
+    get_simulation_span_context,
+    remember_open_span_simulation,
+    resolve_simulation_conversation_id,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -79,7 +89,7 @@ def _resolve_routing(
     agent_stream_id: str | None,
     experiment_id: str | None,
 ) -> RoutingAttrs:
-    """Capture routing once for one exporter without resolving names to IDs."""
+    """Capture fallback routing for one exporter without resolving names to IDs."""
     return resolve_routing(
         deployment,
         project=project,
@@ -88,7 +98,9 @@ def _resolve_routing(
         agent_stream_id=agent_stream_id,
         experiment_id=experiment_id,
         context_project=_project_context.get(None),
+        context_project_id=_project_id_context.get(None),
         context_agent_stream=_agent_stream_context.get(None),
+        context_agent_stream_id=_agent_stream_id_context.get(None),
         context_experiment_id=_experiment_id_context.get(None),
     )
 
@@ -98,12 +110,12 @@ class SplunkAOOTLPExporter(SpanExporter):
     OpenTelemetry OTLP span exporter preconfigured for Splunk AO.
 
     This exporter wraps the standard OTLPSpanExporter with deployment-aware
-    configuration, authentication, and immutable routing. For most applications, use
+    configuration, authentication, and immutable default routing. For most applications, use
     SplunkAOSpanProcessor instead, which provides a complete tracing solution.
 
-    Routing is captured when the exporter is constructed and remains fixed for its
-    lifetime. Applications that export to multiple destinations must use a separate
-    exporter and span processor for each destination.
+    The exporter captures default routing at construction. The direct AO
+    exporter applies a captured simulation destination to the span's Resource.
+    The Cloud and generic OTLP exporters use the configured destination.
     """
 
     def __init__(
@@ -175,6 +187,23 @@ class SplunkAOOTLPExporter(SpanExporter):
         self._delegate.shutdown()
 
 
+class SimulationSpanProcessor(SpanProcessor):
+    """Tag simulation spans on an application-owned OpenTelemetry provider.
+
+    Register this processor alongside the application's existing exporter
+    processor. It adds the run and scenario IDs and leaves routing to the
+    application's exporter.
+    """
+
+    def on_start(self, span: Span, parent_context: context.Context | None = None) -> None:
+        """Capture the simulation tags from the current or parent context."""
+        simulation = get_simulation_span_context(parent_context)
+        if simulation is not None:
+            for key, value in simulation.span_attributes():
+                span.set_attribute(key, value)
+            remember_open_span_simulation(span, simulation)
+
+
 class SplunkAOSpanProcessor(SpanProcessor):
     """
     Complete OpenTelemetry span processor with integrated Splunk AO export functionality.
@@ -182,8 +211,9 @@ class SplunkAOSpanProcessor(SpanProcessor):
     This processor combines span processing and export capabilities into a single
     component that can be directly attached to any OpenTelemetry TracerProvider.
     It handles the complete lifecycle of spans from creation to export to Splunk AO.
-    Project, agent-stream, and experiment routing is fixed when the processor's exporter
-    is constructed. Use separate processors and exporters for separate destinations.
+    The processor captures a simulation destination when a span starts. The
+    direct AO exporter uses it for simulation spans. Other exports use the
+    configured project, stream, or experiment.
 
     Examples
     --------
@@ -246,6 +276,8 @@ class SplunkAOSpanProcessor(SpanProcessor):
         )
         self._project = getattr(self._exporter, "project", project)
         self._agentstream = getattr(self._exporter, "agentstream", agentstream)
+        self._simulation_routes: dict[tuple[int, int], tuple[ref[Span], SimulationSpanContext]] = {}
+        self._simulation_routes_lock = RLock()
 
         if SpanProcessor is None:
             SpanProcessor = BatchSpanProcessor
@@ -254,13 +286,22 @@ class SplunkAOSpanProcessor(SpanProcessor):
 
     def on_start(self, span: Span, parent_context: context.Context | None = None) -> None:
         """Handle span start events by delegating to the underlying processor."""
-        session_id = get_effective_session_id(context=parent_context)
+        simulation = get_simulation_span_context(parent_context)
+        session_id = resolve_simulation_conversation_id(simulation, context=parent_context)
 
         if session_id:
             span.set_attribute("gen_ai.conversation.id", session_id)
 
-        for key, value in simulation_attributes():
-            span.set_attribute(key, value)
+        if simulation is not None:
+            for key, value in simulation.span_attributes():
+                span.set_attribute(key, value)
+            remember_open_span_simulation(span, simulation)
+            span_context = span.get_span_context()
+            route_key = (span_context.trace_id, span_context.span_id)
+            # Garbage collection can release another span during a route update.
+            span_ref = ref(span, partial(self._discard_simulation_route, route_key))
+            with self._simulation_routes_lock:
+                self._simulation_routes[route_key] = (span_ref, simulation)
 
         # Set dataset attributes for ground truth/reference output support
         _apply_dataset_attributes(
@@ -274,7 +315,22 @@ class SplunkAOSpanProcessor(SpanProcessor):
 
     def on_end(self, span: ReadableSpan) -> None:
         """Handle span completion events by delegating to the underlying processor."""
+        simulation = None
+        if (span_context := span.get_span_context()) is not None:
+            with self._simulation_routes_lock:
+                captured = self._simulation_routes.pop((span_context.trace_id, span_context.span_id), None)
+            if captured is not None:
+                simulation = captured[1]
+                span = route_simulation_span(span, simulation)
         self._processor.on_end(span)
+        if simulation is not None:
+            simulation.register_flush(self, self.force_flush)
+
+    def _discard_simulation_route(self, key: tuple[int, int], span_ref: ref[Span]) -> None:
+        with self._simulation_routes_lock:
+            current = self._simulation_routes.get(key)
+            if current is not None and current[0] is span_ref:
+                self._simulation_routes.pop(key)
 
     def shutdown(self) -> None:
         """Gracefully shutdown the processor and flush any remaining spans."""

@@ -121,7 +121,7 @@ from splunk_ao.schema.simulations import (
     StringToolResult,
 )
 from splunk_ao.shared.exceptions import _project_not_found_error, _resolve_project_identifiers
-from splunk_ao.simulation_context import simulation_span_context
+from splunk_ao.simulation_context import SimulationSpanContext, get_simulation_span_context, simulation_span_context
 
 __all__ = [
     "NAME_CACHE_TTL_SECONDS",
@@ -1201,13 +1201,12 @@ async def async_start_run(
 
 @contextmanager
 def session_context(session: SimulationSession, /) -> Iterator[None]:
-    """Route SDK logger spans using the session's project and agent stream IDs.
+    """Scope the simulation destination and IDs to work done for this session.
 
-    The SDK logger and Splunk AO span processor add the session, simulation run, and scenario IDs to spans
-    started in the block. The span processor uses its configured export destination. A nested logging scope
-    that changes the destination inherits the conversation ID unless it supplies a session ID. A simulation
-    uses a separate trace context inside a logged SDK call or a manual trace on the scenario logger. The
-    caller's logging context is restored on exit.
+    The simulation destination, run ID, and scenario ID are used in this process.
+    Instrumented outbound calls can propagate the conversation ID as W3C baggage.
+    A simulation uses a separate trace context inside a logged SDK call or a manual trace on the scenario logger.
+    The caller's logging context is restored on exit.
 
     Parameters
     ----------
@@ -1215,7 +1214,21 @@ def session_context(session: SimulationSession, /) -> Iterator[None]:
         The session returned by :func:`start_session` or :func:`async_start_session`.
     """
     _require_instance(session, SimulationSession, "session")
-    with _simulation_logging_context(session), simulation_span_context(session.simulation_run_id, session.scenario_id):
+    previous_simulation = get_simulation_span_context(inherit_open_parent=False)
+    if previous_simulation is not None and previous_simulation.session_id == session.simulation_session_id:
+        simulation = previous_simulation
+    else:
+        simulation = SimulationSpanContext(
+            project_id=session.project_id,
+            agent_stream_id=session.agent_stream_id,
+            run_id=session.simulation_run_id,
+            scenario_id=session.scenario_id,
+            session_id=session.simulation_session_id,
+        )
+    with (
+        _simulation_logging_context(session, simulation, should_flush=previous_simulation is not simulation),
+        simulation_span_context(simulation),
+    ):
         yield
 
 

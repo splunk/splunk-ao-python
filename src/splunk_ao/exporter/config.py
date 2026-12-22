@@ -11,7 +11,7 @@ from opentelemetry.sdk.trace.export import SpanExporter
 from splunk_ao.constants import DEFAULT_AGENT_STREAM_NAME, DEFAULT_PROJECT_NAME
 from splunk_ao.deployment import DeploymentMode
 from splunk_ao.exporter.diagnostics import DiagnosticOTLPSpanExporter
-from splunk_ao.exporter.span_transform import NormalizingSpanExporter
+from splunk_ao.exporter.span_transform import ROUTING_ATTRIBUTE_KEYS, NormalizingSpanExporter
 from splunk_ao.utils.env_helpers import (
     _get_agent_stream_from_env,
     _get_agent_stream_id_from_env,
@@ -40,16 +40,7 @@ class RoutingAttrs:
 
 
 ExporterFactory = Callable[..., SpanExporter]
-
-RESERVED_ROUTING_RESOURCE_ATTRIBUTES = frozenset(
-    {
-        "splunk_ao.project.name",
-        "splunk_ao.project.id",
-        "splunk_ao.logstream.name",
-        "splunk_ao.logstream.id",
-        "splunk_ao.experiment.id",
-    }
-)
+RESERVED_ROUTING_RESOURCE_ATTRIBUTES = ROUTING_ATTRIBUTE_KEYS
 
 
 def _resolve_name_or_id(
@@ -186,4 +177,6 @@ def build_exporter(
         )
     else:
         delegate = _exporter_factory(endpoint=config.endpoint, headers=config.headers, **exporter_kwargs)
-    return NormalizingSpanExporter(delegate, create_otel_resource(routing))
+    return NormalizingSpanExporter(
+        delegate, create_otel_resource(routing), route_simulations=deployment == DeploymentMode.STANDALONE
+    )

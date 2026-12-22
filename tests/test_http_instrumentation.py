@@ -2,9 +2,11 @@ from __future__ import annotations
 
 import gc
 from collections.abc import Generator
+from contextlib import nullcontext
 from dataclasses import dataclass
 from typing import Any
 from unittest.mock import MagicMock, patch
+from uuid import uuid4
 from weakref import ref
 
 import aiohttp
@@ -31,7 +33,7 @@ from starlette.routing import Route
 from starlette.testclient import TestClient
 from yarl import URL
 
-from splunk_ao import configure_distributed_tracing, instrument_distributed_tracing
+from splunk_ao import configure_distributed_tracing, instrument_distributed_tracing, simulations
 from splunk_ao.http_instrumentation import (
     _client_providers,
     _configured_providers,
@@ -39,6 +41,7 @@ from splunk_ao.http_instrumentation import (
     _load_instrumentors,
 )
 from splunk_ao.logger.logger import SplunkAOLogger
+from splunk_ao.schema.simulations import SimulationSession
 from splunk_ao.session_context import GEN_AI_CONVERSATION_ID, SplunkAOSessionPropagator, _session_id_context
 
 
@@ -526,8 +529,9 @@ def test_session_adapter_preserves_application_configured_propagator(
     assert installed._delegate is custom
 
 
-def test_real_requests_instrumentor_injects_trace_and_conversation_without_manual_headers(
-    monkeypatch: pytest.MonkeyPatch,
+@pytest.mark.parametrize("is_simulation", [False, True])
+def test_real_requests_instrumentor_injects_trace_and_session_baggage_without_manual_headers(
+    monkeypatch: pytest.MonkeyPatch, is_simulation: bool
 ) -> None:
     captured_headers: dict[str, str] = {}
 
@@ -543,19 +547,30 @@ def test_real_requests_instrumentor_injects_trace_and_conversation_without_manua
     monkeypatch.setattr(requests.Session, "send", capture_send)
     provider = TracerProvider()
     requests_instrumentor = RequestsInstrumentor()
+    simulation = SimulationSession(
+        project_id=uuid4(),
+        agent_stream_id=uuid4(),
+        simulation_run_id=uuid4(),
+        scenario_id=uuid4(),
+        simulation_session_id=uuid4(),
+        project_name="private-project-name",
+        agent_stream_name="private-stream-name",
+        scenario_name="private-scenario-name",
+    )
     try:
         instrument_distributed_tracing(
             tracer_provider=provider, instrument_httpx=False, instrument_aiohttp_client=False
         )
         _session_id_context.set("conversation-outbound")
-        with provider.get_tracer(__name__).start_as_current_span("caller") as caller:
+        scope = simulations.session_context(simulation) if is_simulation else nullcontext()
+        with scope, provider.get_tracer(__name__).start_as_current_span("caller") as caller:
             response = requests.get("https://example.test/automatic-context", timeout=1)
             expected_trace_id = f"{caller.get_span_context().trace_id:032x}"
 
         assert response.status_code == 200
         assert captured_headers["traceparent"].split("-")[1] == expected_trace_id
-        assert captured_headers["baggage"] == "gen_ai.conversation.id=conversation-outbound"
-        assert "splunk_ao.session.id" not in captured_headers["baggage"]
+        expected_session_id = str(simulation.simulation_session_id) if is_simulation else "conversation-outbound"
+        assert captured_headers["baggage"] == f"{GEN_AI_CONVERSATION_ID}={expected_session_id}"
     finally:
         requests_instrumentor.uninstrument()
         provider.shutdown()

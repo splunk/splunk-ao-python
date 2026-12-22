@@ -100,6 +100,54 @@ def test_get_agent_control_target_uses_env_log_stream_id(monkeypatch) -> None:
     assert target == AgentControlTarget(target_type="log_stream", target_id=agent_stream_id, project_id=project_id)
 
 
+def test_get_agent_control_target_prefers_scoped_ids_and_restores_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Given: stream and project IDs in the environment and in the scope
+    env_stream_id, env_project_id = str(uuid4()), str(uuid4())
+    context_stream_id, context_project_id = str(uuid4()), str(uuid4())
+    explicit_project_id = str(uuid4())
+    monkeypatch.setenv("SPLUNK_AO_AGENT_STREAM_ID", env_stream_id)
+    monkeypatch.setenv("SPLUNK_AO_PROJECT_ID", env_project_id)
+
+    # When: resolving inside and outside the scope
+    with splunk_ao_context(agent_stream_id=context_stream_id, project_id=context_project_id):
+        scoped_target = get_agent_control_target()
+        target_with_audit_override = get_agent_control_target(project_id=explicit_project_id)
+    environment_target = get_agent_control_target()
+
+    # Then: scoped IDs replace environment IDs until the scope exits
+    assert scoped_target == AgentControlTarget("log_stream", context_stream_id, context_project_id)
+    assert target_with_audit_override == AgentControlTarget("log_stream", context_stream_id, explicit_project_id)
+    assert environment_target == AgentControlTarget("log_stream", env_stream_id, env_project_id)
+
+
+@pytest.mark.parametrize("project_name", (None, "scope-project"))
+def test_get_agent_control_target_uses_env_project_id_only_without_a_scoped_project(
+    monkeypatch: pytest.MonkeyPatch, project_name: str | None
+) -> None:
+    # Given: the default audit project ID and a scoped stream ID
+    env_project_id, context_stream_id = str(uuid4()), str(uuid4())
+    explicit_project_id = str(uuid4())
+    monkeypatch.setenv("SPLUNK_AO_PROJECT_ID", env_project_id)
+
+    # When: resolving the stream with and without an explicit audit project ID
+    with splunk_ao_context(project=project_name, agent_stream_id=context_stream_id):
+        target = get_agent_control_target()
+        target_with_audit_override = get_agent_control_target(project_id=explicit_project_id)
+
+    # Then: a scoped project name prevents use of the default audit project ID
+    expected_project_id = env_project_id if project_name is None else None
+    assert target == AgentControlTarget("log_stream", context_stream_id, expected_project_id)
+    assert target_with_audit_override == AgentControlTarget("log_stream", context_stream_id, explicit_project_id)
+
+
+def test_get_agent_control_target_rejects_invalid_scoped_stream_id() -> None:
+    # Given: a configured stream ID that is not a UUID
+    with splunk_ao_context(agent_stream_id="prod"):
+        # When and then: resolving reports the invalid scope instead of falling back
+        with pytest.raises(AgentControlTargetUnresolvedError, match=r"splunk_ao_context\(agent_stream_id\)"):
+            get_agent_control_target()
+
+
 @pytest.fixture
 def a_simulation_session() -> simulations.SimulationSession:
     return simulations.SimulationSession(
@@ -204,6 +252,21 @@ def test_get_agent_control_target_uses_cached_context_logger(monkeypatch) -> Non
     assert target == AgentControlTarget(target_type="log_stream", target_id=agent_stream_id, project_id=project_id)
 
 
+def test_get_agent_control_target_matches_cached_logger_by_scoped_project_id(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Given: a cached logger with a stream name and a resolved project ID
+    logger = SimpleNamespace(
+        project_name="project-a", agent_stream_name="stream-a", project_id=str(uuid4()), agent_stream_id=str(uuid4())
+    )
+    _stub_cached_logger(monkeypatch, logger)
+
+    # When: resolving a named stream with the project selected by ID
+    with splunk_ao_context(project_id=logger.project_id, agent_stream=logger.agent_stream_name):
+        target = get_agent_control_target()
+
+    # Then: the cached logger supplies the selected stream ID
+    assert target == AgentControlTarget("log_stream", logger.agent_stream_id, logger.project_id)
+
+
 def test_get_agent_control_target_uses_cached_default_logger(monkeypatch) -> None:
     # Given: Galileo initialized a logger with default project and log-stream names
     project_id = str(uuid4())
@@ -283,7 +346,9 @@ def test_get_agent_control_target_prefers_cached_logger_project_id_over_env(monk
     target = get_agent_control_target()
 
     # Then: the informational project ID matches the resolved log stream
-    assert target == AgentControlTarget(target_type="log_stream", target_id=agent_stream_id, project_id=cached_project_id)
+    assert target == AgentControlTarget(
+        target_type="log_stream", target_id=agent_stream_id, project_id=cached_project_id
+    )
 
 
 def test_get_agent_control_target_uses_explicit_project_id_with_cached_logger(monkeypatch) -> None:
