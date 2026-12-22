@@ -271,8 +271,6 @@ class SplunkAODecorator:
         _agent_stream_context.set(_get_or_init_list(_agent_stream_stack).pop())
         *previous_scopes, (project_id, agent_stream_id, simulation_scope) = _routing_scope_stack.get()
         _routing_scope_stack.set(tuple(previous_scopes))
-        if simulation_scope is not None:
-            simulation_scope.close()
         _project_id_context.set(project_id)
         _agent_stream_id_context.set(agent_stream_id)
         _experiment_id_context.set(_get_or_init_list(_experiment_id_stack).pop())
@@ -300,6 +298,10 @@ class SplunkAODecorator:
             else:
                 if restored_logger is not None:
                     restored_logger._set_active_session_id(restored_session_id)
+
+        # Restore the outer state before closing a simulation scope that may raise.
+        if simulation_scope is not None:
+            simulation_scope.close()
 
     def __call__(
         self,

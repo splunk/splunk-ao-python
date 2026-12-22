@@ -333,6 +333,48 @@ def test_repeated_rejections_are_rate_limited_and_recovery_logs_once() -> None:
     assert tracker.health == ExportHealth(healthy=True, consecutive_failures=0, last_failure=None)
 
 
+def test_split_batch_logs_recovery_only_after_a_fully_accepted_export() -> None:
+    # Given: a split batch whose first acknowledgement rejects a span.
+    session = FakeSession(response(body=b'{"partialSuccess":{"rejectedSpans":1}}'), response(), response())
+    exporter = DiagnosticOTLPSpanExporter(deployment=DeploymentMode.STANDALONE, session=session)
+    logger = MagicMock()
+    exporter._health_tracker._logger = logger
+
+    # When: a later request from the same batch succeeds.
+    assert exporter._export_batches(((), ())) == SpanExportResult.FAILURE
+
+    # Then: the batch still shows the rejection, and only the next accepted export logs recovery.
+    assert session.post_calls == 2
+    assert exporter.export_health.healthy is False
+    assert logger.error.call_count == 1
+    logger.info.assert_not_called()
+    assert exporter.export(()) == SpanExportResult.SUCCESS
+    assert exporter.export_health.healthy is True
+    logger.info.assert_called_once()
+
+
+def test_split_batch_uses_remaining_retry_timeout_and_restores_it(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Given: the first request uses most of the configured timeout.
+    server_busy = response(429)
+    server_busy.headers["Retry-After"] = "2"
+    session = FakeSession(response(), server_busy, response())
+    clock = iter((10.0, 10.0, 14.0, 15.0))
+    monkeypatch.setattr(diagnostics, "time", SimpleNamespace(monotonic=lambda: next(clock)))
+    request = MagicMock(wraps=session.request)
+    monkeypatch.setattr(session, "request", request)
+    exporter = DiagnosticOTLPSpanExporter(deployment=DeploymentMode.STANDALONE, session=session, timeout=5.0)
+
+    # When: the second request asks to retry beyond the remaining budget.
+    assert exporter._export_batches(((), (), ())) == SpanExportResult.FAILURE
+
+    # Then: it does not retry or start the third request. Ordinary export gets the configured timeout again.
+    assert request.call_count == 2
+    assert request.call_args_list[0].kwargs["timeout"] == pytest.approx(5.0, abs=0.05)
+    assert request.call_args_list[1].kwargs["timeout"] == pytest.approx(1.0, abs=0.05)
+    assert exporter.export(()) == SpanExportResult.SUCCESS
+    assert request.call_args.kwargs["timeout"] == pytest.approx(5.0, abs=0.05)
+
+
 def test_export_health_snapshots_are_immutable_and_thread_safe() -> None:
     tracker = _ExportHealthTracker(DeploymentMode.O11Y, "https://ingest.example.test/v2/trace/otlp", logger=MagicMock())
     rejection = _RejectionDetail(200)

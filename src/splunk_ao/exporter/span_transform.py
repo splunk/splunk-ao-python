@@ -12,7 +12,12 @@ from opentelemetry.sdk.trace import ReadableSpan
 from opentelemetry.sdk.trace.export import SpanExporter, SpanExportResult
 from opentelemetry.util.types import Attributes
 
-from splunk_ao.exporter.diagnostics import UNKNOWN_EXPORT_HEALTH, ExportHealth, get_export_health
+from splunk_ao.exporter.diagnostics import (
+    UNKNOWN_EXPORT_HEALTH,
+    DiagnosticOTLPSpanExporter,
+    ExportHealth,
+    get_export_health,
+)
 from splunk_ao.simulation_context import SimulationSpanContext
 
 ROUTING_ATTRIBUTE_KEYS = frozenset(
@@ -128,8 +133,13 @@ class NormalizingSpanExporter(SpanExporter):
         """Export immutable copies of the supplied spans."""
         if not self._route_simulations:
             return self._delegate.export(tuple(copy_span_for_export(span, self._routing_resource) for span in spans))
+        has_simulation = any(isinstance(span, _SimulationExportSpan) for span in spans)
+        if isinstance(self._delegate, DiagnosticOTLPSpanExporter):
+            if has_simulation:
+                return self._delegate._export_batches(self._simulation_batches(spans))
+            return self._delegate.export(tuple(copy_span_for_export(span, self._routing_resource) for span in spans))
         with self._export_lock:
-            if any(isinstance(span, _SimulationExportSpan) for span in spans):
+            if has_simulation:
                 return self._export_simulation_batches(spans)
             try:
                 return self._delegate.export(

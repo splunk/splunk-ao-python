@@ -206,11 +206,16 @@ The direct AO exporter evaluates destinations in this order.
 Resolve configured Project and Agent Stream selection by name XOR ID. Capture the configured fallback when the
 exporter is built. On direct AO export, each simulation span's Resource carries the selected project and stream
 IDs. Direct AO ingestion uses the Resource destination, even when the request header specifies an experiment.
-Cloud and generic OTLP exporters keep the configured destination and include simulation span tags. Remove
-conflicting reserved keys from `OTEL_RESOURCE_ATTRIBUTES`.
+Cloud and generic OTLP exporters keep the configured destination and include simulation span tags.
+
+Resource detection removes the reserved SDK routing keys from `OTEL_RESOURCE_ATTRIBUTES`. Ordinary exports
+preserve legacy routing aliases for receivers that use them to select a destination. On direct simulation export,
+the SDK removes those aliases from the span and Resource before setting the simulation destination.
 
 Direct AO ingestion reports a permanently refused destination through OTLP partial success when another
 destination is accepted. The receiver stores the accepted spans. Retryable failures can apply to the whole request.
+The SDK gives requests from a split simulation export one retry window. It reports the result for the whole batch
+and logs recovery after a subsequent export is fully acknowledged.
 
 The route uses the process's configured deployment and credentials. Direct OTLP ingestion requires `log_data`
 permission on the scenario's project.

@@ -7,8 +7,8 @@ import logging
 import re
 import threading
 import time
-from collections.abc import Callable, Sequence
-from contextlib import suppress
+from collections.abc import Callable, Iterable, Sequence
+from contextlib import nullcontext, suppress
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Literal, cast
 from urllib.parse import urlsplit
@@ -85,6 +85,14 @@ class _ResponseSnapshot:
     status_code: int
     content_type: str = ""
     body: bytes = b""
+
+
+@dataclass(frozen=True)
+class _ExportAttempt:
+    result: SpanExportResult
+    accepted: bool = False
+    rejection: _RejectionDetail | None = None
+    redirect_status: int | None = None
 
 
 class _ExportHealthTracker:
@@ -192,6 +200,7 @@ class DiagnosticOTLPSpanExporter(OTLPSpanExporter):
         configured_endpoint = str(kwargs.get("endpoint", ""))
         super().__init__(*args, **kwargs)
         self._attempt_local = threading.local()
+        self._export_lock = threading.Lock() if deployment == DeploymentMode.STANDALONE else nullcontext()
         self._health_tracker = _ExportHealthTracker(deployment, getattr(self, "_endpoint", configured_endpoint))
         # Reuse OTel's transport and its resolved TLS, proxy, and credential configuration.
         client = getattr(self, "_client", None)
@@ -206,34 +215,73 @@ class DiagnosticOTLPSpanExporter(OTLPSpanExporter):
         return self._health_tracker.health
 
     def export(self, spans: Sequence[ReadableSpan]) -> SpanExportResult:
-        self._attempt_local.response = None
-        try:
+        with self._export_lock:
             try:
-                result = super().export(spans)
+                attempt = self._export_attempt(spans)
             except Exception:
                 self._health_tracker.record_unknown()
                 raise
+            return self._record_attempt(attempt)
+
+    def _export_batches(self, batches: Iterable[Sequence[ReadableSpan]]) -> SpanExportResult:
+        """Export a split standalone batch within one OTLP retry window."""
+        with self._export_lock:
+            timeout_seconds = self._client._timeout
+            deadline = time.monotonic() + timeout_seconds
+            failure: _ExportAttempt | None = None
+            accepted = True
+            try:
+                for spans in batches:
+                    remaining = deadline - time.monotonic()
+                    if remaining <= 0:
+                        failure = failure or _ExportAttempt(SpanExportResult.FAILURE)
+                        break
+                    # OTel uses the client's timeout for its internal retry deadline.
+                    # Standalone exports share this lock, so the override is scoped to this batch.
+                    self._client._timeout = remaining
+                    attempt = self._export_attempt(spans)
+                    if attempt.result == SpanExportResult.FAILURE:
+                        # Prefer the last acknowledged rejection to an unknown transport result.
+                        if failure is None or attempt.rejection is not None:
+                            failure = attempt
+                    else:
+                        accepted = accepted and attempt.accepted
+            except Exception:
+                self._record_attempt(failure or _ExportAttempt(SpanExportResult.FAILURE))
+                raise
+            finally:
+                self._client._timeout = timeout_seconds
+            return self._record_attempt(failure or _ExportAttempt(SpanExportResult.SUCCESS, accepted=accepted))
+
+    def _export_attempt(self, spans: Sequence[ReadableSpan]) -> _ExportAttempt:
+        self._attempt_local.response = None
+        try:
+            result = super().export(spans)
             if result != SpanExportResult.SUCCESS:
-                self._health_tracker.record_unknown()
-                return result
+                return _ExportAttempt(result)
 
             response = getattr(self._attempt_local, "response", None)
             if response is None:
-                self._health_tracker.record_unknown()
-                return result
+                return _ExportAttempt(result)
             if 300 <= response.status_code < 400:
-                self._health_tracker.record_unknown(redirect_status=response.status_code)
-                return SpanExportResult.FAILURE
+                return _ExportAttempt(SpanExportResult.FAILURE, redirect_status=response.status_code)
 
             rejection = _classify_successful_response(response)
             if rejection is not None:
-                self._health_tracker.record_rejection(rejection)
-                return SpanExportResult.FAILURE
+                return _ExportAttempt(SpanExportResult.FAILURE, rejection=rejection)
 
-            self._health_tracker.record_success()
-            return SpanExportResult.SUCCESS
+            return _ExportAttempt(SpanExportResult.SUCCESS, accepted=True)
         finally:
             self._attempt_local.response = None
+
+    def _record_attempt(self, attempt: _ExportAttempt) -> SpanExportResult:
+        if attempt.rejection is not None:
+            self._health_tracker.record_rejection(attempt.rejection)
+        elif attempt.accepted:
+            self._health_tracker.record_success()
+        else:
+            self._health_tracker.record_unknown(redirect_status=attempt.redirect_status)
+        return attempt.result
 
 
 class _RequestsSessionWithExplicitCA:
