@@ -103,6 +103,9 @@ from .anthropic_integration_custom_header_mapping_type_0 import AnthropicIntegra
 from .anthropic_integration_extra_type_0 import AnthropicIntegrationExtraType0
 from .api_key_action import ApiKeyAction
 from .api_key_login_request import ApiKeyLoginRequest
+from .assign_records_to_annotators_request import AssignRecordsToAnnotatorsRequest
+from .assign_records_to_annotators_response import AssignRecordsToAnnotatorsResponse
+from .assignment_allotment import AssignmentAllotment
 from .auth_method import AuthMethod
 from .available_integrations import AvailableIntegrations
 from .aws_bedrock_integration import AwsBedrockIntegration
@@ -822,6 +825,7 @@ from .list_scenario_response import ListScenarioResponse
 from .list_scorer_versions_response import ListScorerVersionsResponse
 from .list_scorers_request import ListScorersRequest
 from .list_scorers_response import ListScorersResponse
+from .list_simulation_session_documents_response import ListSimulationSessionDocumentsResponse
 from .list_stage_response import ListStageResponse
 from .list_user_collaborators_response import ListUserCollaboratorsResponse
 from .llm_export_format import LLMExportFormat
@@ -1314,6 +1318,7 @@ from .partial_extended_workflow_span_record_input_user_metadata import (
 from .partial_extended_workflow_span_record_metric_info_type_0 import PartialExtendedWorkflowSpanRecordMetricInfoType0
 from .partial_extended_workflow_span_record_user_metadata import PartialExtendedWorkflowSpanRecordUserMetadata
 from .passthrough_action import PassthroughAction
+from .patch_simulation_session_document_patch import PatchSimulationSessionDocumentPatch
 from .payload import Payload
 from .permission import Permission
 from .policy_package_notice import PolicyPackageNotice
@@ -1380,6 +1385,7 @@ from .protect_request import ProtectRequest
 from .protect_request_headers_type_0 import ProtectRequestHeadersType0
 from .protect_request_metadata_type_0 import ProtectRequestMetadataType0
 from .protect_response import ProtectResponse
+from .put_simulation_session_document_value import PutSimulationSessionDocumentValue
 from .query_dataset_params import QueryDatasetParams
 from .reasoning_event import ReasoningEvent
 from .reasoning_event_metadata_type_0 import ReasoningEventMetadataType0
@@ -1548,7 +1554,13 @@ from .session_create_request_user_metadata_type_0 import SessionCreateRequestUse
 from .session_create_response import SessionCreateResponse
 from .simulation_message_generate_request import SimulationMessageGenerateRequest
 from .simulation_message_generate_response import SimulationMessageGenerateResponse
+from .simulation_session_document_create_request import SimulationSessionDocumentCreateRequest
+from .simulation_session_document_create_request_value import SimulationSessionDocumentCreateRequestValue
+from .simulation_session_document_response import SimulationSessionDocumentResponse
+from .simulation_session_document_response_value import SimulationSessionDocumentResponseValue
 from .simulation_session_end_response import SimulationSessionEndResponse
+from .simulation_session_start_request import SimulationSessionStartRequest
+from .simulation_session_start_request_initial_state_type_0 import SimulationSessionStartRequestInitialStateType0
 from .simulation_session_start_response import SimulationSessionStartResponse
 from .simulation_session_status import SimulationSessionStatus
 from .simulation_tool_call_boolean_result import SimulationToolCallBooleanResult
@@ -1766,6 +1778,9 @@ __all__ = (
     "AnthropicIntegrationExtraType0",
     "ApiKeyAction",
     "ApiKeyLoginRequest",
+    "AssignmentAllotment",
+    "AssignRecordsToAnnotatorsRequest",
+    "AssignRecordsToAnnotatorsResponse",
     "AuthMethod",
     "AvailableIntegrations",
     "AwsBedrockIntegration",
@@ -2345,6 +2360,7 @@ __all__ = (
     "ListScorersRequest",
     "ListScorersResponse",
     "ListScorerVersionsResponse",
+    "ListSimulationSessionDocumentsResponse",
     "ListStageResponse",
     "ListUserCollaboratorsResponse",
     "LLMExportFormat",
@@ -2705,6 +2721,7 @@ __all__ = (
     "PartialExtendedWorkflowSpanRecordMetricInfoType0",
     "PartialExtendedWorkflowSpanRecordUserMetadata",
     "PassthroughAction",
+    "PatchSimulationSessionDocumentPatch",
     "Payload",
     "Permission",
     "PolicyPackageNotice",
@@ -2771,6 +2788,7 @@ __all__ = (
     "ProtectRequestHeadersType0",
     "ProtectRequestMetadataType0",
     "ProtectResponse",
+    "PutSimulationSessionDocumentValue",
     "QueryDatasetParams",
     "ReasoningEvent",
     "ReasoningEventMetadataType0",
@@ -2933,7 +2951,13 @@ __all__ = (
     "SessionCreateResponse",
     "SimulationMessageGenerateRequest",
     "SimulationMessageGenerateResponse",
+    "SimulationSessionDocumentCreateRequest",
+    "SimulationSessionDocumentCreateRequestValue",
+    "SimulationSessionDocumentResponse",
+    "SimulationSessionDocumentResponseValue",
     "SimulationSessionEndResponse",
+    "SimulationSessionStartRequest",
+    "SimulationSessionStartRequestInitialStateType0",
     "SimulationSessionStartResponse",
     "SimulationSessionStatus",
     "SimulationToolCallBooleanResult",

@@ -16,6 +16,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   active session of the run. Ending a run or a session that has ended succeeds and changes nothing.
 - `simulations.generate_message()` and `simulations.simulate_tool_call()` raise `ConflictError` with a session message
   when the session has ended (API error 13857).
+- Add session state to simulations: `list_state_documents()`, `create_state_document()`, `get_state_document()`,
+  `put_state_document()`, `patch_state_document()` and `delete_state_document()`, with the `async_` variants. They
+  return the new `StateDocument` and `StateDocumentPage` models. `list_state_documents()` returns one page per call.
+- `simulations.start_session()` takes the optional `initial_state`, which creates state documents with the session.
+- Add `PreconditionFailedError` for HTTP 412, exported from `splunk_ao` and `splunk_ao.exceptions`. A state write with
+  `if_version` raises it when the document has another version.
+- `simulations.simulate_tool_call()` raises `BadRequestError` with a session message when the session's state is too
+  large for a simulated tool call (API error 13863).
 
 ### Changed
 
@@ -31,6 +39,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - `ScenarioResponse` is removed. Use `ScenarioListItem`.
   - `ScenarioFact` gets the optional `description`. `FeatureIntegrationCosts` gets the optional `data_points`.
   - The email login body gets the optional `cf-turnstile-response`.
+- Regenerate the low-level API client again from the current Client API contract. The regeneration adds:
+  - The simulation session state endpoints, in the new `simulation_session_state` package, with their request and
+    response models.
+  - `SimulationSessionStartRequest`. The generated start-session `_get_kwargs()` now requires the `body` argument.
+  - The endpoint that assigns annotation queue records to annotators, with `AssignRecordsToAnnotatorsRequest`,
+    `AssignRecordsToAnnotatorsResponse` and `AssignmentAllotment`.
+  - The optional `assigned_to` on span records, `simulation_run_id` on log record queries, and `decimals` on
+    `ScenarioFact`. It also adds annotation queue settings, permission flags and enum values.
+  - The optional `assignable` and `round_robin_eligible` on `UserAnnotationQueueCollaborator`.
+- `scripts/import-openapi-yaml.sh` gives the simulation session state operations short operation IDs, such as
+  `put_simulation_session_document`. The short IDs keep the generated file paths short enough for Windows.
+- `scripts/import-openapi-yaml.sh` keeps `assignable` and `round_robin_eligible` optional on
+  `UserAnnotationQueueCollaborator`. The SDK can then read annotation queue users from an API that does not return them.
 
 ## [0.10.0]
 

@@ -31,17 +31,33 @@ Examples
 
 If ``end_run()`` raises in the ``finally`` block, its error replaces the error that the loop raised. To keep the
 loop's error, catch the ``end_run()`` error inside the ``finally`` block.
+
+Each session also has a state: JSON objects in named collections, which the session's tools read and write. Pass
+``initial_state`` to :func:`start_session` to start a session with documents. Then use :func:`list_state_documents`,
+:func:`create_state_document`, :func:`get_state_document`, :func:`put_state_document`, :func:`patch_state_document`
+and :func:`delete_state_document`. A write with ``if_version`` changes the document only while it has that version.
+
+>>> from splunk_ao import PreconditionFailedError
+>>> session = simulations.start_session(run, initial_state={"orders": {"A-7": {"status": "shipped"}}})
+>>> order = simulations.get_state_document(session, collection="orders", key="A-7")
+>>> try:
+...     simulations.patch_state_document(
+...         session, collection="orders", key="A-7", patch={"status": "refunded"}, if_version=order.version
+...     )
+... except PreconditionFailedError:
+...     ...  # Another write changed the order after the read. Read it again, then retry.
 """
 
 import asyncio
 import json
 import logging
+import re
 import threading
 import time
 from collections import OrderedDict
 from collections.abc import Iterator, Mapping, Sequence
 from contextlib import contextmanager
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 from typing import Annotated, Any, NoReturn, TypeVar
 from uuid import UUID
@@ -72,6 +88,7 @@ from splunk_ao.exceptions import (
     ForbiddenError,
     InvalidResponseError,
     NotFoundError,
+    PreconditionFailedError,
     RateLimitError,
     ServerError,
     SplunkAOAPIError,
@@ -84,6 +101,20 @@ from splunk_ao.resources.api.scenario_runs import (
     start_scenario_run_projects_project_id_scenarios_scenario_id_runs_post as _start_run_api,
 )
 from splunk_ao.resources.api.scenarios import query_scenarios_projects_project_id_scenarios_query_post as _query_api
+from splunk_ao.resources.api.simulation_session_state import (
+    create_simulation_session_document as _create_state_document_api,
+)
+from splunk_ao.resources.api.simulation_session_state import (
+    delete_simulation_session_document as _delete_state_document_api,
+)
+from splunk_ao.resources.api.simulation_session_state import get_simulation_session_document as _get_state_document_api
+from splunk_ao.resources.api.simulation_session_state import (
+    list_simulation_session_documents as _list_state_documents_api,
+)
+from splunk_ao.resources.api.simulation_session_state import (
+    patch_simulation_session_document as _patch_state_document_api,
+)
+from splunk_ao.resources.api.simulation_session_state import put_simulation_session_document as _put_state_document_api
 from splunk_ao.resources.api.simulation_sessions import (
     end_simulation_session_projects_project_id_scenarios_scenario_id_runs_run_id_sessions_session_id_end_post as _end_session_api,
 )
@@ -97,17 +128,24 @@ from splunk_ao.resources.api.simulation_sessions import (
     start_simulation_session_projects_project_id_scenarios_scenario_id_runs_run_id_sessions_post as _start_session_api,
 )
 from splunk_ao.resources.models.list_scenario_params import ListScenarioParams
+from splunk_ao.resources.models.patch_simulation_session_document_patch import PatchSimulationSessionDocumentPatch
 from splunk_ao.resources.models.project_type import ProjectType
+from splunk_ao.resources.models.put_simulation_session_document_value import PutSimulationSessionDocumentValue
 from splunk_ao.resources.models.scenario_name_filter import ScenarioNameFilter
 from splunk_ao.resources.models.scenario_name_filter_operator import ScenarioNameFilterOperator
 from splunk_ao.resources.models.scenario_run_start_request import ScenarioRunStartRequest
 from splunk_ao.resources.models.scenario_run_started_via import ScenarioRunStartedVia
 from splunk_ao.resources.models.simulation_message_generate_request import SimulationMessageGenerateRequest
+from splunk_ao.resources.models.simulation_session_document_create_request import SimulationSessionDocumentCreateRequest
+from splunk_ao.resources.models.simulation_session_document_create_request_value import (
+    SimulationSessionDocumentCreateRequestValue,
+)
+from splunk_ao.resources.models.simulation_session_start_request import SimulationSessionStartRequest
 from splunk_ao.resources.models.simulation_tool_call_simulate_request import SimulationToolCallSimulateRequest
 from splunk_ao.resources.models.simulation_tool_call_simulate_request_arguments import (
     SimulationToolCallSimulateRequestArguments,
 )
-from splunk_ao.resources.types import UNSET
+from splunk_ao.resources.types import UNSET, Unset
 from splunk_ao.schema.message import Message
 from splunk_ao.schema.simulations import (
     BooleanToolResult,
@@ -118,6 +156,8 @@ from splunk_ao.schema.simulations import (
     SimulationRun,
     SimulationSession,
     StartedVia,
+    StateDocument,
+    StateDocumentPage,
     StringToolResult,
 )
 from splunk_ao.shared.exceptions import _project_not_found_error, _resolve_project_identifiers
@@ -134,16 +174,30 @@ __all__ = [
     "SimulationRun",
     "SimulationSession",
     "StartedVia",
+    "StateDocument",
+    "StateDocumentPage",
     "StringToolResult",
+    "async_create_state_document",
+    "async_delete_state_document",
     "async_end_run",
     "async_end_session",
     "async_generate_message",
+    "async_get_state_document",
+    "async_list_state_documents",
+    "async_patch_state_document",
+    "async_put_state_document",
     "async_simulate_tool_call",
     "async_start_run",
     "async_start_session",
+    "create_state_document",
+    "delete_state_document",
     "end_run",
     "end_session",
     "generate_message",
+    "get_state_document",
+    "list_state_documents",
+    "patch_state_document",
+    "put_state_document",
     "session_context",
     "simulate_tool_call",
     "start_run",
@@ -173,6 +227,24 @@ _MAX_MESSAGES = 1000
 _MAX_MESSAGES_BYTES = 4 * 1024 * 1024
 # Not in openapi.yaml: the API limits SimulationToolCallSimulateRequest.arguments to 64 KiB as compact ASCII JSON.
 _MAX_TOOL_ARGUMENTS_BYTES = 64 * 1024
+# openapi.yaml: pattern of the collection and key path parameters of the state routes. The API also refuses "." and
+# "..", because they are dot segments in a URL path.
+_COLLECTION_PATTERN = re.compile(r"[A-Za-z0-9_.-]{1,128}")
+_KEY_PATTERN = re.compile(r"[A-Za-z0-9_.:-]{1,256}")
+_DOT_SEGMENTS = (".", "..")
+# openapi.yaml: minimum and maximum of the limit query parameter of the state list route.
+_MAX_STATE_PAGE_LIMIT = 1000
+# openapi.yaml: maxProperties of SimulationSessionStartRequest.initial_state.
+_MAX_INITIAL_STATE_COLLECTIONS = 10_000
+# Not in openapi.yaml: the API limits the state of a session to 10,000 documents.
+_MAX_STATE_SESSION_DOCUMENTS = 10_000
+# Not in openapi.yaml: the API refuses a state value with an object or array nested deeper than 64 levels. The value
+# itself is level 1.
+_MAX_STATE_DEPTH = 64
+# The state versions are Postgres bigint values that start at 1.
+_MAX_STATE_VERSION = 2**63 - 1
+# The SDK does not check the size limits of the state: 1 MiB for each document, and 10 MiB for each session. The API
+# counts the length of a value as Postgres prints it, and the SDK cannot compute that length.
 
 # Error codes in the "standard_error" object of an API error body.
 _EXTERNAL_SERVICE_UNREACHABLE = 7003
@@ -191,6 +263,11 @@ _RUN_ENDED = 13852
 _RUN_HAS_NO_BRIEFS = 13853
 _RUN_ENDED_FOR_MESSAGES = 13854
 _SESSION_ENDED = 13857
+_STATE_DOCUMENT_NOT_FOUND = 13858
+_STATE_DOCUMENT_EXISTS = 13859
+_STATE_DOCUMENT_TOO_LARGE = 13861
+_STATE_QUOTA_EXCEEDED = 13862
+_STATE_TOO_LARGE_FOR_TOOL_CALL = 13863
 
 # Route templates. Error messages use them, so the messages hold no request data.
 _LIST_PROJECTS_ROUTE = "/projects"
@@ -201,6 +278,8 @@ _GENERATE_MESSAGE_ROUTE = f"{_START_SESSION_ROUTE}/{{session_id}}/messages"
 _SIMULATE_TOOL_CALL_ROUTE = f"{_START_SESSION_ROUTE}/{{session_id}}/tool_calls"
 _END_RUN_ROUTE = f"{_START_RUN_ROUTE}/{{run_id}}/end"
 _END_SESSION_ROUTE = f"{_START_SESSION_ROUTE}/{{session_id}}/end"
+_STATE_DOCUMENTS_ROUTE = f"{_START_SESSION_ROUTE}/{{session_id}}/state/collections/{{collection}}/documents"
+_STATE_DOCUMENT_ROUTE = f"{_STATE_DOCUMENTS_ROUTE}/{{key}}"
 
 _READ_PROJECTS = "read projects"
 _READ_SCENARIOS = "read scenarios"
@@ -254,6 +333,18 @@ class _RunEndStateWire(_EndStateWire):
     """A run's end response. The SDK does not return ``sessions_ended``, but the contract requires it."""
 
     sessions_ended: Annotated[StrictInt, Field(ge=0)]
+
+
+class _StateDocumentWire(StateDocument):
+    model_config = ConfigDict(frozen=True, extra="ignore")
+
+
+class _StateDocumentPageWire(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    # The contract gives both fields a default.
+    documents: list[_StateDocumentWire] = Field(default_factory=list)
+    next_starting_after: StrictStr | None = None
 
 
 class _ScenarioWire(BaseModel):
@@ -580,6 +671,106 @@ def _tool_call_body(tool_name: str, arguments: Mapping[str, Any] | None) -> Simu
     )
 
 
+def _check_state_name(value: object, name: str, pattern: re.Pattern[str], characters: str) -> str:
+    if not isinstance(value, str):
+        raise ValueError(f"{name} must be a str; got {type(value).__name__}.")
+    # The generated client formats the name into the URL path. A str subclass, such as a member of a plain
+    # (str, Enum), formats as its own name, so use the str value.
+    text = str.__str__(value)
+    if text in _DOT_SEGMENTS or pattern.fullmatch(text) is None:
+        raise ValueError(f'{name} must have {characters}, and must not be "." or "..".')
+    return text
+
+
+def _check_collection(value: object, name: str = "collection") -> str:
+    characters = "1 to 128 characters from A-Z, a-z, 0-9, '_', '.' and '-'"
+    return _check_state_name(value, name, _COLLECTION_PATTERN, characters)
+
+
+def _check_key(value: object, name: str = "key") -> str:
+    characters = "1 to 256 characters from A-Z, a-z, 0-9, '_', '.', ':' and '-'"
+    return _check_state_name(value, name, _KEY_PATTERN, characters)
+
+
+def _check_int(value: object, name: str, minimum: int, maximum: int) -> int:
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise ValueError(f"{name} must be an int; got {type(value).__name__}.")
+    # An int subclass, such as a member of a plain (int, Enum), formats as its own name, so use the int value.
+    number = int.__int__(value)
+    if not minimum <= number <= maximum:
+        raise ValueError(f"{name} must be from {minimum} to {maximum}; got {number}.")
+    return number
+
+
+def _check_state_structure(value: Mapping[Any, Any], name: str) -> None:
+    """Check what ``json.dumps`` does not: ``str`` keys at every level, and the depth limit of the API.
+
+    ``json.dumps`` turns a nested ``int`` key into a ``str`` key, so two keys can collide and one member is lost. The
+    walk uses a stack and stops at the depth limit, so a deep or circular value cannot exhaust the Python stack.
+    """
+    pending: list[tuple[object, int]] = [(value, 1)]
+    while pending:
+        item, depth = pending.pop()
+        if not isinstance(item, (Mapping, list, tuple)):
+            continue
+        if depth > _MAX_STATE_DEPTH:
+            raise ValueError(f"{name} must not have objects or arrays nested deeper than {_MAX_STATE_DEPTH} levels.")
+        if isinstance(item, Mapping):
+            if not all(isinstance(member, str) for member in item):
+                raise ValueError(f"{name} must have str keys only, at every level.")
+            pending.extend((member, depth + 1) for member in item.values())
+        else:
+            pending.extend((member, depth + 1) for member in item)
+
+
+def _state_value(value: object, name: str) -> dict[str, Any]:
+    """Return ``value`` as the JSON object that the API receives."""
+    if not isinstance(value, Mapping):
+        raise ValueError(f"{name} must be a mapping (a JSON object); got {type(value).__name__}.")
+    _check_state_structure(value, name)
+    try:
+        # The request body is UTF-8, so a lone surrogate cannot be sent.
+        encoded = json.dumps(dict(value), ensure_ascii=False, allow_nan=False)
+        encoded.encode()
+    except (TypeError, ValueError) as error:
+        raise ValueError(f"{name} must be JSON-serializable: {error}") from None
+    decoded: dict[str, Any] = json.loads(encoded)
+    return decoded
+
+
+def _if_match(if_version: int | None) -> str | Unset:
+    if if_version is None:
+        return UNSET
+    # The version as its ETag value. The API also takes a bare number.
+    return f'"{_check_int(if_version, "if_version", 1, _MAX_STATE_VERSION)}"'
+
+
+def _initial_state_body(
+    initial_state: Mapping[str, Mapping[str, Mapping[str, Any]]] | None,
+) -> SimulationSessionStartRequest | None:
+    if initial_state is None:
+        return None
+    _require_instance(initial_state, Mapping, "initial_state", "a mapping of collection names to documents")
+    if len(initial_state) > _MAX_INITIAL_STATE_COLLECTIONS:
+        raise ValueError(f"initial_state must have at most {_MAX_INITIAL_STATE_COLLECTIONS} collections.")
+    payload: dict[str, dict[str, dict[str, Any]]] = {}
+    document_count = 0
+    for collection, documents in initial_state.items():
+        name = _check_collection(collection, "each collection name of initial_state")
+        _require_instance(documents, Mapping, f"initial_state[{name!r}]", "a mapping of keys to documents")
+        document_count += len(documents)
+        if document_count > _MAX_STATE_SESSION_DOCUMENTS:
+            raise ValueError(
+                f"initial_state must have at most {_MAX_STATE_SESSION_DOCUMENTS} documents in all collections."
+            )
+        checked: dict[str, dict[str, Any]] = {}
+        for key, value in documents.items():
+            checked_key = _check_key(key, f"each key of initial_state[{name!r}]")
+            checked[checked_key] = _state_value(value, f"initial_state[{name!r}][{checked_key!r}]")
+        payload[name] = checked
+    return SimulationSessionStartRequest.from_dict({"initial_state": payload})
+
+
 # --- Error mapping -----------------------------------------------------------------------------------------------
 
 _APIError = TypeVar("_APIError", bound=SplunkAOAPIError)
@@ -615,6 +806,16 @@ class _ErrorContext:
     scenario_id: UUID | None = None
     run_id: UUID | None = None
     session_id: UUID | None = None
+    collection: str | None = None
+    key: str | None = None
+    # True when the request writes a state value, so that a 422 can name the values that the API cannot store.
+    writes_state: bool = False
+
+
+def _state_document_name(context: _ErrorContext) -> str:
+    if context.key is None:
+        return f'The new state document in collection "{context.collection}"'
+    return f'State document "{context.key}" in collection "{context.collection}"'
 
 
 def _raise_api_error(response: httpx.Response, context: _ErrorContext) -> NoReturn:
@@ -653,6 +854,11 @@ def _raise_api_error(response: httpx.Response, context: _ErrorContext) -> NoRetu
             message = f"Simulation run {context.run_id} was not found in scenario {context.scenario_id}."
         elif code == _SESSION_NOT_FOUND:
             message = f"Simulation session {context.session_id} was not found in run {context.run_id}."
+        elif code == _STATE_DOCUMENT_NOT_FOUND:
+            message = (
+                f'State document "{context.key}" was not found in collection "{context.collection}" of simulation '
+                f"session {context.session_id}."
+            )
         elif code == _BRIEF_NOT_FOUND and context.session_id is not None:
             message = (
                 f"The actor brief of simulation session {context.session_id} is no longer in scenario "
@@ -666,9 +872,35 @@ def _raise_api_error(response: httpx.Response, context: _ErrorContext) -> NoRetu
             message = f"Simulation run {context.run_id} has ended. Start a new run."
         elif code == _SESSION_ENDED:
             message = f"Simulation session {context.session_id} has ended. Start a new session."
+        elif code == _STATE_DOCUMENT_EXISTS:
+            message = (
+                f'Collection "{context.collection}" of simulation session {context.session_id} already has a state '
+                f'document with key "{context.key}".'
+            )
+        elif code == _STATE_QUOTA_EXCEEDED and context.session_id is None:
+            message = "initial_state is larger than the state quota of a session allows."
+        elif code == _STATE_QUOTA_EXCEEDED:
+            message = (
+                f"The write would put the state of simulation session {context.session_id} over its quota. Delete "
+                "state documents, then retry."
+            )
         else:
             message = f"The request to {context.route} conflicts with the current state."
         raise _api_error(ConflictError, status, content, message)
+    if status == 412:
+        if context.collection is not None and context.key is not None:
+            # A put also gets 412 when if_version names a document that does not exist.
+            message = (
+                f"{_state_document_name(context)} does not have the version that if_version names, or it does not "
+                "exist. Read it again, then retry."
+            )
+        else:
+            message = f"A precondition of the request to {context.route} does not hold."
+        raise _api_error(PreconditionFailedError, status, content, message)
+    if status == 413:
+        raise _api_error(
+            BadRequestError, status, content, f"The request body to {context.route} is larger than the API accepts."
+        )
     if status == 422:
         if code == _SCENARIO_HAS_NO_BRIEFS:
             message = f"Scenario {context.scenario_id} has no actor briefs. Add one before you start a run."
@@ -683,6 +915,21 @@ def _raise_api_error(response: httpx.Response, context: _ErrorContext) -> NoRetu
             message = (
                 f"The model integration that scenario {context.scenario_id} selects is not available to you. Select "
                 "an integration and a model that you can use."
+            )
+        elif code == _STATE_DOCUMENT_TOO_LARGE and context.collection is None:
+            message = "A document of initial_state is larger than the size limit of a state document."
+        elif code == _STATE_DOCUMENT_TOO_LARGE:
+            message = f"{_state_document_name(context)} would be larger than the size limit of a state document."
+        elif code == _STATE_TOO_LARGE_FOR_TOOL_CALL:
+            message = (
+                f"The state of simulation session {context.session_id} is too large for a simulated tool call. Delete "
+                "state documents, then retry."
+            )
+        elif context.writes_state:
+            message = (
+                f"The API rejected the request to {context.route}. A state value must not hold a number outside the "
+                "64-bit integer range, a non-zero number closer to zero than 1e-15, the character U+0000, or objects "
+                "or arrays nested deeper than 64 levels."
             )
         else:
             message = f"The API rejected the request to {context.route}."
@@ -702,11 +949,14 @@ def _raise_api_error(response: httpx.Response, context: _ErrorContext) -> NoRetu
     raise _api_error(SplunkAOAPIError, status, content, f"The API returned an unexpected status for {context.route}.")
 
 
-def _check_ok(response: httpx.Response, context: _ErrorContext) -> None:
-    if response.status_code == 200:
+def _check_ok(response: httpx.Response, context: _ErrorContext, expected: tuple[int, ...] = (200,)) -> None:
+    """Raise unless the status is one of the ``expected`` success statuses that the API documents for the route."""
+    if response.status_code in expected:
         return
     if 200 <= response.status_code < 300:
-        raise InvalidResponseError(context.route, response.status_code, reason="the API documents HTTP 200 only")
+        documented = " or ".join(str(status) for status in expected)
+        reason = f"the API documents HTTP {documented} only"
+        raise InvalidResponseError(context.route, response.status_code, reason=reason)
     _raise_api_error(response, context)
 
 
@@ -857,14 +1107,19 @@ def _run_from_response(response: httpx.Response, project: _ResolvedId, scenario:
     )
 
 
-def _start_session_kwargs(run: SimulationRun) -> dict[str, Any]:
+def _start_session_kwargs(
+    run: SimulationRun, initial_state: Mapping[str, Mapping[str, Mapping[str, Any]]] | None
+) -> dict[str, Any]:
     _require_instance(run, SimulationRun, "run")
     _require_version4(run.project_id, "run.project_id")
     _require_version4(run.scenario_id, "run.scenario_id")
-    return _start_session_api._get_kwargs(str(run.project_id), str(run.scenario_id), run.simulation_run_id)
+    # Without an initial state, the body is None, so the request has no body.
+    return _start_session_api._get_kwargs(
+        str(run.project_id), str(run.scenario_id), run.simulation_run_id, body=_initial_state_body(initial_state)
+    )
 
 
-def _session_from_response(response: httpx.Response, run: SimulationRun) -> SimulationSession:
+def _session_from_response(response: httpx.Response, run: SimulationRun, *, writes_state: bool) -> SimulationSession:
     _check_ok(
         response,
         _ErrorContext(
@@ -873,6 +1128,7 @@ def _session_from_response(response: httpx.Response, run: SimulationRun) -> Simu
             project_id=run.project_id,
             scenario_id=run.scenario_id,
             run_id=run.simulation_run_id,
+            writes_state=writes_state,
         ),
     )
     wire = _parse(_SessionStartWire, response, _START_SESSION_ROUTE)
@@ -1219,72 +1475,89 @@ def session_context(session: SimulationSession, /) -> Iterator[None]:
         yield
 
 
-def start_session(run: SimulationRun, /) -> SimulationSession:
+def start_session(
+    run: SimulationRun, /, *, initial_state: Mapping[str, Mapping[str, Mapping[str, Any]]] | None = None
+) -> SimulationSession:
     """Start the next session of a simulation run. Each session plays one actor brief of the run.
 
     Parameters
     ----------
     run : SimulationRun
         The run that :func:`start_run` returned.
+    initial_state : Mapping[str, Mapping[str, Mapping[str, Any]]], optional
+        The session's first state: each collection name maps to its documents by key, and each document is a JSON
+        object. The names, keys and values follow the rules of :func:`create_state_document`. At most 10,000
+        documents in all collections. The documents count toward the session's state quota. The default is an empty
+        state.
 
     Returns
     -------
     SimulationSession
-        The started session. Pass it to :func:`generate_message` and :func:`simulate_tool_call`.
+        The started session. Pass it to :func:`generate_message`, :func:`simulate_tool_call` and the state functions.
 
     Raises
     ------
     ValueError
-        If ``run`` is not a ``SimulationRun``, or its project or scenario ID is not a version 4 UUID. The SDK sends
-        no request.
+        If ``run`` is not a ``SimulationRun``, its project or scenario ID is not a version 4 UUID, or ``initial_state``
+        has the wrong type or an invalid name, key or value. The SDK sends no request.
     NotFoundError
         If the run does not exist.
     ConflictError
-        If the run has ended.
+        If the run has ended, or ``initial_state`` is larger than the session's state quota.
     BadRequestError
-        If the run has no actor briefs, or the API rejects the request.
+        If the run has no actor briefs, a document of ``initial_state`` is larger than 1 MiB, or the API rejects the
+        request.
     InvalidResponseError
         If the response does not match the API contract.
     SplunkAOAPIError
         For other API failures.
     """
-    kwargs = _start_session_kwargs(run)
+    kwargs = _start_session_kwargs(run, initial_state)
     response = _send(_api_client(), kwargs, _START_SESSION_ROUTE)
-    return _session_from_response(response, run)
+    return _session_from_response(response, run, writes_state=initial_state is not None)
 
 
-async def async_start_session(run: SimulationRun, /) -> SimulationSession:
+async def async_start_session(
+    run: SimulationRun, /, *, initial_state: Mapping[str, Mapping[str, Mapping[str, Any]]] | None = None
+) -> SimulationSession:
     """Start the next session of a simulation run. The async variant of :func:`start_session`.
 
     Parameters
     ----------
     run : SimulationRun
         The run that :func:`async_start_run` returned.
+    initial_state : Mapping[str, Mapping[str, Mapping[str, Any]]], optional
+        The session's first state: each collection name maps to its documents by key, and each document is a JSON
+        object. The names, keys and values follow the rules of :func:`create_state_document`. At most 10,000
+        documents in all collections. The documents count toward the session's state quota. The default is an empty
+        state.
 
     Returns
     -------
     SimulationSession
-        The started session. Pass it to :func:`async_generate_message` and :func:`async_simulate_tool_call`.
+        The started session. Pass it to :func:`async_generate_message`, :func:`async_simulate_tool_call` and the
+        async state functions.
 
     Raises
     ------
     ValueError
-        If ``run`` is not a ``SimulationRun``, or its project or scenario ID is not a version 4 UUID. The SDK sends
-        no request.
+        If ``run`` is not a ``SimulationRun``, its project or scenario ID is not a version 4 UUID, or ``initial_state``
+        has the wrong type or an invalid name, key or value. The SDK sends no request.
     NotFoundError
         If the run does not exist.
     ConflictError
-        If the run has ended.
+        If the run has ended, or ``initial_state`` is larger than the session's state quota.
     BadRequestError
-        If the run has no actor briefs, or the API rejects the request.
+        If the run has no actor briefs, a document of ``initial_state`` is larger than 1 MiB, or the API rejects the
+        request.
     InvalidResponseError
         If the response does not match the API contract.
     SplunkAOAPIError
         For other API failures.
     """
-    kwargs = _start_session_kwargs(run)
+    kwargs = _start_session_kwargs(run, initial_state)
     response = await _async_send(_api_client(), kwargs, _START_SESSION_ROUTE)
-    return _session_from_response(response, run)
+    return _session_from_response(response, run, writes_state=initial_state is not None)
 
 
 def generate_message(session: SimulationSession, /, *, messages: Sequence[CoreMessage]) -> GeneratedMessage:
@@ -1370,7 +1643,8 @@ def simulate_tool_call(
 ) -> SimulatedToolResult:
     """Simulate the output of a tool call that the agent makes in a session.
 
-    The SDK retries when the API does not find the session, as :func:`generate_message` does.
+    The simulated tool reads the session's state, so its output can depend on the state documents. The SDK retries
+    when the API does not find the session, as :func:`generate_message` does.
 
     Parameters
     ----------
@@ -1395,6 +1669,8 @@ def simulate_tool_call(
         If the session or the run does not exist.
     ConflictError
         If the run or the session has ended.
+    BadRequestError
+        If the session's state is too large for a simulated tool call, or the API rejects the request.
     InvalidResponseError
         If the response does not match the API contract.
     SplunkAOAPIError
@@ -1410,7 +1686,8 @@ async def async_simulate_tool_call(
 ) -> SimulatedToolResult:
     """Simulate the output of a tool call. The async variant of :func:`simulate_tool_call`.
 
-    The SDK retries when the API does not find the session, as :func:`async_generate_message` does.
+    The simulated tool reads the session's state. The SDK retries when the API does not find the session, as
+    :func:`async_generate_message` does.
 
     Parameters
     ----------
@@ -1435,6 +1712,8 @@ async def async_simulate_tool_call(
         If the session or the run does not exist.
     ConflictError
         If the run or the session has ended.
+    BadRequestError
+        If the session's state is too large for a simulated tool call, or the API rejects the request.
     InvalidResponseError
         If the response does not match the API contract.
     SplunkAOAPIError
@@ -1559,3 +1838,643 @@ async def async_end_run(run: SimulationRun, /) -> None:
     kwargs = _end_run_kwargs(run)
     response = await _async_send(_api_client(), kwargs, _END_RUN_ROUTE)
     _check_ended(response, _run_context(_END_RUN_ROUTE, run), run.simulation_run_id, _RunEndStateWire)
+
+
+# --- Session state -------------------------------------------------------------------------------------------------
+#
+# Every state call reads the API's primary database, so a new session is visible at once. The state calls do not
+# retry when the API does not find the session.
+
+
+@dataclass(frozen=True)
+class _StateRequest:
+    """The request arguments of a state call, and the error context of its response."""
+
+    kwargs: dict[str, Any]
+    context: _ErrorContext
+
+
+def _state_path(session: SimulationSession) -> tuple[str, str, UUID, UUID]:
+    _require_instance(session, SimulationSession, "session")
+    _require_version4(session.project_id, "session.project_id")
+    _require_version4(session.scenario_id, "session.scenario_id")
+    return str(session.project_id), str(session.scenario_id), session.simulation_run_id, session.simulation_session_id
+
+
+def _state_context(
+    route: str, session: SimulationSession, collection: str, key: str | None = None, *, writes_state: bool = False
+) -> _ErrorContext:
+    return replace(_session_context(route, session), collection=collection, key=key, writes_state=writes_state)
+
+
+def _list_state_request(
+    session: SimulationSession, collection: str, limit: int | None, starting_after: str | None
+) -> _StateRequest:
+    path = _state_path(session)
+    name = _check_collection(collection)
+    page_limit: int | Unset = UNSET if limit is None else _check_int(limit, "limit", 1, _MAX_STATE_PAGE_LIMIT)
+    after: str | Unset = UNSET if starting_after is None else _check_key(starting_after, "starting_after")
+    kwargs = _list_state_documents_api._get_kwargs(*path, name, limit=page_limit, starting_after=after)
+    return _StateRequest(kwargs, _state_context(_STATE_DOCUMENTS_ROUTE, session, name))
+
+
+def _create_state_request(
+    session: SimulationSession, collection: str, value: Mapping[str, Any], key: str | None
+) -> _StateRequest:
+    path = _state_path(session)
+    name = _check_collection(collection)
+    checked_key = None if key is None else _check_key(key)
+    body = SimulationSessionDocumentCreateRequest(
+        value=SimulationSessionDocumentCreateRequestValue.from_dict(_state_value(value, "value")),
+        key=UNSET if checked_key is None else checked_key,
+    )
+    kwargs = _create_state_document_api._get_kwargs(*path, name, body=body)
+    return _StateRequest(kwargs, _state_context(_STATE_DOCUMENTS_ROUTE, session, name, checked_key, writes_state=True))
+
+
+def _document_target(
+    session: SimulationSession, collection: str, key: str
+) -> tuple[tuple[str, str, UUID, UUID], str, str]:
+    return _state_path(session), _check_collection(collection), _check_key(key)
+
+
+def _get_state_request(session: SimulationSession, collection: str, key: str) -> _StateRequest:
+    path, name, checked_key = _document_target(session, collection, key)
+    kwargs = _get_state_document_api._get_kwargs(*path, name, checked_key)
+    return _StateRequest(kwargs, _state_context(_STATE_DOCUMENT_ROUTE, session, name, checked_key))
+
+
+def _put_state_request(
+    session: SimulationSession, collection: str, key: str, value: Mapping[str, Any], if_version: int | None
+) -> _StateRequest:
+    path, name, checked_key = _document_target(session, collection, key)
+    body = PutSimulationSessionDocumentValue.from_dict(_state_value(value, "value"))
+    kwargs = _put_state_document_api._get_kwargs(*path, name, checked_key, body=body, if_match=_if_match(if_version))
+    return _StateRequest(kwargs, _state_context(_STATE_DOCUMENT_ROUTE, session, name, checked_key, writes_state=True))
+
+
+def _patch_state_request(
+    session: SimulationSession, collection: str, key: str, patch: Mapping[str, Any], if_version: int | None
+) -> _StateRequest:
+    path, name, checked_key = _document_target(session, collection, key)
+    body = PatchSimulationSessionDocumentPatch.from_dict(_state_value(patch, "patch"))
+    kwargs = _patch_state_document_api._get_kwargs(*path, name, checked_key, body=body, if_match=_if_match(if_version))
+    return _StateRequest(kwargs, _state_context(_STATE_DOCUMENT_ROUTE, session, name, checked_key, writes_state=True))
+
+
+def _delete_state_request(
+    session: SimulationSession, collection: str, key: str, if_version: int | None
+) -> _StateRequest:
+    path, name, checked_key = _document_target(session, collection, key)
+    kwargs = _delete_state_document_api._get_kwargs(*path, name, checked_key, if_match=_if_match(if_version))
+    return _StateRequest(kwargs, _state_context(_STATE_DOCUMENT_ROUTE, session, name, checked_key))
+
+
+def _is_valid_key(key: str) -> bool:
+    return key not in _DOT_SEGMENTS and _KEY_PATTERN.fullmatch(key) is not None
+
+
+def _check_state_document(document: StateDocument, context: _ErrorContext, status_code: int) -> StateDocument:
+    """Check that the document is the one that the request names, and return it as the public model."""
+    if document.collection != context.collection:
+        raise InvalidResponseError(context.route, status_code, reason="the document is in another collection")
+    if context.key is not None and document.key != context.key:
+        raise InvalidResponseError(context.route, status_code, reason="the document has another key")
+    if not _is_valid_key(document.key):
+        raise InvalidResponseError(context.route, status_code, reason="the document key is not a valid key")
+    return StateDocument.model_validate(document.model_dump())
+
+
+def _state_document_from_response(
+    response: httpx.Response, request: _StateRequest, expected: tuple[int, ...]
+) -> StateDocument:
+    context = request.context
+    _check_ok(response, context, expected)
+    wire = _parse(_StateDocumentWire, response, context.route)
+    return _check_state_document(wire, context, response.status_code)
+
+
+def _state_page_from_response(response: httpx.Response, request: _StateRequest) -> StateDocumentPage:
+    context = request.context
+    _check_ok(response, context)
+    wire = _parse(_StateDocumentPageWire, response, context.route)
+    documents = [_check_state_document(document, context, response.status_code) for document in wire.documents]
+    if wire.next_starting_after is not None and not _is_valid_key(wire.next_starting_after):
+        raise InvalidResponseError(context.route, response.status_code, reason="next_starting_after is not a valid key")
+    return StateDocumentPage(documents=documents, next_starting_after=wire.next_starting_after)
+
+
+def list_state_documents(
+    session: SimulationSession, /, *, collection: str, limit: int | None = None, starting_after: str | None = None
+) -> StateDocumentPage:
+    """List one page of the documents of a state collection, in key order.
+
+    A collection with no documents gives an empty page. To get the next page, pass ``next_starting_after`` of the page
+    as ``starting_after``. The state of an ended session stays readable.
+
+    Parameters
+    ----------
+    session : SimulationSession
+        The session that :func:`start_session` returned.
+    collection : str
+        The collection: 1 to 128 characters from ``A-Z``, ``a-z``, ``0-9``, ``_``, ``.`` and ``-``. Not ``.`` or
+        ``..``.
+    limit : int, optional
+        The maximum number of documents on the page, from 1 to 1000. The default is the API's default, 100. A page
+        also holds at most 1 MiB.
+    starting_after : str, optional
+        Return the documents after this key. The default is the first page.
+
+    Returns
+    -------
+    StateDocumentPage
+        The documents of the page, and the ``starting_after`` value of the next page.
+
+    Raises
+    ------
+    ValueError
+        If an argument has the wrong type or an invalid value, or the project or scenario ID of ``session`` is not a
+        version 4 UUID. The SDK sends no request.
+    NotFoundError
+        If the session or the run does not exist.
+    InvalidResponseError
+        If the response does not match the API contract.
+    SplunkAOAPIError
+        For other API failures.
+    """
+    request = _list_state_request(session, collection, limit, starting_after)
+    response = _send(_api_client(), request.kwargs, _STATE_DOCUMENTS_ROUTE)
+    return _state_page_from_response(response, request)
+
+
+async def async_list_state_documents(
+    session: SimulationSession, /, *, collection: str, limit: int | None = None, starting_after: str | None = None
+) -> StateDocumentPage:
+    """List one page of the documents of a state collection. The async variant of :func:`list_state_documents`.
+
+    Parameters
+    ----------
+    session : SimulationSession
+        The session that :func:`async_start_session` returned.
+    collection : str
+        The collection: 1 to 128 characters from ``A-Z``, ``a-z``, ``0-9``, ``_``, ``.`` and ``-``. Not ``.`` or
+        ``..``.
+    limit : int, optional
+        The maximum number of documents on the page, from 1 to 1000. The default is the API's default, 100.
+    starting_after : str, optional
+        Return the documents after this key. The default is the first page.
+
+    Returns
+    -------
+    StateDocumentPage
+        The documents of the page, and the ``starting_after`` value of the next page.
+
+    Raises
+    ------
+    ValueError
+        If an argument has the wrong type or an invalid value, or the project or scenario ID of ``session`` is not a
+        version 4 UUID. The SDK sends no request.
+    NotFoundError
+        If the session or the run does not exist.
+    InvalidResponseError
+        If the response does not match the API contract.
+    SplunkAOAPIError
+        For other API failures.
+    """
+    request = _list_state_request(session, collection, limit, starting_after)
+    response = await _async_send(_api_client(), request.kwargs, _STATE_DOCUMENTS_ROUTE)
+    return _state_page_from_response(response, request)
+
+
+def create_state_document(
+    session: SimulationSession, /, *, collection: str, value: Mapping[str, Any], key: str | None = None
+) -> StateDocument:
+    """Create a document in the session's state.
+
+    The API stores at most 1 MiB per document. It also refuses a value with a number outside the 64-bit integer range,
+    a non-zero number closer to zero than 1e-15, the character U+0000, or objects or arrays nested deeper than 64
+    levels.
+
+    Parameters
+    ----------
+    session : SimulationSession
+        The session that :func:`start_session` returned.
+    collection : str
+        The collection: 1 to 128 characters from ``A-Z``, ``a-z``, ``0-9``, ``_``, ``.`` and ``-``. Not ``.`` or
+        ``..``. A collection exists when it has a document.
+    value : Mapping[str, Any]
+        The document's value: a JSON object with ``str`` keys at every level, no NaN or infinite number, and at most
+        64 levels of nesting.
+    key : str, optional
+        The document's key: 1 to 256 characters from ``A-Z``, ``a-z``, ``0-9``, ``_``, ``.``, ``:`` and ``-``. Not
+        ``.`` or ``..``. Without a key, the API generates a UUID key.
+
+    Returns
+    -------
+    StateDocument
+        The new document, with its key and version.
+
+    Raises
+    ------
+    ValueError
+        If an argument has the wrong type or an invalid value, or the project or scenario ID of ``session`` is not a
+        version 4 UUID. The SDK sends no request.
+    NotFoundError
+        If the session or the run does not exist.
+    ConflictError
+        If the collection has a document with this key, the session has ended, or the write would put the session's
+        state over its quota of 10 MiB or 10,000 documents.
+    BadRequestError
+        If the document would be larger than 1 MiB, or the API rejects the value.
+    InvalidResponseError
+        If the response does not match the API contract.
+    SplunkAOAPIError
+        For other API failures.
+    """
+    request = _create_state_request(session, collection, value, key)
+    response = _send(_api_client(), request.kwargs, _STATE_DOCUMENTS_ROUTE)
+    return _state_document_from_response(response, request, (201,))
+
+
+async def async_create_state_document(
+    session: SimulationSession, /, *, collection: str, value: Mapping[str, Any], key: str | None = None
+) -> StateDocument:
+    """Create a document in the session's state. The async variant of :func:`create_state_document`.
+
+    Parameters
+    ----------
+    session : SimulationSession
+        The session that :func:`async_start_session` returned.
+    collection : str
+        The collection: 1 to 128 characters from ``A-Z``, ``a-z``, ``0-9``, ``_``, ``.`` and ``-``. Not ``.`` or
+        ``..``.
+    value : Mapping[str, Any]
+        The document's value: a JSON object with ``str`` keys at every level, no NaN or infinite number, and at most
+        64 levels of nesting. At most 1 MiB.
+    key : str, optional
+        The document's key: 1 to 256 characters from ``A-Z``, ``a-z``, ``0-9``, ``_``, ``.``, ``:`` and ``-``. Not
+        ``.`` or ``..``. Without a key, the API generates a UUID key.
+
+    Returns
+    -------
+    StateDocument
+        The new document, with its key and version.
+
+    Raises
+    ------
+    ValueError
+        If an argument has the wrong type or an invalid value, or the project or scenario ID of ``session`` is not a
+        version 4 UUID. The SDK sends no request.
+    NotFoundError
+        If the session or the run does not exist.
+    ConflictError
+        If the collection has a document with this key, the session has ended, or the write would put the session's
+        state over its quota of 10 MiB or 10,000 documents.
+    BadRequestError
+        If the document would be larger than 1 MiB, or the API rejects the value.
+    InvalidResponseError
+        If the response does not match the API contract.
+    SplunkAOAPIError
+        For other API failures.
+    """
+    request = _create_state_request(session, collection, value, key)
+    response = await _async_send(_api_client(), request.kwargs, _STATE_DOCUMENTS_ROUTE)
+    return _state_document_from_response(response, request, (201,))
+
+
+def get_state_document(session: SimulationSession, /, *, collection: str, key: str) -> StateDocument:
+    """Read a document of the session's state. The state of an ended session stays readable.
+
+    Parameters
+    ----------
+    session : SimulationSession
+        The session that :func:`start_session` returned.
+    collection : str
+        The document's collection.
+    key : str
+        The document's key.
+
+    Returns
+    -------
+    StateDocument
+        The document, with its current version.
+
+    Raises
+    ------
+    ValueError
+        If an argument has the wrong type or an invalid value, or the project or scenario ID of ``session`` is not a
+        version 4 UUID. The SDK sends no request.
+    NotFoundError
+        If the document, the session or the run does not exist.
+    InvalidResponseError
+        If the response does not match the API contract.
+    SplunkAOAPIError
+        For other API failures.
+    """
+    request = _get_state_request(session, collection, key)
+    response = _send(_api_client(), request.kwargs, _STATE_DOCUMENT_ROUTE)
+    return _state_document_from_response(response, request, (200,))
+
+
+async def async_get_state_document(session: SimulationSession, /, *, collection: str, key: str) -> StateDocument:
+    """Read a document of the session's state. The async variant of :func:`get_state_document`.
+
+    Parameters
+    ----------
+    session : SimulationSession
+        The session that :func:`async_start_session` returned.
+    collection : str
+        The document's collection.
+    key : str
+        The document's key.
+
+    Returns
+    -------
+    StateDocument
+        The document, with its current version.
+
+    Raises
+    ------
+    ValueError
+        If an argument has the wrong type or an invalid value, or the project or scenario ID of ``session`` is not a
+        version 4 UUID. The SDK sends no request.
+    NotFoundError
+        If the document, the session or the run does not exist.
+    InvalidResponseError
+        If the response does not match the API contract.
+    SplunkAOAPIError
+        For other API failures.
+    """
+    request = _get_state_request(session, collection, key)
+    response = await _async_send(_api_client(), request.kwargs, _STATE_DOCUMENT_ROUTE)
+    return _state_document_from_response(response, request, (200,))
+
+
+def put_state_document(
+    session: SimulationSession, /, *, collection: str, key: str, value: Mapping[str, Any], if_version: int | None = None
+) -> StateDocument:
+    """Create or replace a document of the session's state.
+
+    Without ``if_version``, the last write wins. With ``if_version``, the API replaces the document only while it has
+    that version, and a missing document raises ``PreconditionFailedError``. The value rules of
+    :func:`create_state_document` apply.
+
+    Parameters
+    ----------
+    session : SimulationSession
+        The session that :func:`start_session` returned.
+    collection : str
+        The document's collection. The rules of :func:`create_state_document` apply.
+    key : str
+        The document's key. The rules of :func:`create_state_document` apply.
+    value : Mapping[str, Any]
+        The document's new value: a JSON object with ``str`` keys at every level, no NaN or infinite number, and at
+        most 64 levels of nesting. At most 1 MiB.
+    if_version : int, optional
+        The version that the document must have, from :attr:`StateDocument.version`.
+
+    Returns
+    -------
+    StateDocument
+        The document, with its new version.
+
+    Raises
+    ------
+    ValueError
+        If an argument has the wrong type or an invalid value, or the project or scenario ID of ``session`` is not a
+        version 4 UUID. The SDK sends no request.
+    PreconditionFailedError
+        If ``if_version`` is set, and the document does not exist or has another version.
+    NotFoundError
+        If the session or the run does not exist.
+    ConflictError
+        If the session has ended, or the write would put the session's state over its quota.
+    BadRequestError
+        If the document would be larger than 1 MiB, or the API rejects the value.
+    InvalidResponseError
+        If the response does not match the API contract.
+    SplunkAOAPIError
+        For other API failures.
+    """
+    request = _put_state_request(session, collection, key, value, if_version)
+    response = _send(_api_client(), request.kwargs, _STATE_DOCUMENT_ROUTE)
+    return _state_document_from_response(response, request, (200, 201))
+
+
+async def async_put_state_document(
+    session: SimulationSession, /, *, collection: str, key: str, value: Mapping[str, Any], if_version: int | None = None
+) -> StateDocument:
+    """Create or replace a document of the session's state. The async variant of :func:`put_state_document`.
+
+    Parameters
+    ----------
+    session : SimulationSession
+        The session that :func:`async_start_session` returned.
+    collection : str
+        The document's collection. The rules of :func:`create_state_document` apply.
+    key : str
+        The document's key. The rules of :func:`create_state_document` apply.
+    value : Mapping[str, Any]
+        The document's new value: a JSON object with ``str`` keys at every level, no NaN or infinite number, and at
+        most 64 levels of nesting. At most 1 MiB.
+    if_version : int, optional
+        The version that the document must have. With it, a missing document raises ``PreconditionFailedError``.
+
+    Returns
+    -------
+    StateDocument
+        The document, with its new version.
+
+    Raises
+    ------
+    ValueError
+        If an argument has the wrong type or an invalid value, or the project or scenario ID of ``session`` is not a
+        version 4 UUID. The SDK sends no request.
+    PreconditionFailedError
+        If ``if_version`` is set, and the document does not exist or has another version.
+    NotFoundError
+        If the session or the run does not exist.
+    ConflictError
+        If the session has ended, or the write would put the session's state over its quota.
+    BadRequestError
+        If the document would be larger than 1 MiB, or the API rejects the value.
+    InvalidResponseError
+        If the response does not match the API contract.
+    SplunkAOAPIError
+        For other API failures.
+    """
+    request = _put_state_request(session, collection, key, value, if_version)
+    response = await _async_send(_api_client(), request.kwargs, _STATE_DOCUMENT_ROUTE)
+    return _state_document_from_response(response, request, (200, 201))
+
+
+def patch_state_document(
+    session: SimulationSession, /, *, collection: str, key: str, patch: Mapping[str, Any], if_version: int | None = None
+) -> StateDocument:
+    """Update a document of the session's state with a JSON Merge Patch (RFC 7396).
+
+    A ``None`` member of ``patch`` deletes the name. A mapping member merges into the old value. Any other member, a
+    list too, replaces the old value. The value rules of :func:`create_state_document` apply to ``patch`` and to the
+    result.
+
+    Parameters
+    ----------
+    session : SimulationSession
+        The session that :func:`start_session` returned.
+    collection : str
+        The document's collection.
+    key : str
+        The document's key.
+    patch : Mapping[str, Any]
+        The merge patch: a JSON object with ``str`` keys at every level, no NaN or infinite number, and at most 64
+        levels of nesting.
+    if_version : int, optional
+        The version that the document must have, from :attr:`StateDocument.version`.
+
+    Returns
+    -------
+    StateDocument
+        The document, with its new value and version.
+
+    Raises
+    ------
+    ValueError
+        If an argument has the wrong type or an invalid value, or the project or scenario ID of ``session`` is not a
+        version 4 UUID. The SDK sends no request.
+    NotFoundError
+        If the document, the session or the run does not exist.
+    PreconditionFailedError
+        If the document does not have the version ``if_version``.
+    ConflictError
+        If the session has ended, or the write would put the session's state over its quota.
+    BadRequestError
+        If the document would be larger than 1 MiB, or the API rejects the patch or the result.
+    InvalidResponseError
+        If the response does not match the API contract.
+    SplunkAOAPIError
+        For other API failures.
+    """
+    request = _patch_state_request(session, collection, key, patch, if_version)
+    response = _send(_api_client(), request.kwargs, _STATE_DOCUMENT_ROUTE)
+    return _state_document_from_response(response, request, (200,))
+
+
+async def async_patch_state_document(
+    session: SimulationSession, /, *, collection: str, key: str, patch: Mapping[str, Any], if_version: int | None = None
+) -> StateDocument:
+    """Update a document with a JSON Merge Patch (RFC 7396). The async variant of :func:`patch_state_document`.
+
+    Parameters
+    ----------
+    session : SimulationSession
+        The session that :func:`async_start_session` returned.
+    collection : str
+        The document's collection.
+    key : str
+        The document's key.
+    patch : Mapping[str, Any]
+        The merge patch: a JSON object with ``str`` keys at every level, no NaN or infinite number, and at most 64
+        levels of nesting.
+    if_version : int, optional
+        The version that the document must have, from :attr:`StateDocument.version`.
+
+    Returns
+    -------
+    StateDocument
+        The document, with its new value and version.
+
+    Raises
+    ------
+    ValueError
+        If an argument has the wrong type or an invalid value, or the project or scenario ID of ``session`` is not a
+        version 4 UUID. The SDK sends no request.
+    NotFoundError
+        If the document, the session or the run does not exist.
+    PreconditionFailedError
+        If the document does not have the version ``if_version``.
+    ConflictError
+        If the session has ended, or the write would put the session's state over its quota.
+    BadRequestError
+        If the document would be larger than 1 MiB, or the API rejects the patch or the result.
+    InvalidResponseError
+        If the response does not match the API contract.
+    SplunkAOAPIError
+        For other API failures.
+    """
+    request = _patch_state_request(session, collection, key, patch, if_version)
+    response = await _async_send(_api_client(), request.kwargs, _STATE_DOCUMENT_ROUTE)
+    return _state_document_from_response(response, request, (200,))
+
+
+def delete_state_document(
+    session: SimulationSession, /, *, collection: str, key: str, if_version: int | None = None
+) -> None:
+    """Delete a document of the session's state.
+
+    Parameters
+    ----------
+    session : SimulationSession
+        The session that :func:`start_session` returned.
+    collection : str
+        The document's collection.
+    key : str
+        The document's key.
+    if_version : int, optional
+        The version that the document must have, from :attr:`StateDocument.version`.
+
+    Raises
+    ------
+    ValueError
+        If an argument has the wrong type or an invalid value, or the project or scenario ID of ``session`` is not a
+        version 4 UUID. The SDK sends no request.
+    NotFoundError
+        If the document, the session or the run does not exist.
+    PreconditionFailedError
+        If the document does not have the version ``if_version``.
+    ConflictError
+        If the session has ended.
+    InvalidResponseError
+        If the API returns a success status other than HTTP 204.
+    SplunkAOAPIError
+        For other API failures.
+    """
+    request = _delete_state_request(session, collection, key, if_version)
+    response = _send(_api_client(), request.kwargs, _STATE_DOCUMENT_ROUTE)
+    _check_ok(response, request.context, (204,))
+
+
+async def async_delete_state_document(
+    session: SimulationSession, /, *, collection: str, key: str, if_version: int | None = None
+) -> None:
+    """Delete a document of the session's state. The async variant of :func:`delete_state_document`.
+
+    Parameters
+    ----------
+    session : SimulationSession
+        The session that :func:`async_start_session` returned.
+    collection : str
+        The document's collection.
+    key : str
+        The document's key.
+    if_version : int, optional
+        The version that the document must have, from :attr:`StateDocument.version`.
+
+    Raises
+    ------
+    ValueError
+        If an argument has the wrong type or an invalid value, or the project or scenario ID of ``session`` is not a
+        version 4 UUID. The SDK sends no request.
+    NotFoundError
+        If the document, the session or the run does not exist.
+    PreconditionFailedError
+        If the document does not have the version ``if_version``.
+    ConflictError
+        If the session has ended.
+    InvalidResponseError
+        If the API returns a success status other than HTTP 204.
+    SplunkAOAPIError
+        For other API failures.
+    """
+    request = _delete_state_request(session, collection, key, if_version)
+    response = await _async_send(_api_client(), request.kwargs, _STATE_DOCUMENT_ROUTE)
+    _check_ok(response, request.context, (204,))

@@ -107,6 +107,12 @@ def sync_detailed(
 
      List the project's scenarios, with filters, sort and pagination.
 
+    A scenario must match every filter. `agent_name` matches the current agent name of each scenario and
+    is
+    case-sensitive by default. Use `eq` with one name for one agent, `one_of` with a list for several,
+    and no filter
+    for all agents.
+
     Args:
         project_id (str):
         starting_token (int | Unset):  Default: 0.
@@ -141,6 +147,12 @@ def sync(
 
      List the project's scenarios, with filters, sort and pagination.
 
+    A scenario must match every filter. `agent_name` matches the current agent name of each scenario and
+    is
+    case-sensitive by default. Use `eq` with one name for one agent, `one_of` with a list for several,
+    and no filter
+    for all agents.
+
     Args:
         project_id (str):
         starting_token (int | Unset):  Default: 0.
@@ -172,6 +184,12 @@ async def asyncio_detailed(
     """Query Scenarios
 
      List the project's scenarios, with filters, sort and pagination.
+
+    A scenario must match every filter. `agent_name` matches the current agent name of each scenario and
+    is
+    case-sensitive by default. Use `eq` with one name for one agent, `one_of` with a list for several,
+    and no filter
+    for all agents.
 
     Args:
         project_id (str):
@@ -206,6 +224,12 @@ async def asyncio(
     """Query Scenarios
 
      List the project's scenarios, with filters, sort and pagination.
+
+    A scenario must match every filter. `agent_name` matches the current agent name of each scenario and
+    is
+    case-sensitive by default. Use `eq` with one name for one agent, `one_of` with a list for several,
+    and no filter
+    for all agents.
 
     Args:
         project_id (str):

@@ -93,6 +93,7 @@ def sync_detailed(
 
      Start a simulation run of the scenario.
 
+    The run executes a snapshot of the scenario as it is now.
     The response includes the snapshot's brief count and the agent stream for the run's telemetry.
 
     Args:
@@ -122,6 +123,7 @@ def sync(
 
      Start a simulation run of the scenario.
 
+    The run executes a snapshot of the scenario as it is now.
     The response includes the snapshot's brief count and the agent stream for the run's telemetry.
 
     Args:
@@ -147,6 +149,7 @@ async def asyncio_detailed(
 
      Start a simulation run of the scenario.
 
+    The run executes a snapshot of the scenario as it is now.
     The response includes the snapshot's brief count and the agent stream for the run's telemetry.
 
     Args:
@@ -176,6 +179,7 @@ async def asyncio(
 
      Start a simulation run of the scenario.
 
+    The run executes a snapshot of the scenario as it is now.
     The response includes the snapshot's brief count and the agent stream for the run's telemetry.
 
     Args:

@@ -1,5 +1,6 @@
 """Public models returned and accepted by :mod:`splunk_ao.simulations`."""
 
+from datetime import datetime
 from enum import StrEnum
 from typing import Annotated, Literal
 from uuid import UUID
@@ -17,6 +18,8 @@ __all__ = [
     "SimulationRun",
     "SimulationSession",
     "StartedVia",
+    "StateDocument",
+    "StateDocumentPage",
     "StringToolResult",
 ]
 
@@ -70,7 +73,8 @@ class SimulationSession(BaseModel):
     """A started simulation session: one conversation of a simulation run.
 
     Pass it to :func:`splunk_ao.simulations.generate_message` and
-    :func:`splunk_ao.simulations.simulate_tool_call`. Pass it to :func:`splunk_ao.simulations.end_session` when the
+    :func:`splunk_ao.simulations.simulate_tool_call`, and to the state functions, such as
+    :func:`splunk_ao.simulations.get_state_document`. Pass it to :func:`splunk_ao.simulations.end_session` when the
     session is complete.
 
     Attributes
@@ -122,6 +126,57 @@ class GeneratedMessage(BaseModel):
 
     message: Message
     conversation_ended: StrictBool
+
+
+class StateDocument(BaseModel):
+    """One document of a simulation session's state.
+
+    The session's tools read and write the state. The state holds JSON objects in named collections, and each document
+    has a key in its collection.
+
+    Attributes
+    ----------
+    collection : str
+        The collection that holds the document.
+    key : str
+        The document's key in the collection.
+    value : dict[str, JsonValue]
+        The document's value, a JSON object.
+    version : int
+        The document's version. Each write gives the document a higher version than any document of the session had
+        before, so the versions of a document are not consecutive. Pass it as ``if_version`` to write the document only
+        while it has this version.
+    created_at : datetime
+        When the document was created.
+    updated_at : datetime
+        When the document was last written.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    collection: StrictStr
+    key: StrictStr
+    value: dict[str, JsonValue]
+    version: Annotated[StrictInt, Field(ge=1)]
+    created_at: datetime
+    updated_at: datetime
+
+
+class StateDocumentPage(BaseModel):
+    """One page of the documents of a state collection, in key order.
+
+    Attributes
+    ----------
+    documents : list[StateDocument]
+        The documents of the page. A page holds at most ``limit`` documents and at most 1 MiB.
+    next_starting_after : str or None
+        Pass it as ``starting_after`` to get the next page. ``None`` on the last page.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    documents: list[StateDocument]
+    next_starting_after: StrictStr | None
 
 
 class StringToolResult(BaseModel):

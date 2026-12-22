@@ -45,6 +45,8 @@ curl -s "${HOST_URL}/openapi.json" | poetry run python -c 'import sys, json, yam
 #   - StepType.enum += ["control"] |= unique: server omits this value from the spec but returns it for some log-stream columns (sc-62628); unique deduplicates if the server spec is later fixed
 #   - IntegrationProvider.enum and LLMIntegration.enum += ["vegas_gateway"] |= unique, TaskType.enum += [7, 9, 12] |= unique: older servers still return these values, so dropping them breaks reads there
 #   - multipart/form-data binary fields: contentMediaType = "application/octet-stream" -> format = "binary"
+#   - Simulation session state operations get short operationIds, such as "put_simulation_session_document" (Windows filename length fix)
+#   - UserAnnotationQueueCollaborator.required -= ["assignable", "round_robin_eligible"]: older servers do not return them, so requiring them breaks annotation queue user reads there
 #
 # If you run into related issues with the auto-generate-api-client.sh script, add the openapi.yaml patches here.
 
@@ -63,6 +65,51 @@ poetry run python -m yq --in-place -Y '.components.schemas.api__schemas__project
 
 if [ $? -ne 0 ]; then
   echo "Failed to patch OpenAPI YAML"
+  exit 1
+fi
+
+# The generator names each endpoint module, and the models of inline request bodies, after the operationId. The full
+# operationIds of the session state routes make paths over 260 characters in a default Windows install, so shorten
+# them. A missing path would get a stub operation, so check that each operation exists first.
+STATE_OPERATIONS='
+  "/projects/{project_id}/scenarios/{scenario_id}/runs/{run_id}/sessions/{session_id}/state/collections/{collection}/documents" as $documents
+  | "\($documents)/{key}" as $document
+  | [
+      [$documents, "get", "list_simulation_session_documents"],
+      [$documents, "post", "create_simulation_session_document"],
+      [$document, "get", "get_simulation_session_document"],
+      [$document, "put", "put_simulation_session_document"],
+      [$document, "patch", "patch_simulation_session_document"],
+      [$document, "delete", "delete_simulation_session_document"]
+    ]'
+
+if ! poetry run python -m yq -e "$STATE_OPERATIONS"' as $operations | . as $spec
+  | [$operations[] | $spec.paths[.[0]][.[1]] | type == "object"] | all' "$HOME_DIR/openapi.yaml" > /dev/null; then
+  echo "OpenAPI spec is missing a simulation session state operation: update the operationId patch"
+  exit 1
+fi
+
+if ! poetry run python -m yq --in-place -Y "$STATE_OPERATIONS"' as $operations
+  | reduce $operations[] as $operation (.; .paths[$operation[0]][$operation[1]].operationId = $operation[2])' \
+  "$HOME_DIR/openapi.yaml"; then
+  echo "Failed to shorten the simulation session state operationIds"
+  exit 1
+fi
+
+# Older servers do not return these annotation queue user fields, so keep them optional. A renamed schema or field
+# would make the patch below do nothing, so check that they exist first.
+if ! poetry run python -m yq -e '
+  .components.schemas.UserAnnotationQueueCollaborator.properties | has("assignable") and has("round_robin_eligible")
+' "$HOME_DIR/openapi.yaml" > /dev/null; then
+  echo "OpenAPI spec is missing UserAnnotationQueueCollaborator.assignable or round_robin_eligible: update the patch"
+  exit 1
+fi
+
+if ! poetry run python -m yq --in-place -Y '
+  .components.schemas.UserAnnotationQueueCollaborator.required
+    |= map(select(. != "assignable" and . != "round_robin_eligible"))
+' "$HOME_DIR/openapi.yaml"; then
+  echo "Failed to make the UserAnnotationQueueCollaborator fields optional"
   exit 1
 fi
 

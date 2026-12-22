@@ -76,7 +76,8 @@ def _build_response(*, client: ApiClient, response: httpx.Response) -> Response[
 def sync_detailed(queue_id: str, user_id: str, *, client: ApiClient) -> Response[Any | HTTPValidationError]:
     """Remove Annotation Queue User
 
-     Remove a user's access to an annotation queue.
+     Remove a user's access to an annotation queue. For an annotator or owner, also delete their
+    assignments.
 
     Args:
         queue_id (str):
@@ -100,7 +101,8 @@ def sync_detailed(queue_id: str, user_id: str, *, client: ApiClient) -> Response
 def sync(queue_id: str, user_id: str, *, client: ApiClient) -> Optional[Any | HTTPValidationError]:
     """Remove Annotation Queue User
 
-     Remove a user's access to an annotation queue.
+     Remove a user's access to an annotation queue. For an annotator or owner, also delete their
+    assignments.
 
     Args:
         queue_id (str):
@@ -120,7 +122,8 @@ def sync(queue_id: str, user_id: str, *, client: ApiClient) -> Optional[Any | HT
 async def asyncio_detailed(queue_id: str, user_id: str, *, client: ApiClient) -> Response[Any | HTTPValidationError]:
     """Remove Annotation Queue User
 
-     Remove a user's access to an annotation queue.
+     Remove a user's access to an annotation queue. For an annotator or owner, also delete their
+    assignments.
 
     Args:
         queue_id (str):
@@ -144,7 +147,8 @@ async def asyncio_detailed(queue_id: str, user_id: str, *, client: ApiClient) ->
 async def asyncio(queue_id: str, user_id: str, *, client: ApiClient) -> Optional[Any | HTTPValidationError]:
     """Remove Annotation Queue User
 
-     Remove a user's access to an annotation queue.
+     Remove a user's access to an annotation queue. For an annotator or owner, also delete their
+    assignments.
 
     Args:
         queue_id (str):

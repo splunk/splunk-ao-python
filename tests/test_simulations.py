@@ -2,6 +2,8 @@ import asyncio
 import json
 import logging
 from collections.abc import Awaitable, Callable, Generator
+from datetime import UTC, datetime
+from enum import Enum
 from functools import partial
 from typing import Any
 from unittest.mock import MagicMock
@@ -27,6 +29,7 @@ from splunk_ao.exceptions import (
     ForbiddenError,
     InvalidResponseError,
     NotFoundError,
+    PreconditionFailedError,
     RateLimitError,
     ServerError,
     SplunkAOAPIError,
@@ -45,6 +48,8 @@ from splunk_ao.simulations import (
     SimulationRun,
     SimulationSession,
     StartedVia,
+    StateDocument,
+    StateDocumentPage,
     StringToolResult,
 )
 
@@ -69,6 +74,12 @@ TOOL_CALLS_URL = f"{SESSIONS_URL}/{SESSION_ID}/tool_calls"
 RUN_END_URL = f"{RUNS_URL}/{RUN_ID}/end"
 SESSION_END_URL = f"{SESSIONS_URL}/{SESSION_ID}/end"
 ENDED_AT = "2026-12-16T21:00:00Z"
+STATE_URL = f"{SESSIONS_URL}/{SESSION_ID}/state/collections"
+ORDERS_URL = f"{STATE_URL}/orders/documents"
+ORDER_URL = f"{ORDERS_URL}/order-1"
+CREATED_AT = "2026-12-16T20:00:00Z"
+UPDATED_AT = "2026-12-16T20:30:00Z"
+GENERATED_KEY = "4d5e6f70-8192-4a3b-b5c6-d7e8f90a1b07"
 
 RUN = SimulationRun(
     project_id=PROJECT_ID,
@@ -82,6 +93,15 @@ RUN = SimulationRun(
 )
 SESSION = SimulationSession(simulation_session_id=SESSION_ID, **RUN.model_dump(exclude={"actor_brief_count"}))
 TOOL_CALL = {"id": "call-1", "function": {"name": "lookup_order", "arguments": '{"id": 7}'}}
+VALUE = {"status": "open"}
+ORDER = StateDocument(
+    collection="orders",
+    key="order-1",
+    value=VALUE,
+    version=1,
+    created_at=datetime(2026, 12, 16, 20, 0, tzinfo=UTC),
+    updated_at=datetime(2026, 12, 16, 20, 30, tzinfo=UTC),
+)
 
 
 def _run_body(
@@ -129,6 +149,22 @@ def _error(status_code: int, error_code: int | None = None, detail: object = "Re
 
 def _sent_json(route: Any, index: int = -1) -> Any:
     return json.loads(route.calls[index].request.content)
+
+
+def _document_body(**changes: object) -> dict[str, Any]:
+    body: dict[str, Any] = {
+        "collection": "orders",
+        "key": "order-1",
+        "value": VALUE,
+        "version": 1,
+        "created_at": CREATED_AT,
+        "updated_at": UPDATED_AT,
+    }
+    return body | changes
+
+
+def _document_without(field: str) -> dict[str, Any]:
+    return {name: value for name, value in _document_body().items() if name != field}
 
 
 def _mock_names(respx_mock: MockRouter) -> Any:
@@ -253,6 +289,18 @@ START_SESSION_ERROR_CASES = [
         NotFoundError,
         "did not find a resource",
         id="brief-not-found-without-session",
+    ),
+    pytest.param(
+        partial(_error, 409, simulations._STATE_QUOTA_EXCEEDED),
+        ConflictError,
+        "initial_state is larger than the state quota of a session allows",
+        id="initial-state-over-quota",
+    ),
+    pytest.param(
+        partial(_error, 422, simulations._STATE_DOCUMENT_TOO_LARGE),
+        BadRequestError,
+        "A document of initial_state is larger than the size limit of a state document",
+        id="initial-state-document-too-large",
     ),
 ]
 
@@ -531,6 +579,290 @@ END_CALLS = [
 ASYNC_END_CALLS = [
     pytest.param(RUN_END_URL, partial(simulations.async_end_run, RUN), RUN_ID, id="async-end-run"),
     pytest.param(SESSION_END_URL, partial(simulations.async_end_session, SESSION), SESSION_ID, id="async-end-session"),
+]
+
+
+ORDER_ARGS = {"collection": "orders", "key": "order-1"}
+
+# Each case is the name of a state function, its HTTP method and URL, and its keyword arguments. The sync tests call
+# the function, and the async tests call its async_ variant.
+STATE_KEYED_CALLS = [
+    pytest.param("create_state_document", "POST", ORDERS_URL, {**ORDER_ARGS, "value": VALUE}, id="create"),
+    pytest.param("get_state_document", "GET", ORDER_URL, ORDER_ARGS, id="get"),
+    pytest.param("put_state_document", "PUT", ORDER_URL, {**ORDER_ARGS, "value": VALUE}, id="put"),
+    pytest.param("patch_state_document", "PATCH", ORDER_URL, {**ORDER_ARGS, "patch": VALUE}, id="patch"),
+    pytest.param("delete_state_document", "DELETE", ORDER_URL, ORDER_ARGS, id="delete"),
+]
+
+STATE_WRITE_CALLS = [
+    pytest.param("create_state_document", "POST", ORDERS_URL, {**ORDER_ARGS, "value": VALUE}, id="create"),
+    pytest.param("put_state_document", "PUT", ORDER_URL, {**ORDER_ARGS, "value": VALUE}, id="put"),
+    pytest.param("patch_state_document", "PATCH", ORDER_URL, {**ORDER_ARGS, "patch": VALUE}, id="patch"),
+]
+
+# The calls that change the state of a session.
+STATE_MUTATING_CALLS = [
+    *STATE_WRITE_CALLS,
+    pytest.param("delete_state_document", "DELETE", ORDER_URL, ORDER_ARGS, id="delete"),
+]
+
+# Each case adds the success status that the API documents for a state function that returns a document.
+STATE_DOCUMENT_CALLS = [
+    pytest.param("create_state_document", "POST", ORDERS_URL, {**ORDER_ARGS, "value": VALUE}, 201, id="create"),
+    pytest.param("get_state_document", "GET", ORDER_URL, ORDER_ARGS, 200, id="get"),
+    pytest.param("put_state_document", "PUT", ORDER_URL, {**ORDER_ARGS, "value": VALUE}, 201, id="put"),
+    pytest.param("patch_state_document", "PATCH", ORDER_URL, {**ORDER_ARGS, "patch": VALUE}, 200, id="patch"),
+]
+
+STATE_WRITES_WITHOUT_VERSION = [
+    pytest.param("put_state_document", "PUT", ORDER_URL, {**ORDER_ARGS, "value": VALUE}, 200, id="put"),
+    pytest.param("patch_state_document", "PATCH", ORDER_URL, {**ORDER_ARGS, "patch": VALUE}, 200, id="patch"),
+    pytest.param("delete_state_document", "DELETE", ORDER_URL, ORDER_ARGS, 204, id="delete"),
+]
+
+# Each case adds a success status that the API does not document for the call, and a regex for the error text.
+UNEXPECTED_STATE_SUCCESS = [
+    pytest.param(
+        "create_state_document", "POST", ORDERS_URL, {**ORDER_ARGS, "value": VALUE}, 200, "HTTP 201 only", id="create"
+    ),
+    pytest.param("get_state_document", "GET", ORDER_URL, ORDER_ARGS, 201, "HTTP 200 only", id="get"),
+    pytest.param(
+        "put_state_document", "PUT", ORDER_URL, {**ORDER_ARGS, "value": VALUE}, 202, "HTTP 200 or 201 only", id="put"
+    ),
+    pytest.param("delete_state_document", "DELETE", ORDER_URL, ORDER_ARGS, 200, "HTTP 204 only", id="delete"),
+    pytest.param("list_state_documents", "GET", ORDERS_URL, {"collection": "orders"}, 204, "HTTP 200 only", id="list"),
+]
+
+STATE_ERROR_CASES = [
+    pytest.param(
+        partial(_error, 404, simulations._STATE_DOCUMENT_NOT_FOUND),
+        NotFoundError,
+        f'State document "order-1" was not found in collection "orders" of simulation session {SESSION_ID}',
+        id="document-not-found",
+    ),
+    pytest.param(
+        partial(_error, 404, simulations._SESSION_NOT_FOUND),
+        NotFoundError,
+        f"Simulation session {SESSION_ID} was not found in run {RUN_ID}",
+        id="session-not-found-without-retry",
+    ),
+    pytest.param(
+        partial(_error, 404, simulations._RUN_NOT_FOUND),
+        NotFoundError,
+        f"Simulation run {RUN_ID} was not found",
+        id="run-not-found",
+    ),
+    pytest.param(
+        partial(_error, 412),
+        PreconditionFailedError,
+        'State document "order-1" in collection "orders" does not have the version that if_version names',
+        id="version-mismatch",
+    ),
+    pytest.param(partial(_error, 403), ForbiddenError, "create simulation runs", id="forbidden"),
+    pytest.param(
+        partial(_error, 503), ServerError, r"failed to process the request to \S+/documents", id="server-error"
+    ),
+]
+
+STATE_WRITE_ERROR_CASES = [
+    pytest.param(
+        partial(_error, 409, simulations._STATE_QUOTA_EXCEEDED),
+        ConflictError,
+        f"would put the state of simulation session {SESSION_ID} over its quota",
+        id="quota-exceeded",
+    ),
+    pytest.param(
+        partial(_error, 413),
+        BadRequestError,
+        r"request body to \S+ is larger than the API accepts",
+        id="body-too-large",
+    ),
+    pytest.param(
+        partial(_error, 422, simulations._STATE_DOCUMENT_TOO_LARGE),
+        BadRequestError,
+        'State document "order-1" in collection "orders" would be larger than the size limit',
+        id="document-too-large",
+    ),
+    pytest.param(
+        partial(_error, 422), BadRequestError, "must not hold a number outside the 64-bit integer range", id="rejected"
+    ),
+]
+
+# Each case is a document body for a document that the request does not name, and a regex for the error text.
+OTHER_DOCUMENT_RESPONSES = [
+    pytest.param(_document_body(collection="other"), "the document is in another collection", id="other-collection"),
+    pytest.param(_document_body(key="order-2"), "the document has another key", id="other-key"),
+]
+
+# Each case is a document body that breaks the contract of a get, and a regex for the error text.
+STATE_DOCUMENT_CONTRACT_VIOLATIONS = [
+    *OTHER_DOCUMENT_RESPONSES,
+    pytest.param(_document_body(version=0), "version: greater_than_equal", id="version-zero"),
+    pytest.param(_document_body(version="1"), "version: int_type", id="version-as-string"),
+    pytest.param(_document_body(value=[1]), "value: dict_type", id="value-not-object"),
+    pytest.param(_document_without("updated_at"), "updated_at: missing", id="missing-updated-at"),
+]
+
+# Each case is a page body that breaks the contract of a list, and a regex for the error text.
+STATE_PAGE_CONTRACT_VIOLATIONS = [
+    pytest.param(
+        {"documents": [_document_body(collection="other")], "next_starting_after": None},
+        "the document is in another collection",
+        id="other-collection",
+    ),
+    pytest.param(
+        {"documents": [_document_body(key="a/b")], "next_starting_after": None},
+        "the document key is not a valid key",
+        id="invalid-key",
+    ),
+    pytest.param(
+        {"documents": [], "next_starting_after": ".."}, "next_starting_after is not a valid key", id="invalid-cursor"
+    ),
+    pytest.param({"documents": None, "next_starting_after": None}, "documents: list_type", id="null-documents"),
+]
+
+
+def _nested(depth: int) -> dict[str, Any]:
+    """Return an object nested ``depth`` levels deep. The object itself is level 1."""
+    value: dict[str, Any] = {}
+    for _ in range(depth - 1):
+        value = {"x": value}
+    return value
+
+
+def _circular() -> dict[str, Any]:
+    value: dict[str, Any] = {}
+    value["self"] = value
+    return value
+
+
+# Members of a plain (str, Enum) or (int, Enum) format as their own names, not as their values.
+class _Collection(str, Enum):  # noqa: UP042 - the test needs a plain (str, Enum)
+    ORDERS = "orders"
+
+
+class _Key(str, Enum):  # noqa: UP042 - the test needs a plain (str, Enum)
+    ORDER_1 = "order-1"
+
+
+class _Number(int, Enum):
+    THREE = 3
+
+
+# Each case is the name of a state function, keyword arguments with one invalid value, and a regex for the error text.
+INVALID_STATE_ARGUMENTS = [
+    pytest.param(
+        "put_state_document",
+        {"collection": "c", "key": "k", "value": {"m": {1: "a", "1": "b"}}},
+        "value must have str keys only, at every level",
+        id="nested-int-key",
+    ),
+    pytest.param(
+        "patch_state_document",
+        {"collection": "c", "key": "k", "patch": {"m": [{"ok": 1}, {2: "b"}]}},
+        "patch must have str keys only, at every level",
+        id="int-key-in-a-list",
+    ),
+    pytest.param(
+        "create_state_document",
+        {"collection": "c", "value": _nested(65)},
+        "value must not have objects or arrays nested deeper than 64 levels",
+        id="depth-65",
+    ),
+    pytest.param(
+        "put_state_document",
+        {"collection": "c", "key": "k", "value": _nested(50_000)},
+        "nested deeper than 64 levels",
+        id="depth-50000",
+    ),
+    pytest.param(
+        "put_state_document",
+        {"collection": "c", "key": "k", "value": _circular()},
+        "nested deeper than 64 levels",
+        id="circular",
+    ),
+    pytest.param("get_state_document", {"collection": "", "key": "k"}, "collection must have 1 to 128", id="empty"),
+    pytest.param(
+        "get_state_document", {"collection": "c" * 129, "key": "k"}, "collection must have 1 to 128", id="long"
+    ),
+    pytest.param("get_state_document", {"collection": "a/b", "key": "k"}, "collection must have", id="slash"),
+    pytest.param(
+        "get_state_document", {"collection": "..", "key": "k"}, 'must not be "." or ".."', id="collection-dot-segment"
+    ),
+    pytest.param("get_state_document", {"collection": 3, "key": "k"}, "collection must be a str", id="collection-type"),
+    pytest.param("get_state_document", {"collection": "c", "key": "."}, r'key must have .*"\."', id="key-dot-segment"),
+    pytest.param("get_state_document", {"collection": "c", "key": "k" * 257}, "key must have 1 to 256", id="long-key"),
+    pytest.param("delete_state_document", {"collection": "c", "key": "a b"}, "key must have 1 to 256", id="key-space"),
+    pytest.param(
+        "create_state_document", {"collection": "c", "value": [1]}, "value must be a mapping", id="value-type"
+    ),
+    pytest.param(
+        "create_state_document", {"collection": "c", "value": {1: "x"}}, "value must have str keys", id="value-key"
+    ),
+    pytest.param(
+        "create_state_document", {"collection": "c", "value": {}, "key": ""}, "key must have 1 to 256", id="empty-key"
+    ),
+    pytest.param(
+        "put_state_document",
+        {"collection": "c", "key": "k", "value": {"x": float("inf")}},
+        "value must be JSON-serializable",
+        id="infinite-number",
+    ),
+    pytest.param(
+        "put_state_document",
+        {"collection": "c", "key": "k", "value": {"x": "\ud800"}},
+        "value must be JSON-serializable",
+        id="lone-surrogate",
+    ),
+    pytest.param(
+        "patch_state_document",
+        {"collection": "c", "key": "k", "patch": {"x": object()}},
+        "patch must be JSON-serializable",
+        id="patch-not-json",
+    ),
+    pytest.param(
+        "patch_state_document",
+        {"collection": "c", "key": "k", "patch": {}, "if_version": 0},
+        "if_version must be from 1 to",
+        id="version-zero",
+    ),
+    pytest.param(
+        "put_state_document",
+        {"collection": "c", "key": "k", "value": {}, "if_version": 2**63},
+        "if_version must be from 1 to",
+        id="version-too-large",
+    ),
+    pytest.param(
+        "delete_state_document",
+        {"collection": "c", "key": "k", "if_version": True},
+        "if_version must be an int",
+        id="version-bool",
+    ),
+    pytest.param("list_state_documents", {"collection": "c", "limit": 0}, "limit must be from 1 to 1000", id="limit-0"),
+    pytest.param(
+        "list_state_documents", {"collection": "c", "limit": 1001}, "limit must be from 1 to 1000", id="limit-1001"
+    ),
+    pytest.param("list_state_documents", {"collection": "c", "limit": "5"}, "limit must be an int", id="limit-type"),
+    pytest.param(
+        "list_state_documents", {"collection": "c", "starting_after": ".."}, "starting_after must have", id="cursor"
+    ),
+]
+
+# Each case is an invalid initial_state and a regex for the error text.
+INVALID_INITIAL_STATES = [
+    pytest.param([("orders", {})], "initial_state must be a mapping of collection names", id="not-a-mapping"),
+    pytest.param({"a/b": {}}, "each collection name of initial_state must have 1 to 128", id="collection-name"),
+    pytest.param({"orders": [1]}, r"initial_state\['orders'\] must be a mapping of keys", id="documents-type"),
+    pytest.param({"orders": {"..": {}}}, r"each key of initial_state\['orders'\] must have", id="key"),
+    pytest.param({"orders": {"o": [1]}}, r"initial_state\['orders'\]\['o'\] must be a mapping", id="value-type"),
+    pytest.param({"orders": {"o": {"x": float("nan")}}}, "JSON-serializable", id="nan"),
+    pytest.param({f"c{i}": {} for i in range(10_001)}, "at most 10000 collections", id="too-many-collections"),
+    pytest.param({"orders": {f"k{i}": {} for i in range(10_001)}}, "at most 10000 documents", id="too-many-documents"),
+    pytest.param(
+        {"a": {f"k{i}": {} for i in range(5_001)}, "b": {f"k{i}": {} for i in range(5_000)}},
+        "at most 10000 documents in all collections",
+        id="too-many-documents-in-all-collections",
+    ),
 ]
 
 
@@ -1640,6 +1972,16 @@ class TestSimulateToolCall:
         with pytest.raises(ConflictError, match=f"Simulation session {SESSION_ID} has ended. Start a new session."):
             simulations.simulate_tool_call(SESSION, tool_name="ping")
 
+    def test_state_too_large_for_a_tool_call_raises_bad_request(self, respx_mock: MockRouter) -> None:
+        # Given: a session whose state is too large for the simulated tool
+        respx_mock.post(TOOL_CALLS_URL).mock(return_value=_error(422, simulations._STATE_TOO_LARGE_FOR_TOOL_CALL))
+
+        # When / Then: the error names the session and the fix
+        with pytest.raises(
+            BadRequestError, match=f"state of simulation session {SESSION_ID} is too large for a simulated tool call"
+        ):
+            simulations.simulate_tool_call(SESSION, tool_name="ping")
+
 
 class TestEnd:
     @pytest.mark.parametrize(("url", "call", "ended_id"), END_CALLS)
@@ -2135,6 +2477,619 @@ class TestAsync:
         with pytest.raises(ValueError, match="session must be a SimulationSession"):
             await simulations.async_end_session(RUN)  # type: ignore[arg-type]
         assert len(respx_mock.calls) == sent_before
+
+
+class TestState:
+    @pytest.mark.parametrize(("name", "method", "url", "kwargs", "status"), STATE_DOCUMENT_CALLS)
+    def test_document_call_returns_the_document(
+        self, respx_mock: MockRouter, name: str, method: str, url: str, kwargs: dict[str, Any], status: int
+    ) -> None:
+        # Given: the API returns the document, with a field that a newer API adds
+        route = respx_mock.route(method=method, url=url).mock(
+            return_value=httpx.Response(status, json=_document_body(added=1))
+        )
+
+        # When: the state function is called
+        document = getattr(simulations, name)(SESSION, **kwargs)
+
+        # Then: the SDK sent one request and returns the public model
+        assert route.call_count == 1
+        assert document == ORDER
+        assert type(document) is StateDocument
+
+    def test_public_state_models_are_frozen_and_forbid_extra_fields(self) -> None:
+        # Given: a state document
+        # When / Then: the public models reject extra fields and changes
+        with pytest.raises(ValidationError):
+            StateDocument(**ORDER.model_dump(), added=1)  # type: ignore[call-arg]
+        with pytest.raises(ValidationError):
+            ORDER.version = 2
+        with pytest.raises(ValidationError):
+            StateDocumentPage(documents=[], next_starting_after=None, added=1)  # type: ignore[call-arg]
+
+    def test_create_sends_the_value_and_an_optional_key(self, respx_mock: MockRouter) -> None:
+        # Given: the API creates a document with the given key, then one with a generated key
+        route = respx_mock.post(ORDERS_URL).mock(
+            side_effect=[
+                httpx.Response(201, json=_document_body()),
+                httpx.Response(201, json=_document_body(key=GENERATED_KEY)),
+            ]
+        )
+
+        # When: one document is created with a key and one without
+        simulations.create_state_document(SESSION, collection="orders", value=VALUE, key="order-1")
+        generated = simulations.create_state_document(SESSION, collection="orders", value=VALUE)
+
+        # Then: the request holds the key only when it is given, and the generated key is returned
+        assert _sent_json(route, 0) == {"value": VALUE, "key": "order-1"}
+        assert _sent_json(route, 1) == {"value": VALUE}
+        assert generated.key == GENERATED_KEY
+
+    @pytest.mark.parametrize("status", [200, 201], ids=["replaced", "created"])
+    def test_put_sends_the_value_and_if_match(self, respx_mock: MockRouter, status: int) -> None:
+        # Given: the API replaces or creates the document
+        route = respx_mock.put(ORDER_URL).mock(return_value=httpx.Response(status, json=_document_body(version=4)))
+
+        # When: the document is put with an expected version
+        document = simulations.put_state_document(
+            SESSION, collection="orders", key="order-1", value={"status": "open", "items": [1, 2]}, if_version=3
+        )
+
+        # Then: the body is the value itself, and If-Match holds the version as an ETag
+        request = route.calls.last.request
+        assert json.loads(request.content) == {"status": "open", "items": [1, 2]}
+        assert request.headers["If-Match"] == '"3"'
+        assert document.version == 4
+
+    def test_patch_sends_a_merge_patch(self, respx_mock: MockRouter) -> None:
+        # Given: the API applies the patch
+        route = respx_mock.patch(ORDER_URL).mock(return_value=httpx.Response(200, json=_document_body(version=2)))
+
+        # When: a patch deletes one member and merges another
+        simulations.patch_state_document(
+            SESSION, collection="orders", key="order-1", patch={"status": None, "note": {"by": "agent"}}, if_version=1
+        )
+
+        # Then: the request is a JSON Merge Patch that keeps the null member
+        request = route.calls.last.request
+        assert request.headers["Content-Type"] == "application/merge-patch+json"
+        assert json.loads(request.content) == {"status": None, "note": {"by": "agent"}}
+        assert request.headers["If-Match"] == '"1"'
+
+    def test_delete_sends_if_match_without_a_body(self, respx_mock: MockRouter) -> None:
+        # Given: the API deletes the document
+        route = respx_mock.delete(ORDER_URL).mock(return_value=httpx.Response(204))
+
+        # When: the document is deleted with an expected version
+        simulations.delete_state_document(SESSION, collection="orders", key="order-1", if_version=2)
+
+        # Then: the request holds the version and has no body
+        request = route.calls.last.request
+        assert request.headers["If-Match"] == '"2"'
+        assert request.content == b""
+
+    @pytest.mark.parametrize(("name", "method", "url", "kwargs", "status"), STATE_WRITES_WITHOUT_VERSION)
+    def test_writes_without_if_version_send_no_if_match(
+        self, respx_mock: MockRouter, name: str, method: str, url: str, kwargs: dict[str, Any], status: int
+    ) -> None:
+        # Given: the API accepts the write
+        route = respx_mock.route(method=method, url=url).mock(
+            return_value=httpx.Response(status, json=_document_body())
+        )
+
+        # When: the write has no expected version
+        getattr(simulations, name)(SESSION, **kwargs)
+
+        # Then: the last write wins, because the request has no If-Match header
+        assert "If-Match" not in route.calls.last.request.headers
+
+    def test_list_sends_paging_parameters(self, respx_mock: MockRouter) -> None:
+        # Given: a page of two documents with a next page
+        route = respx_mock.get(ORDERS_URL).mock(
+            return_value=httpx.Response(
+                200,
+                json={"documents": [_document_body(), _document_body(key="order-2")], "next_starting_after": "order-2"},
+            )
+        )
+
+        # When: one page is listed after a key
+        page = simulations.list_state_documents(SESSION, collection="orders", limit=2, starting_after="order-0")
+
+        # Then: the query holds the paging parameters, and the page holds the documents and the next cursor
+        assert dict(route.calls.last.request.url.params) == {"limit": "2", "starting_after": "order-0"}
+        assert type(page) is StateDocumentPage
+        assert [document.key for document in page.documents] == ["order-1", "order-2"]
+        assert page.documents[0] == ORDER
+        assert page.next_starting_after == "order-2"
+
+    def test_list_without_paging_arguments_sends_no_query(self, respx_mock: MockRouter) -> None:
+        # Given: an empty collection
+        route = respx_mock.get(ORDERS_URL).mock(
+            return_value=httpx.Response(200, json={"documents": [], "next_starting_after": None})
+        )
+
+        # When: the first page is listed with the defaults
+        page = simulations.list_state_documents(SESSION, collection="orders")
+
+        # Then: the API applies its own defaults, and the page is empty
+        assert route.calls.last.request.url.query == b""
+        assert page == StateDocumentPage(documents=[], next_starting_after=None)
+
+    @pytest.mark.parametrize(("make_response", "error", "match"), STATE_ERROR_CASES)
+    @pytest.mark.parametrize(("name", "method", "url", "kwargs"), STATE_KEYED_CALLS)
+    def test_state_errors(
+        self,
+        respx_mock: MockRouter,
+        name: str,
+        method: str,
+        url: str,
+        kwargs: dict[str, Any],
+        make_response: ResponseFactory,
+        error: type[Exception],
+        match: str,
+    ) -> None:
+        # Given: a state request that fails
+        route = respx_mock.route(method=method, url=url).mock(return_value=make_response())
+
+        # When / Then: the error is specific, and the SDK does not retry
+        with pytest.raises(error, match=match):
+            getattr(simulations, name)(SESSION, **kwargs)
+        assert route.call_count == 1
+
+    @pytest.mark.parametrize(("make_response", "error", "match"), STATE_WRITE_ERROR_CASES)
+    @pytest.mark.parametrize(("name", "method", "url", "kwargs"), STATE_WRITE_CALLS)
+    def test_state_write_errors(
+        self,
+        respx_mock: MockRouter,
+        name: str,
+        method: str,
+        url: str,
+        kwargs: dict[str, Any],
+        make_response: ResponseFactory,
+        error: type[Exception],
+        match: str,
+    ) -> None:
+        # Given: a state write that fails
+        respx_mock.route(method=method, url=url).mock(return_value=make_response())
+
+        # When / Then: the error is specific
+        with pytest.raises(error, match=match):
+            getattr(simulations, name)(SESSION, **kwargs)
+
+    @pytest.mark.parametrize(("name", "method", "url", "kwargs"), STATE_MUTATING_CALLS)
+    def test_ended_session_raises_conflict(
+        self, respx_mock: MockRouter, name: str, method: str, url: str, kwargs: dict[str, Any]
+    ) -> None:
+        # Given: a session that has ended
+        route = respx_mock.route(method=method, url=url).mock(return_value=_error(409, simulations._SESSION_ENDED))
+
+        # When / Then: each change to the state names the ended session, and the SDK does not retry
+        with pytest.raises(ConflictError, match=f"Simulation session {SESSION_ID} has ended. Start a new session."):
+            getattr(simulations, name)(SESSION, **kwargs)
+        assert route.call_count == 1
+
+    @pytest.mark.parametrize(("body", "match"), OTHER_DOCUMENT_RESPONSES)
+    @pytest.mark.parametrize(("name", "method", "url", "kwargs", "status"), STATE_DOCUMENT_CALLS)
+    def test_response_for_another_document_is_rejected(
+        self,
+        respx_mock: MockRouter,
+        name: str,
+        method: str,
+        url: str,
+        kwargs: dict[str, Any],
+        status: int,
+        body: dict[str, Any],
+        match: str,
+    ) -> None:
+        # Given: the API returns a document that the request does not name
+        respx_mock.route(method=method, url=url).mock(return_value=httpx.Response(status, json=body))
+
+        # When / Then: the response is rejected
+        with pytest.raises(InvalidResponseError, match=match):
+            getattr(simulations, name)(SESSION, **kwargs)
+
+    def test_state_calls_use_o11y_prefix_and_token(
+        self, respx_mock: MockRouter, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        # Given: an O11y Cloud API client
+        host = "https://api.lab0.observability.splunkcloud.com"
+        client = O11yApiClient(host=host, o11y_token=SecretStr("tok"), jwt_token=SecretStr(""))
+        monkeypatch.setattr(simulations, "_api_client", lambda: client)
+        route = respx_mock.get(
+            f"{host}/ao/api/projects/{PROJECT_ID}/scenarios/{SCENARIO_ID}/runs/{RUN_ID}/sessions/{SESSION_ID}"
+            "/state/collections/orders/documents/order-1"
+        ).mock(return_value=httpx.Response(200, json=_document_body()))
+
+        # When: a document is read
+        document = simulations.get_state_document(SESSION, collection="orders", key="order-1")
+
+        # Then: the request uses the O11y path prefix and token header
+        assert route.call_count == 1
+        assert route.calls.last.request.headers["X-SF-Token"] == "tok"
+        assert document == ORDER
+
+    def test_enum_arguments_send_their_values(self, respx_mock: MockRouter) -> None:
+        # Given: names and numbers that are members of a plain str or int enum
+        put = respx_mock.put(ORDER_URL).mock(return_value=httpx.Response(200, json=_document_body()))
+        listed = respx_mock.get(ORDERS_URL).mock(
+            return_value=httpx.Response(200, json={"documents": [], "next_starting_after": None})
+        )
+
+        # When: a document is put and a page is listed with the members
+        simulations.put_state_document(
+            SESSION, collection=_Collection.ORDERS, key=_Key.ORDER_1, value=VALUE, if_version=_Number.THREE
+        )
+        simulations.list_state_documents(
+            SESSION, collection=_Collection.ORDERS, limit=_Number.THREE, starting_after=_Key.ORDER_1
+        )
+
+        # Then: the path, If-Match and query hold the values, not the member names
+        assert put.call_count == 1
+        assert put.calls.last.request.headers["If-Match"] == '"3"'
+        assert dict(listed.calls.last.request.url.params) == {"limit": "3", "starting_after": "order-1"}
+
+    def test_value_at_the_depth_limit_is_sent(self, respx_mock: MockRouter) -> None:
+        # Given: a value nested 64 levels deep, the limit of the API
+        value = _nested(64)
+        route = respx_mock.put(ORDER_URL).mock(return_value=httpx.Response(200, json=_document_body()))
+
+        # When: the document is put
+        simulations.put_state_document(SESSION, collection="orders", key="order-1", value=value)
+
+        # Then: the SDK sends the value unchanged
+        assert _sent_json(route) == value
+
+    def test_create_with_a_taken_key_raises_conflict(self, respx_mock: MockRouter) -> None:
+        # Given: a collection that has a document with the key
+        respx_mock.post(ORDERS_URL).mock(return_value=_error(409, simulations._STATE_DOCUMENT_EXISTS))
+
+        # When / Then: the error names the collection, the session and the key
+        with pytest.raises(
+            ConflictError,
+            match=f'Collection "orders" of simulation session {SESSION_ID} already has a state document with key '
+            '"order-1"',
+        ):
+            simulations.create_state_document(SESSION, collection="orders", key="order-1", value=VALUE)
+
+    def test_too_large_new_document_is_named_by_its_collection(self, respx_mock: MockRouter) -> None:
+        # Given: a new document without a key that is too large
+        respx_mock.post(ORDERS_URL).mock(return_value=_error(422, simulations._STATE_DOCUMENT_TOO_LARGE))
+
+        # When / Then: the error names the collection
+        with pytest.raises(BadRequestError, match='The new state document in collection "orders" would be larger'):
+            simulations.create_state_document(SESSION, collection="orders", value=VALUE)
+
+    def test_rejected_read_does_not_name_the_value_limits(self, respx_mock: MockRouter) -> None:
+        # Given: a read that the API rejects
+        respx_mock.get(ORDER_URL).mock(return_value=_error(422))
+
+        # When / Then: the error is generic, because a read sends no value
+        with pytest.raises(BadRequestError, match=r"rejected the request to \S+/documents/\{key\}\. \(HTTP 422\)$"):
+            simulations.get_state_document(SESSION, collection="orders", key="order-1")
+
+    @pytest.mark.parametrize(("name", "method", "url", "kwargs", "status", "match"), UNEXPECTED_STATE_SUCCESS)
+    def test_undocumented_success_status_is_rejected(
+        self, respx_mock: MockRouter, name: str, method: str, url: str, kwargs: dict[str, Any], status: int, match: str
+    ) -> None:
+        # Given: a success status that the API does not document for the call
+        respx_mock.route(method=method, url=url).mock(return_value=httpx.Response(status, json=_document_body()))
+
+        # When / Then: the response is rejected
+        with pytest.raises(InvalidResponseError, match=match):
+            getattr(simulations, name)(SESSION, **kwargs)
+
+    @pytest.mark.parametrize(("body", "match"), STATE_DOCUMENT_CONTRACT_VIOLATIONS)
+    def test_document_contract_violations(self, respx_mock: MockRouter, body: dict[str, Any], match: str) -> None:
+        # Given: a document that breaks the contract
+        respx_mock.get(ORDER_URL).mock(return_value=httpx.Response(200, json=body))
+
+        # When / Then: the response is rejected
+        with pytest.raises(InvalidResponseError, match=match):
+            simulations.get_state_document(SESSION, collection="orders", key="order-1")
+
+    @pytest.mark.parametrize(("body", "match"), STATE_PAGE_CONTRACT_VIOLATIONS)
+    def test_page_contract_violations(self, respx_mock: MockRouter, body: dict[str, Any], match: str) -> None:
+        # Given: a page that breaks the contract
+        respx_mock.get(ORDERS_URL).mock(return_value=httpx.Response(200, json=body))
+
+        # When / Then: the response is rejected
+        with pytest.raises(InvalidResponseError, match=match):
+            simulations.list_state_documents(SESSION, collection="orders")
+
+    @pytest.mark.parametrize(("name", "kwargs", "match"), INVALID_STATE_ARGUMENTS)
+    def test_invalid_arguments_fail_before_any_request(
+        self, respx_mock: MockRouter, name: str, kwargs: dict[str, Any], match: str
+    ) -> None:
+        # Given: the requests sent so far
+        sent_before = len(respx_mock.calls)
+
+        # When / Then: an invalid argument raises ValueError, without a request
+        with pytest.raises(ValueError, match=match):
+            getattr(simulations, name)(SESSION, **kwargs)
+        assert len(respx_mock.calls) == sent_before
+
+    def test_state_calls_reject_a_wrong_session(self, respx_mock: MockRouter) -> None:
+        # Given: a run in place of a session, and a session with a version 1 project ID
+        sent_before = len(respx_mock.calls)
+        stale = SESSION.model_copy(update={"project_id": uuid1()})
+
+        # When / Then: both fail locally, without a request
+        with pytest.raises(ValueError, match="session must be a SimulationSession"):
+            simulations.get_state_document(RUN, collection="orders", key="order-1")  # type: ignore[arg-type]
+        with pytest.raises(ValueError, match=r"session\.project_id must be a version 4 UUID"):
+            simulations.list_state_documents(stale, collection="orders")
+        assert len(respx_mock.calls) == sent_before
+
+    def test_start_session_sends_initial_state(self, respx_mock: MockRouter) -> None:
+        # Given: a running simulation run
+        route = respx_mock.post(SESSIONS_URL).mock(
+            return_value=httpx.Response(200, json={"simulation_session_id": str(SESSION_ID)})
+        )
+        state = {"orders": {"order-1": {"status": "open", "total": 12.5, "items": [{"sku": "A1"}]}}}
+
+        # When: a session starts with an initial state
+        session = simulations.start_session(RUN, initial_state=state)
+
+        # Then: the request holds the state, and the session is the usual one
+        assert _sent_json(route) == {"initial_state": state}
+        assert session == SESSION
+
+    def test_start_session_sends_enum_names_as_their_values(self, respx_mock: MockRouter) -> None:
+        # Given: a running simulation run, and an initial state whose names are members of a plain str enum
+        route = respx_mock.post(SESSIONS_URL).mock(
+            return_value=httpx.Response(200, json={"simulation_session_id": str(SESSION_ID)})
+        )
+        state: dict[str, dict[str, dict[str, Any]]] = {_Collection.ORDERS: {_Key.ORDER_1: VALUE}}
+
+        # When: a session starts with the initial state
+        simulations.start_session(RUN, initial_state=state)
+
+        # Then: the request holds the values of the members
+        assert _sent_json(route) == {"initial_state": {"orders": {"order-1": VALUE}}}
+
+    def test_start_session_without_initial_state_sends_no_body(self, respx_mock: MockRouter) -> None:
+        # Given: a running simulation run
+        route = respx_mock.post(SESSIONS_URL).mock(
+            return_value=httpx.Response(200, json={"simulation_session_id": str(SESSION_ID)})
+        )
+
+        # When: a session starts without an initial state
+        simulations.start_session(RUN)
+
+        # Then: the request has no body
+        assert route.calls.last.request.content == b""
+
+    @pytest.mark.parametrize(("initial_state", "match"), INVALID_INITIAL_STATES)
+    def test_invalid_initial_state_fails_before_any_request(
+        self, respx_mock: MockRouter, initial_state: Any, match: str
+    ) -> None:
+        # Given: the requests sent so far
+        sent_before = len(respx_mock.calls)
+
+        # When / Then: an invalid initial state raises ValueError, without a request
+        with pytest.raises(ValueError, match=match):
+            simulations.start_session(RUN, initial_state=initial_state)
+        assert len(respx_mock.calls) == sent_before
+
+    def test_rejected_initial_state_names_the_value_limits(self, respx_mock: MockRouter) -> None:
+        # Given: an initial state that the API rejects
+        respx_mock.post(SESSIONS_URL).mock(return_value=_error(422))
+
+        # When / Then: the error names the values that the API cannot store
+        with pytest.raises(BadRequestError, match="must not hold a number outside the 64-bit integer range"):
+            simulations.start_session(RUN, initial_state={"orders": {"order-1": {"total": 2**64}}})
+
+    def test_precondition_failed_error_is_public(self) -> None:
+        # Given: the root package
+        import splunk_ao
+
+        # When / Then: the 412 error is exported, and it is not a conflict
+        assert splunk_ao.PreconditionFailedError is PreconditionFailedError
+        assert issubclass(PreconditionFailedError, SplunkAOAPIError)
+        assert not issubclass(PreconditionFailedError, ConflictError)
+
+
+class TestAsyncState:
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(("name", "method", "url", "kwargs", "status"), STATE_DOCUMENT_CALLS)
+    async def test_async_document_call_returns_the_document(
+        self, respx_mock: MockRouter, name: str, method: str, url: str, kwargs: dict[str, Any], status: int
+    ) -> None:
+        # Given: the API returns the document
+        route = respx_mock.route(method=method, url=url).mock(
+            return_value=httpx.Response(status, json=_document_body())
+        )
+
+        # When: the async state function is called
+        document = await getattr(simulations, f"async_{name}")(SESSION, **kwargs)
+
+        # Then: the SDK sent one request and returns the public model
+        assert route.call_count == 1
+        assert document == ORDER
+
+    @pytest.mark.asyncio
+    async def test_async_put_patch_and_delete_send_if_match(self, respx_mock: MockRouter) -> None:
+        # Given: the API accepts each write
+        put = respx_mock.put(ORDER_URL).mock(return_value=httpx.Response(200, json=_document_body(version=2)))
+        patch = respx_mock.patch(ORDER_URL).mock(return_value=httpx.Response(200, json=_document_body(version=3)))
+        delete = respx_mock.delete(ORDER_URL).mock(return_value=httpx.Response(204))
+
+        # When: each write has an expected version
+        await simulations.async_put_state_document(SESSION, **ORDER_ARGS, value=VALUE, if_version=1)
+        await simulations.async_patch_state_document(SESSION, **ORDER_ARGS, patch={"status": None}, if_version=2)
+        await simulations.async_delete_state_document(SESSION, **ORDER_ARGS, if_version=3)
+
+        # Then: each request holds its version, and the patch is a merge patch
+        assert put.calls.last.request.headers["If-Match"] == '"1"'
+        assert patch.calls.last.request.headers["If-Match"] == '"2"'
+        assert patch.calls.last.request.headers["Content-Type"] == "application/merge-patch+json"
+        assert json.loads(patch.calls.last.request.content) == {"status": None}
+        assert delete.calls.last.request.headers["If-Match"] == '"3"'
+
+    @pytest.mark.asyncio
+    async def test_async_list_sends_paging_parameters(self, respx_mock: MockRouter) -> None:
+        # Given: a last page of one document
+        route = respx_mock.get(ORDERS_URL).mock(
+            return_value=httpx.Response(200, json={"documents": [_document_body()], "next_starting_after": None})
+        )
+
+        # When: one page is listed
+        page = await simulations.async_list_state_documents(SESSION, collection="orders", limit=1000)
+
+        # Then: the query holds the limit, and the page is the last one
+        assert dict(route.calls.last.request.url.params) == {"limit": "1000"}
+        assert page == StateDocumentPage(documents=[ORDER], next_starting_after=None)
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(("make_response", "error", "match"), STATE_ERROR_CASES)
+    @pytest.mark.parametrize(("name", "method", "url", "kwargs"), STATE_KEYED_CALLS)
+    async def test_async_state_errors(
+        self,
+        respx_mock: MockRouter,
+        name: str,
+        method: str,
+        url: str,
+        kwargs: dict[str, Any],
+        make_response: ResponseFactory,
+        error: type[Exception],
+        match: str,
+    ) -> None:
+        # Given: a state request that fails
+        route = respx_mock.route(method=method, url=url).mock(return_value=make_response())
+
+        # When / Then: the error is specific, and the SDK does not retry
+        with pytest.raises(error, match=match):
+            await getattr(simulations, f"async_{name}")(SESSION, **kwargs)
+        assert route.call_count == 1
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(("make_response", "error", "match"), STATE_WRITE_ERROR_CASES)
+    @pytest.mark.parametrize(("name", "method", "url", "kwargs"), STATE_WRITE_CALLS)
+    async def test_async_state_write_errors(
+        self,
+        respx_mock: MockRouter,
+        name: str,
+        method: str,
+        url: str,
+        kwargs: dict[str, Any],
+        make_response: ResponseFactory,
+        error: type[Exception],
+        match: str,
+    ) -> None:
+        # Given: a state write that fails
+        respx_mock.route(method=method, url=url).mock(return_value=make_response())
+
+        # When / Then: the error is specific
+        with pytest.raises(error, match=match):
+            await getattr(simulations, f"async_{name}")(SESSION, **kwargs)
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(("name", "method", "url", "kwargs"), STATE_MUTATING_CALLS)
+    async def test_async_ended_session_raises_conflict(
+        self, respx_mock: MockRouter, name: str, method: str, url: str, kwargs: dict[str, Any]
+    ) -> None:
+        # Given: a session that has ended
+        route = respx_mock.route(method=method, url=url).mock(return_value=_error(409, simulations._SESSION_ENDED))
+
+        # When / Then: each change to the state names the ended session, and the SDK does not retry
+        with pytest.raises(ConflictError, match=f"Simulation session {SESSION_ID} has ended. Start a new session."):
+            await getattr(simulations, f"async_{name}")(SESSION, **kwargs)
+        assert route.call_count == 1
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(("body", "match"), OTHER_DOCUMENT_RESPONSES)
+    @pytest.mark.parametrize(("name", "method", "url", "kwargs", "status"), STATE_DOCUMENT_CALLS)
+    async def test_async_response_for_another_document_is_rejected(
+        self,
+        respx_mock: MockRouter,
+        name: str,
+        method: str,
+        url: str,
+        kwargs: dict[str, Any],
+        status: int,
+        body: dict[str, Any],
+        match: str,
+    ) -> None:
+        # Given: the API returns a document that the request does not name
+        respx_mock.route(method=method, url=url).mock(return_value=httpx.Response(status, json=body))
+
+        # When / Then: the response is rejected
+        with pytest.raises(InvalidResponseError, match=match):
+            await getattr(simulations, f"async_{name}")(SESSION, **kwargs)
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(("name", "method", "url", "kwargs", "status", "match"), UNEXPECTED_STATE_SUCCESS)
+    async def test_async_undocumented_success_status_is_rejected(
+        self, respx_mock: MockRouter, name: str, method: str, url: str, kwargs: dict[str, Any], status: int, match: str
+    ) -> None:
+        # Given: a success status that the API does not document for the call
+        respx_mock.route(method=method, url=url).mock(return_value=httpx.Response(status, json=_document_body()))
+
+        # When / Then: the response is rejected
+        with pytest.raises(InvalidResponseError, match=match):
+            await getattr(simulations, f"async_{name}")(SESSION, **kwargs)
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(("body", "match"), STATE_PAGE_CONTRACT_VIOLATIONS)
+    async def test_async_page_contract_violations(
+        self, respx_mock: MockRouter, body: dict[str, Any], match: str
+    ) -> None:
+        # Given: a page that breaks the contract
+        respx_mock.get(ORDERS_URL).mock(return_value=httpx.Response(200, json=body))
+
+        # When / Then: the response is rejected
+        with pytest.raises(InvalidResponseError, match=match):
+            await simulations.async_list_state_documents(SESSION, collection="orders")
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(("name", "kwargs", "match"), INVALID_STATE_ARGUMENTS)
+    async def test_async_invalid_arguments_fail_before_any_request(
+        self, respx_mock: MockRouter, name: str, kwargs: dict[str, Any], match: str
+    ) -> None:
+        # Given: the requests sent so far
+        sent_before = len(respx_mock.calls)
+
+        # When / Then: an invalid argument raises ValueError, without a request
+        with pytest.raises(ValueError, match=match):
+            await getattr(simulations, f"async_{name}")(SESSION, **kwargs)
+        assert len(respx_mock.calls) == sent_before
+
+    @pytest.mark.asyncio
+    async def test_async_start_session_sends_initial_state_only_when_given(self, respx_mock: MockRouter) -> None:
+        # Given: a running simulation run
+        route = respx_mock.post(SESSIONS_URL).mock(
+            return_value=httpx.Response(200, json={"simulation_session_id": str(SESSION_ID)})
+        )
+
+        # When: one session starts with an initial state and one without
+        await simulations.async_start_session(RUN, initial_state={"orders": {"order-1": VALUE}})
+        await simulations.async_start_session(RUN)
+
+        # Then: only the first request has a body
+        assert _sent_json(route, 0) == {"initial_state": {"orders": {"order-1": VALUE}}}
+        assert route.calls[1].request.content == b""
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(("initial_state", "match"), INVALID_INITIAL_STATES)
+    async def test_async_invalid_initial_state_fails_before_any_request(
+        self, respx_mock: MockRouter, initial_state: Any, match: str
+    ) -> None:
+        # Given: the requests sent so far
+        sent_before = len(respx_mock.calls)
+
+        # When / Then: an invalid initial state raises ValueError, without a request
+        with pytest.raises(ValueError, match=match):
+            await simulations.async_start_session(RUN, initial_state=initial_state)
+        assert len(respx_mock.calls) == sent_before
+
+    @pytest.mark.asyncio
+    async def test_async_state_too_large_for_a_tool_call_raises_bad_request(self, respx_mock: MockRouter) -> None:
+        # Given: a session whose state is too large for the simulated tool
+        respx_mock.post(TOOL_CALLS_URL).mock(return_value=_error(422, simulations._STATE_TOO_LARGE_FOR_TOOL_CALL))
+
+        # When / Then: the error names the session
+        with pytest.raises(BadRequestError, match=f"state of simulation session {SESSION_ID} is too large"):
+            await simulations.async_simulate_tool_call(SESSION, tool_name="ping")
 
 
 class TestLogging:

@@ -78,7 +78,12 @@ paths:
       tags:
         - jobs
       summary: Create Job
-      description: Create a job for a project run and enqueue it for processing.
+      description: 'Create a playground_run job for an experiment or playground run
+        and enqueue it.
+
+
+        The API sets every request field outside PUBLIC_JOB_REQUEST_FIELDS and ignores
+        the client''s value.'
       operationId: create_job_jobs_post
       requestBody:
         content:
@@ -8290,7 +8295,7 @@ paths:
               $ref: '#/components/schemas/AzureIntegrationCreate'
               examples:
                 - token: my_secret_api_token
-                  endpoint: https://example-proxy.rungalileo.io
+                  endpoint: https://example-proxy.example.com
                   proxy: true
                   available_deployments:
                     - model: gpt-4o-mini
@@ -8310,7 +8315,7 @@ paths:
                     user_id: user@example.com
                     project_name: foo-bar
                 - token: my_secret_api_token
-                  endpoint: https://example-proxy.rungalileo.io
+                  endpoint: https://example-proxy.example.com
                   proxy: true
                 - token: my_secret_api_token
                   endpoint: https://example-endpoint.openai.azure.com
@@ -10011,7 +10016,8 @@ paths:
       tags:
         - annotation_queue
       summary: Remove Annotation Queue User
-      description: Remove a user's access to an annotation queue.
+      description: Remove a user's access to an annotation queue. For an annotator
+        or owner, also delete their assignments.
       operationId: remove_annotation_queue_user_annotation_queues__queue_id__users__user_id__delete
       security:
         - APIKeyHeader: []
@@ -10241,6 +10247,66 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/RemoveRecordsFromQueueResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /annotation_queues/{queue_id}/records/assignments:
+    put:
+      tags:
+        - annotation_queue_records
+      summary: Assign Records To Annotators
+      description: 'Assign queue records to annotators. This only adds assignments
+        and never removes any.
+
+
+        The request selects records by record IDs or by a filter tree, across all
+        project/run pairs in the queue,
+
+        and names the annotators to assign. Every selected record gets every named
+        annotator.
+
+        The write is all or nothing: on any error nothing is assigned.
+
+
+        Permission checks:
+
+        - User must have UPDATE permission on the annotation queue
+
+        - User must be the owner of the queue. An org admin who is not the owner gets
+        403.
+
+        - Each user must be an owner or an annotator of the queue, or the request
+        returns 422.'
+      operationId: assign_records_to_annotators_annotation_queues__queue_id__records_assignments_put
+      security:
+        - APIKeyHeader: []
+        - ClassicAPIKeyHeader: []
+        - OAuth2PasswordBearer: []
+        - HTTPBasic: []
+      parameters:
+        - name: queue_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid4
+            title: Queue Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AssignRecordsToAnnotatorsRequest'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AssignRecordsToAnnotatorsResponse'
         '422':
           description: Validation Error
           content:
@@ -10530,10 +10596,10 @@ paths:
         returns the standard columns common across all records plus any metric columns
         present
 
-        in the queue''s active project/run membership and any user metadata columns
-        present
+        in the queue''s active project/run membership and any user or dataset metadata
+        columns
 
-        on those runs.
+        present on those runs.
 
 
         Permission checks:
@@ -10549,12 +10615,9 @@ paths:
 
         - User metadata columns available in the queue''s active project/run pairs
 
-        - Annotation aggregate feedback columns for queue owners/editors and org admins
+        - Dataset metadata columns available in the queue''s active project/run pairs
 
-
-        Excludes:
-
-        - Dataset metadata columns (project/run-specific)'
+        - Annotation aggregate feedback columns for queue owners/editors and org admins'
       operationId: get_annotation_queue_records_available_columns_annotation_queues__queue_id__records_available_columns_post
       security:
         - APIKeyHeader: []
@@ -11487,7 +11550,16 @@ paths:
       tags:
         - scenarios
       summary: Query Scenarios
-      description: List the project's scenarios, with filters, sort and pagination.
+      description: 'List the project''s scenarios, with filters, sort and pagination.
+
+
+        A scenario must match every filter. `agent_name` matches the current agent
+        name of each scenario and is
+
+        case-sensitive by default. Use `eq` with one name for one agent, `one_of`
+        with a list for several, and no filter
+
+        for all agents.'
       operationId: query_scenarios_projects__project_id__scenarios_query_post
       security:
         - APIKeyHeader: []
@@ -11542,10 +11614,13 @@ paths:
       tags:
         - scenario_runs
       summary: Start Scenario Run
-      description: |-
-        Start a simulation run of the scenario.
+      description: 'Start a simulation run of the scenario.
 
-        The response includes the snapshot's brief count and the agent stream for the run's telemetry.
+
+        The run executes a snapshot of the scenario as it is now.
+
+        The response includes the snapshot''s brief count and the agent stream for
+        the run''s telemetry.'
       operationId: start_scenario_run_projects__project_id__scenarios__scenario_id__runs_post
       security:
         - APIKeyHeader: []
@@ -11553,13 +11628,6 @@ paths:
         - OAuth2PasswordBearer: []
         - HTTPBasic: []
       parameters:
-        - name: project_id
-          in: path
-          required: true
-          schema:
-            type: string
-            format: uuid4
-            title: Project Id
         - name: scenario_id
           in: path
           required: true
@@ -11567,6 +11635,13 @@ paths:
             type: string
             format: uuid4
             title: Scenario Id
+        - name: project_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid4
+            title: Project Id
       requestBody:
         content:
           application/json:
@@ -11647,13 +11722,24 @@ paths:
       tags:
         - simulation_sessions
       summary: Start Simulation Session
-      description: 'Start a session of a simulation run.
+      description: 'Start a session of a simulation run, with an optional initial
+        state.
 
 
         The server picks the actor brief that the session plays: the run''s briefs
         in turn, in snapshot order. So a client
 
-        that starts one session for each of the run''s N briefs plays each brief once.'
+        that starts one session for each of the run''s N briefs plays each brief once.
+        The request body is optional.
+
+
+        The body must fit in the API''s request body limit, 16 MiB by default. JSON
+        that escapes non-ASCII characters can
+
+        take up to three times the stored size of the state, so a large initial state
+        can be over this limit. To store more,
+
+        write the other documents through the state routes after the start.'
       operationId: start_simulation_session_projects__project_id__scenarios__scenario_id__runs__run_id__sessions_post
       security:
         - APIKeyHeader: []
@@ -11682,6 +11768,14 @@ paths:
             type: string
             format: uuid
             title: Run Id
+      requestBody:
+        content:
+          application/json:
+            schema:
+              anyOf:
+                - $ref: '#/components/schemas/SimulationSessionStartRequest'
+                - type: 'null'
+              title: Request
       responses:
         '200':
           description: Successful Response
@@ -11704,10 +11798,11 @@ paths:
         state.
 
 
-        An ended session takes no new messages or tool calls. A session that has already
-        ended comes back unchanged. The
+        An ended session takes no new messages, tool calls or state changes. Its state
+        stays readable. A session that has
 
-        end of the conversation in a message response does not end the session.'
+        already ended comes back unchanged. The end of the conversation in a message
+        response does not end the session.'
       operationId: end_simulation_session_projects__project_id__scenarios__scenario_id__runs__run_id__sessions__session_id__end_post
       security:
         - APIKeyHeader: []
@@ -11839,7 +11934,11 @@ paths:
         failure that the tool would return, not an error response. A tool name that
         the run does not declare gets a
 
-        string result that says that the tool does not exist.'
+        string result that says that the tool does not exist. The tool model gets
+        the session''s state, so the output can
+
+        agree with the state''s documents. A state over 128 KiB as compact JSON gets
+        a 422 error.'
       operationId: simulate_tool_call_projects__project_id__scenarios__scenario_id__runs__run_id__sessions__session_id__tool_calls_post
       security:
         - APIKeyHeader: []
@@ -11888,6 +11987,541 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/SimulationToolCallSimulateResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  ? /projects/{project_id}/scenarios/{scenario_id}/runs/{run_id}/sessions/{session_id}/state/collections/{collection}/documents
+  : get:
+      tags:
+        - simulation_session_state
+      summary: List Simulation Session Documents
+      description: 'List the documents of a collection of the session''s state, in
+        key order.
+
+
+        A page holds at most `limit` documents and at most 1 MiB. A collection with
+        no documents returns an empty list.
+
+        Pass `next_starting_after` of a page as `starting_after` to get the next page.'
+      operationId: list_simulation_session_documents
+      security:
+        - APIKeyHeader: []
+        - ClassicAPIKeyHeader: []
+        - OAuth2PasswordBearer: []
+        - HTTPBasic: []
+      parameters:
+        - name: project_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid4
+            title: Project Id
+        - name: scenario_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid4
+            title: Scenario Id
+        - name: run_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+            title: Run Id
+        - name: session_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+            title: Session Id
+        - name: collection
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: ^[A-Za-z0-9_.-]{1,128}$
+            title: Collection
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            maximum: 1000
+            minimum: 1
+            default: 100
+            title: Limit
+        - name: starting_after
+          in: query
+          required: false
+          schema:
+            anyOf:
+              - type: string
+                pattern: ^[A-Za-z0-9_.:-]{1,256}$
+              - type: 'null'
+            description: Return the documents after this key.
+            title: Starting After
+          description: Return the documents after this key.
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListSimulationSessionDocumentsResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    post:
+      tags:
+        - simulation_session_state
+      summary: Create Simulation Session Document
+      description: Create a document in the session's state. A key that the collection
+        already has gets 409.
+      operationId: create_simulation_session_document
+      security:
+        - APIKeyHeader: []
+        - ClassicAPIKeyHeader: []
+        - OAuth2PasswordBearer: []
+        - HTTPBasic: []
+      parameters:
+        - name: project_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid4
+            title: Project Id
+        - name: scenario_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid4
+            title: Scenario Id
+        - name: run_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+            title: Run Id
+        - name: session_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+            title: Session Id
+        - name: collection
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: ^[A-Za-z0-9_.-]{1,128}$
+            title: Collection
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SimulationSessionDocumentCreateRequest'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SimulationSessionDocumentResponse'
+          headers:
+            ETag:
+              description: The document's version, as a quoted string.
+              schema:
+                type: string
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  ? /projects/{project_id}/scenarios/{scenario_id}/runs/{run_id}/sessions/{session_id}/state/collections/{collection}/documents/{key}
+  : get:
+      tags:
+        - simulation_session_state
+      summary: Get Simulation Session Document
+      description: Read a document of the session's state. The state of an ended session
+        stays readable.
+      operationId: get_simulation_session_document
+      security:
+        - APIKeyHeader: []
+        - ClassicAPIKeyHeader: []
+        - OAuth2PasswordBearer: []
+        - HTTPBasic: []
+      parameters:
+        - name: project_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid4
+            title: Project Id
+        - name: scenario_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid4
+            title: Scenario Id
+        - name: run_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+            title: Run Id
+        - name: session_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+            title: Session Id
+        - name: collection
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: ^[A-Za-z0-9_.-]{1,128}$
+            title: Collection
+        - name: key
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: ^[A-Za-z0-9_.:-]{1,256}$
+            title: Key
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SimulationSessionDocumentResponse'
+          headers:
+            ETag:
+              description: The document's version, as a quoted string.
+              schema:
+                type: string
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    put:
+      tags:
+        - simulation_session_state
+      summary: Put Simulation Session Document
+      description: 'Create or replace a document of the session''s state. The response
+        is 201 when it creates the document.
+
+
+        Without `If-Match`, the last write wins. With `If-Match`, a missing document
+        gets 412.'
+      operationId: put_simulation_session_document
+      security:
+        - APIKeyHeader: []
+        - ClassicAPIKeyHeader: []
+        - OAuth2PasswordBearer: []
+        - HTTPBasic: []
+      parameters:
+        - name: project_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid4
+            title: Project Id
+        - name: scenario_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid4
+            title: Scenario Id
+        - name: run_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+            title: Run Id
+        - name: session_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+            title: Session Id
+        - name: collection
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: ^[A-Za-z0-9_.-]{1,128}$
+            title: Collection
+        - name: key
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: ^[A-Za-z0-9_.:-]{1,256}$
+            title: Key
+        - name: If-Match
+          in: header
+          required: false
+          schema:
+            anyOf:
+              - type: string
+              - type: 'null'
+            description: The version that the write expects, as the `ETag` value,
+              such as `"3"`, or `*` for any existing document. A bare version, such
+              as `3`, counts as its `ETag` value. A write to another version gets
+              412.
+            title: If-Match
+          description: The version that the write expects, as the `ETag` value, such
+            as `"3"`, or `*` for any existing document. A bare version, such as `3`,
+            counts as its `ETag` value. A write to another version gets 412.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties:
+                $ref: '#/components/schemas/pydantic__types__JsonValue'
+              description: The document's new value.
+              title: Value
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SimulationSessionDocumentResponse'
+          headers:
+            ETag:
+              description: The document's version, as a quoted string.
+              schema:
+                type: string
+        '201':
+          headers:
+            ETag:
+              description: The document's version, as a quoted string.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SimulationSessionDocumentResponse'
+          description: Created
+        '412':
+          description: The If-Match header does not match the document's version.
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    patch:
+      tags:
+        - simulation_session_state
+      summary: Patch Simulation Session Document
+      description: 'Update a document of the session''s state with a JSON Merge Patch
+        (RFC 7396).
+
+
+        A null member deletes the name. An object member merges into the old value.
+        Any other member, an array too, replaces
+
+        the old value.'
+      operationId: patch_simulation_session_document
+      security:
+        - APIKeyHeader: []
+        - ClassicAPIKeyHeader: []
+        - OAuth2PasswordBearer: []
+        - HTTPBasic: []
+      parameters:
+        - name: project_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid4
+            title: Project Id
+        - name: scenario_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid4
+            title: Scenario Id
+        - name: run_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+            title: Run Id
+        - name: session_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+            title: Session Id
+        - name: collection
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: ^[A-Za-z0-9_.-]{1,128}$
+            title: Collection
+        - name: key
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: ^[A-Za-z0-9_.:-]{1,256}$
+            title: Key
+        - name: If-Match
+          in: header
+          required: false
+          schema:
+            anyOf:
+              - type: string
+              - type: 'null'
+            description: The version that the write expects, as the `ETag` value,
+              such as `"3"`, or `*` for any existing document. A bare version, such
+              as `3`, counts as its `ETag` value. A write to another version gets
+              412.
+            title: If-Match
+          description: The version that the write expects, as the `ETag` value, such
+            as `"3"`, or `*` for any existing document. A bare version, such as `3`,
+            counts as its `ETag` value. A write to another version gets 412.
+      requestBody:
+        required: true
+        content:
+          application/merge-patch+json:
+            schema:
+              type: object
+              additionalProperties:
+                $ref: '#/components/schemas/pydantic__types__JsonValue'
+              description: A JSON Merge Patch (RFC 7396) object.
+              title: Patch
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SimulationSessionDocumentResponse'
+          headers:
+            ETag:
+              description: The document's version, as a quoted string.
+              schema:
+                type: string
+        '412':
+          description: The If-Match header does not match the document's version.
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    delete:
+      tags:
+        - simulation_session_state
+      summary: Delete Simulation Session Document
+      description: Delete a document of the session's state.
+      operationId: delete_simulation_session_document
+      security:
+        - APIKeyHeader: []
+        - ClassicAPIKeyHeader: []
+        - OAuth2PasswordBearer: []
+        - HTTPBasic: []
+      parameters:
+        - name: project_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid4
+            title: Project Id
+        - name: scenario_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid4
+            title: Scenario Id
+        - name: run_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+            title: Run Id
+        - name: session_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+            title: Session Id
+        - name: collection
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: ^[A-Za-z0-9_.-]{1,128}$
+            title: Collection
+        - name: key
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: ^[A-Za-z0-9_.:-]{1,256}$
+            title: Key
+        - name: If-Match
+          in: header
+          required: false
+          schema:
+            anyOf:
+              - type: string
+              - type: 'null'
+            description: The version that the write expects, as the `ETag` value,
+              such as `"3"`, or `*` for any existing document. A bare version, such
+              as `3`, counts as its `ETag` value. A write to another version gets
+              412.
+            title: If-Match
+          description: The version that the write expects, as the `ETag` value, such
+            as `"3"`, or `*` for any existing document. A bare version, such as `3`,
+            counts as its `ETag` value. A write to another version gets 412.
+      responses:
+        '204':
+          description: Successful Response
+        '412':
+          description: The If-Match header does not match the document's version.
         '422':
           description: Validation Error
           content:
@@ -12600,6 +13234,8 @@ components:
         - delete
         - share
         - record_annotation
+        - update_settings
+        - assign_records
       title: AnnotationQueueAction
     AnnotationQueueCountRequest:
       properties:
@@ -12686,8 +13322,10 @@ components:
         num_logs_fully_annotated:
           type: integer
           title: Num Logs Fully Annotated
-          description: Count of queue logs that have a rating for every queue template
-            from each annotation-capable collaborator with track_progress enabled.
+          description: Count of queue logs that have a rating for every required queue
+            template from each of the log's assignees. A log with no assignees counts
+            against each annotation-capable collaborator with track_progress enabled.
+            A log marked unassigned does not count.
           default: 0
         annotation_aggregates:
           anyOf:
@@ -12714,8 +13352,9 @@ components:
             - type: 'null'
           title: Annotation Aggregates By Annotator
           description: Per-user aggregates keyed by annotation-capable collaborator
-            UUID, then annotation template UUID. Null when the caller cannot view
-            all per-user aggregates for the queue.
+            UUID, then annotation template UUID. Callers who cannot view queue-wide
+            aggregates receive only their own entry, or an empty mapping when they
+            cannot annotate on the queue.
         overall_annotation_agreement:
           anyOf:
             - $ref: '#/components/schemas/AnnotationAgreementAggregate'
@@ -13294,6 +13933,22 @@ components:
             - type: number
             - type: 'null'
           title: Overall Progress
+        my_role:
+          anyOf:
+            - $ref: '#/components/schemas/CollaboratorRole'
+            - type: 'null'
+          description: The caller's role on this queue. None when the caller is not
+            a member.
+        can_update_settings:
+          type: boolean
+          title: Can Update Settings
+          description: Whether the caller can change the queue's settings.
+          default: false
+        can_assign_records:
+          type: boolean
+          title: Can Assign Records
+          description: Whether the caller can assign the queue's records to annotators.
+          default: false
         templates:
           items:
             $ref: '#/components/schemas/AnnotationTemplateDB'
@@ -13310,6 +13965,9 @@ components:
       title: AnnotationQueueResponse
     AnnotationQueueSettings:
       properties:
+        assignment_allotment:
+          $ref: '#/components/schemas/AssignmentAllotment'
+          default: everyone
         show_full_session:
           type: boolean
           title: Show Full Session
@@ -13342,8 +14000,11 @@ components:
           default: true
       type: object
       title: AnnotationQueueSettings
-      description: What annotators see in the annotator view. Stored as JSON; defaults
-        apply to missing keys.
+      description: 'Queue settings: what annotators see in the annotator view, and
+        the assignment allotment.
+
+
+        Stored as JSON; defaults apply to missing keys.'
     AnnotationQueueSettingsResponse:
       properties:
         annotation_queue_id:
@@ -13593,6 +14254,7 @@ components:
         - NOT_STARTED
         - IN_PROGRESS
         - DONE
+        - UN_ASSIGNED
       title: AnnotationStatus
     AnnotationTagsAggregate:
       properties:
@@ -13962,6 +14624,64 @@ components:
       required:
         - api_key
       title: ApiKeyLoginRequest
+    AssignRecordsToAnnotatorsRequest:
+      properties:
+        record_selector:
+          oneOf:
+            - $ref: '#/components/schemas/AnnotationQueueRecordsByRecordIDs'
+            - $ref: '#/components/schemas/AnnotationQueueRecordsByFilterTree'
+          title: Record Selector
+          description: Selector to specify which records to assign (either by record
+            IDs or filter tree)
+          discriminator:
+            propertyName: type
+            mapping:
+              filter_tree: '#/components/schemas/AnnotationQueueRecordsByFilterTree'
+              record_ids: '#/components/schemas/AnnotationQueueRecordsByRecordIDs'
+        user_ids:
+          items:
+            type: string
+            format: uuid4
+          type: array
+          maxItems: 100
+          minItems: 1
+          title: User Ids
+          description: Users to assign. Each must be an owner or an annotator of the
+            queue.
+      additionalProperties: false
+      type: object
+      required:
+        - record_selector
+        - user_ids
+      title: AssignRecordsToAnnotatorsRequest
+      description: Request to assign queue records to annotators. It only adds assignments
+        and never removes any.
+    AssignRecordsToAnnotatorsResponse:
+      properties:
+        assignment_status:
+          type: boolean
+          title: Assignment Status
+          description: True when the assignments were saved. A failure returns an
+            error response and writes nothing.
+      type: object
+      required:
+        - assignment_status
+      title: AssignRecordsToAnnotatorsResponse
+      description: Response after assigning queue records to annotators.
+    AssignmentAllotment:
+      type: string
+      enum:
+        - everyone
+        - round_robin
+        - manual
+      title: AssignmentAllotment
+      description: 'How items added to a queue are assigned to annotators.
+
+
+        everyone writes no assignment rows. round_robin hands each new item to the
+        annotator with the fewest items.
+
+        manual leaves each new item unassigned until the owner assigns it.'
     AuthMethod:
       type: string
       enum:
@@ -20487,6 +21207,15 @@ components:
             - type: 'null'
           title: Annotated Members
           description: Emails of tracked queue members who rated the record
+        assigned_to:
+          anyOf:
+            - items:
+                type: string
+              type: array
+            - type: 'null'
+          title: Assigned To
+          description: Emails of the annotators assigned the record in the annotation
+            queue
         progress_message:
           type: string
           title: Progress Message
@@ -20868,6 +21597,15 @@ components:
             - type: 'null'
           title: Annotated Members
           description: Emails of tracked queue members who rated the record
+        assigned_to:
+          anyOf:
+            - items:
+                type: string
+              type: array
+            - type: 'null'
+          title: Assigned To
+          description: Emails of the annotators assigned the record in the annotation
+            queue
         progress_message:
           type: string
           title: Progress Message
@@ -21271,6 +22009,15 @@ components:
             - type: 'null'
           title: Annotated Members
           description: Emails of tracked queue members who rated the record
+        assigned_to:
+          anyOf:
+            - items:
+                type: string
+              type: array
+            - type: 'null'
+          title: Assigned To
+          description: Emails of the annotators assigned the record in the annotation
+            queue
         progress_message:
           type: string
           title: Progress Message
@@ -21620,6 +22367,15 @@ components:
             - type: 'null'
           title: Annotated Members
           description: Emails of tracked queue members who rated the record
+        assigned_to:
+          anyOf:
+            - items:
+                type: string
+              type: array
+            - type: 'null'
+          title: Assigned To
+          description: Emails of the annotators assigned the record in the annotation
+            queue
         progress_message:
           type: string
           title: Progress Message
@@ -21996,6 +22752,15 @@ components:
             - type: 'null'
           title: Annotated Members
           description: Emails of tracked queue members who rated the record
+        assigned_to:
+          anyOf:
+            - items:
+                type: string
+              type: array
+            - type: 'null'
+          title: Assigned To
+          description: Emails of the annotators assigned the record in the annotation
+            queue
         progress_message:
           type: string
           title: Progress Message
@@ -22404,6 +23169,15 @@ components:
             - type: 'null'
           title: Annotated Members
           description: Emails of tracked queue members who rated the record
+        assigned_to:
+          anyOf:
+            - items:
+                type: string
+              type: array
+            - type: 'null'
+          title: Assigned To
+          description: Emails of the annotators assigned the record in the annotation
+            queue
         progress_message:
           type: string
           title: Progress Message
@@ -22775,6 +23549,15 @@ components:
             - type: 'null'
           title: Annotated Members
           description: Emails of tracked queue members who rated the record
+        assigned_to:
+          anyOf:
+            - items:
+                type: string
+              type: array
+            - type: 'null'
+          title: Assigned To
+          description: Emails of the annotators assigned the record in the annotation
+            queue
         progress_message:
           type: string
           title: Progress Message
@@ -23168,6 +23951,15 @@ components:
             - type: 'null'
           title: Annotated Members
           description: Emails of tracked queue members who rated the record
+        assigned_to:
+          anyOf:
+            - items:
+                type: string
+              type: array
+            - type: 'null'
+          title: Assigned To
+          description: Emails of the annotators assigned the record in the annotation
+            queue
         progress_message:
           type: string
           title: Progress Message
@@ -23481,6 +24273,15 @@ components:
             - type: 'null'
           title: Annotated Members
           description: Emails of tracked queue members who rated the record
+        assigned_to:
+          anyOf:
+            - items:
+                type: string
+              type: array
+            - type: 'null'
+          title: Assigned To
+          description: Emails of the annotators assigned the record in the annotation
+            queue
         progress_message:
           type: string
           title: Progress Message
@@ -23855,6 +24656,15 @@ components:
             - type: 'null'
           title: Annotated Members
           description: Emails of tracked queue members who rated the record
+        assigned_to:
+          anyOf:
+            - items:
+                type: string
+              type: array
+            - type: 'null'
+          title: Assigned To
+          description: Emails of the annotators assigned the record in the annotation
+            queue
         progress_message:
           type: string
           title: Progress Message
@@ -24287,6 +25097,15 @@ components:
             - type: 'null'
           title: Annotated Members
           description: Emails of tracked queue members who rated the record
+        assigned_to:
+          anyOf:
+            - items:
+                type: string
+              type: array
+            - type: 'null'
+          title: Assigned To
+          description: Emails of the annotators assigned the record in the annotation
+            queue
         progress_message:
           type: string
           title: Progress Message
@@ -24610,6 +25429,15 @@ components:
             - type: 'null'
           title: Annotated Members
           description: Emails of tracked queue members who rated the record
+        assigned_to:
+          anyOf:
+            - items:
+                type: string
+              type: array
+            - type: 'null'
+          title: Assigned To
+          description: Emails of the annotators assigned the record in the annotation
+            queue
         progress_message:
           type: string
           title: Progress Message
@@ -24926,6 +25754,15 @@ components:
             - type: 'null'
           title: Annotated Members
           description: Emails of tracked queue members who rated the record
+        assigned_to:
+          anyOf:
+            - items:
+                type: string
+              type: array
+            - type: 'null'
+          title: Assigned To
+          description: Emails of the annotators assigned the record in the annotation
+            queue
         progress_message:
           type: string
           title: Progress Message
@@ -25264,6 +26101,15 @@ components:
             - type: 'null'
           title: Annotated Members
           description: Emails of tracked queue members who rated the record
+        assigned_to:
+          anyOf:
+            - items:
+                type: string
+              type: array
+            - type: 'null'
+          title: Assigned To
+          description: Emails of the annotators assigned the record in the annotation
+            queue
         progress_message:
           type: string
           title: Progress Message
@@ -25635,6 +26481,15 @@ components:
             - type: 'null'
           title: Annotated Members
           description: Emails of tracked queue members who rated the record
+        assigned_to:
+          anyOf:
+            - items:
+                type: string
+              type: array
+            - type: 'null'
+          title: Assigned To
+          description: Emails of the annotators assigned the record in the annotation
+            queue
         progress_message:
           type: string
           title: Progress Message
@@ -25984,6 +26839,15 @@ components:
             - type: 'null'
           title: Annotated Members
           description: Emails of tracked queue members who rated the record
+        assigned_to:
+          anyOf:
+            - items:
+                type: string
+              type: array
+            - type: 'null'
+          title: Assigned To
+          description: Emails of the annotators assigned the record in the annotation
+            queue
         progress_message:
           type: string
           title: Progress Message
@@ -26276,6 +27140,15 @@ components:
             - type: 'null'
           title: Annotated Members
           description: Emails of tracked queue members who rated the record
+        assigned_to:
+          anyOf:
+            - items:
+                type: string
+              type: array
+            - type: 'null'
+          title: Assigned To
+          description: Emails of the annotators assigned the record in the annotation
+            queue
         progress_message:
           type: string
           title: Progress Message
@@ -26596,6 +27469,15 @@ components:
             - type: 'null'
           title: Annotated Members
           description: Emails of tracked queue members who rated the record
+        assigned_to:
+          anyOf:
+            - items:
+                type: string
+              type: array
+            - type: 'null'
+          title: Assigned To
+          description: Emails of the annotators assigned the record in the annotation
+            queue
         progress_message:
           type: string
           title: Progress Message
@@ -26938,6 +27820,15 @@ components:
             - type: 'null'
           title: Annotated Members
           description: Emails of tracked queue members who rated the record
+        assigned_to:
+          anyOf:
+            - items:
+                type: string
+              type: array
+            - type: 'null'
+          title: Assigned To
+          description: Emails of the annotators assigned the record in the annotation
+            queue
         progress_message:
           type: string
           title: Progress Message
@@ -27297,6 +28188,15 @@ components:
             - type: 'null'
           title: Annotated Members
           description: Emails of tracked queue members who rated the record
+        assigned_to:
+          anyOf:
+            - items:
+                type: string
+              type: array
+            - type: 'null'
+          title: Assigned To
+          description: Emails of the annotators assigned the record in the annotation
+            queue
         progress_message:
           type: string
           title: Progress Message
@@ -27641,6 +28541,15 @@ components:
             - type: 'null'
           title: Annotated Members
           description: Emails of tracked queue members who rated the record
+        assigned_to:
+          anyOf:
+            - items:
+                type: string
+              type: array
+            - type: 'null'
+          title: Assigned To
+          description: Emails of the annotators assigned the record in the annotation
+            queue
         progress_message:
           type: string
           title: Progress Message
@@ -28007,6 +28916,15 @@ components:
             - type: 'null'
           title: Annotated Members
           description: Emails of tracked queue members who rated the record
+        assigned_to:
+          anyOf:
+            - items:
+                type: string
+              type: array
+            - type: 'null'
+          title: Assigned To
+          description: Emails of the annotators assigned the record in the annotation
+            queue
         progress_message:
           type: string
           title: Progress Message
@@ -28369,6 +29287,15 @@ components:
             - type: 'null'
           title: Annotated Members
           description: Emails of tracked queue members who rated the record
+        assigned_to:
+          anyOf:
+            - items:
+                type: string
+              type: array
+            - type: 'null'
+          title: Assigned To
+          description: Emails of the annotators assigned the record in the annotation
+            queue
         progress_message:
           type: string
           title: Progress Message
@@ -28740,6 +29667,15 @@ components:
             - type: 'null'
           title: Annotated Members
           description: Emails of tracked queue members who rated the record
+        assigned_to:
+          anyOf:
+            - items:
+                type: string
+              type: array
+            - type: 'null'
+          title: Assigned To
+          description: Emails of the annotators assigned the record in the annotation
+            queue
         progress_message:
           type: string
           title: Progress Message
@@ -29133,6 +30069,15 @@ components:
             - type: 'null'
           title: Annotated Members
           description: Emails of tracked queue members who rated the record
+        assigned_to:
+          anyOf:
+            - items:
+                type: string
+              type: array
+            - type: 'null'
+          title: Assigned To
+          description: Emails of the annotators assigned the record in the annotation
+            queue
         progress_message:
           type: string
           title: Progress Message
@@ -30947,6 +31892,50 @@ components:
           anyOf:
             - $ref: '#/components/schemas/ScorerMetadataSelection'
             - type: 'null'
+        span_input_selections:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/SpanInputSelectionRequest'
+              type: array
+              maxItems: 100
+            - type: 'null'
+          title: Span Input Selections
+        filters:
+          anyOf:
+            - items:
+                oneOf:
+                  - $ref: '#/components/schemas/NodeNameFilter'
+                  - $ref: '#/components/schemas/MetadataFilter'
+                  - $ref: '#/components/schemas/ModalityFilter'
+                discriminator:
+                  propertyName: name
+                  mapping:
+                    metadata: '#/components/schemas/MetadataFilter'
+                    modality: '#/components/schemas/ModalityFilter'
+                    node_name: '#/components/schemas/NodeNameFilter'
+              type: array
+            - type: 'null'
+          title: Filters
+        child_span_filters:
+          anyOf:
+            - items:
+                oneOf:
+                  - $ref: '#/components/schemas/NodeNameFilter'
+                  - $ref: '#/components/schemas/MetadataFilter'
+                  - $ref: '#/components/schemas/ModalityFilter'
+                discriminator:
+                  propertyName: name
+                  mapping:
+                    metadata: '#/components/schemas/MetadataFilter'
+                    modality: '#/components/schemas/ModalityFilter'
+                    node_name: '#/components/schemas/NodeNameFilter'
+              type: array
+            - type: 'null'
+          title: Child Span Filters
+        require_matching_span:
+          type: boolean
+          title: Require Matching Span
+          default: false
       type: object
       title: LLMScorerLogRecordConfiguration
     LeftOutReason:
@@ -31677,6 +32666,24 @@ components:
           title: Scorers
       type: object
       title: ListScorersResponse
+    ListSimulationSessionDocumentsResponse:
+      properties:
+        documents:
+          items:
+            $ref: '#/components/schemas/SimulationSessionDocumentResponse'
+          type: array
+          title: Documents
+        next_starting_after:
+          anyOf:
+            - type: string
+            - type: 'null'
+          title: Next Starting After
+          description: The `starting_after` value of the next page. Null on the last
+            page.
+      type: object
+      title: ListSimulationSessionDocumentsResponse
+      description: 'One page of a collection''s documents, in key order: at most `limit`
+        documents and at most 1 MiB.'
     ListStageResponse:
       properties:
         starting_token:
@@ -33816,6 +34823,14 @@ components:
             - type: 'null'
           title: Metrics Testing Id
           description: Metrics testing id associated with the traces.
+        simulation_run_id:
+          anyOf:
+            - type: string
+              format: uuid
+            - type: 'null'
+          title: Simulation Run Id
+          description: Limit results to sessions of this simulation run. Use its scenario's
+            Agent Stream as log_stream_id.
         access_view_id:
           anyOf:
             - type: string
@@ -33967,6 +34982,14 @@ components:
             contract) on each MetricSuccess in the response. Off by default to keep
             payloads small for callers that don't need it.
           default: false
+        simulation_run_id:
+          anyOf:
+            - type: string
+              format: uuid
+            - type: 'null'
+          title: Simulation Run Id
+          description: Limit results to sessions of this simulation run. Use its scenario's
+            Agent Stream as log_stream_id.
       type: object
       title: LogRecordsQueryRequest
       examples:
@@ -38340,6 +39363,15 @@ components:
             - type: 'null'
           title: Annotated Members
           description: Emails of tracked queue members who rated the record
+        assigned_to:
+          anyOf:
+            - items:
+                type: string
+              type: array
+            - type: 'null'
+          title: Assigned To
+          description: Emails of the annotators assigned the record in the annotation
+            queue
         progress_message:
           type: string
           title: Progress Message
@@ -38710,6 +39742,15 @@ components:
             - type: 'null'
           title: Annotated Members
           description: Emails of tracked queue members who rated the record
+        assigned_to:
+          anyOf:
+            - items:
+                type: string
+              type: array
+            - type: 'null'
+          title: Assigned To
+          description: Emails of the annotators assigned the record in the annotation
+            queue
         progress_message:
           type: string
           title: Progress Message
@@ -39048,6 +40089,15 @@ components:
             - type: 'null'
           title: Annotated Members
           description: Emails of tracked queue members who rated the record
+        assigned_to:
+          anyOf:
+            - items:
+                type: string
+              type: array
+            - type: 'null'
+          title: Assigned To
+          description: Emails of the annotators assigned the record in the annotation
+            queue
         progress_message:
           type: string
           title: Progress Message
@@ -39413,6 +40463,15 @@ components:
             - type: 'null'
           title: Annotated Members
           description: Emails of tracked queue members who rated the record
+        assigned_to:
+          anyOf:
+            - items:
+                type: string
+              type: array
+            - type: 'null'
+          title: Assigned To
+          description: Emails of the annotators assigned the record in the annotation
+            queue
         progress_message:
           type: string
           title: Progress Message
@@ -39810,6 +40869,15 @@ components:
             - type: 'null'
           title: Annotated Members
           description: Emails of tracked queue members who rated the record
+        assigned_to:
+          anyOf:
+            - items:
+                type: string
+              type: array
+            - type: 'null'
+          title: Assigned To
+          description: Emails of the annotators assigned the record in the annotation
+            queue
         progress_message:
           type: string
           title: Progress Message
@@ -40170,6 +41238,15 @@ components:
             - type: 'null'
           title: Annotated Members
           description: Emails of tracked queue members who rated the record
+        assigned_to:
+          anyOf:
+            - items:
+                type: string
+              type: array
+            - type: 'null'
+          title: Assigned To
+          description: Emails of the annotators assigned the record in the annotation
+            queue
         progress_message:
           type: string
           title: Progress Message
@@ -40472,6 +41549,15 @@ components:
             - type: 'null'
           title: Annotated Members
           description: Emails of tracked queue members who rated the record
+        assigned_to:
+          anyOf:
+            - items:
+                type: string
+              type: array
+            - type: 'null'
+          title: Assigned To
+          description: Emails of the annotators assigned the record in the annotation
+            queue
         progress_message:
           type: string
           title: Progress Message
@@ -40835,6 +41921,15 @@ components:
             - type: 'null'
           title: Annotated Members
           description: Emails of tracked queue members who rated the record
+        assigned_to:
+          anyOf:
+            - items:
+                type: string
+              type: array
+            - type: 'null'
+          title: Assigned To
+          description: Emails of the annotators assigned the record in the annotation
+            queue
         progress_message:
           type: string
           title: Progress Message
@@ -41201,6 +42296,15 @@ components:
             - type: 'null'
           title: Annotated Members
           description: Emails of tracked queue members who rated the record
+        assigned_to:
+          anyOf:
+            - items:
+                type: string
+              type: array
+            - type: 'null'
+          title: Assigned To
+          description: Emails of the annotators assigned the record in the annotation
+            queue
         progress_message:
           type: string
           title: Progress Message
@@ -41506,6 +42610,15 @@ components:
             - type: 'null'
           title: Annotated Members
           description: Emails of tracked queue members who rated the record
+        assigned_to:
+          anyOf:
+            - items:
+                type: string
+              type: array
+            - type: 'null'
+          title: Assigned To
+          description: Emails of the annotators assigned the record in the annotation
+            queue
         progress_message:
           type: string
           title: Progress Message
@@ -41864,6 +42977,15 @@ components:
             - type: 'null'
           title: Annotated Members
           description: Emails of tracked queue members who rated the record
+        assigned_to:
+          anyOf:
+            - items:
+                type: string
+              type: array
+            - type: 'null'
+          title: Assigned To
+          description: Emails of the annotators assigned the record in the annotation
+            queue
         progress_message:
           type: string
           title: Progress Message
@@ -42215,6 +43337,15 @@ components:
             - type: 'null'
           title: Annotated Members
           description: Emails of tracked queue members who rated the record
+        assigned_to:
+          anyOf:
+            - items:
+                type: string
+              type: array
+            - type: 'null'
+          title: Assigned To
+          description: Emails of the annotators assigned the record in the annotation
+            queue
         progress_message:
           type: string
           title: Progress Message
@@ -42511,6 +43642,15 @@ components:
             - type: 'null'
           title: Annotated Members
           description: Emails of tracked queue members who rated the record
+        assigned_to:
+          anyOf:
+            - items:
+                type: string
+              type: array
+            - type: 'null'
+          title: Assigned To
+          description: Emails of the annotators assigned the record in the annotation
+            queue
         progress_message:
           type: string
           title: Progress Message
@@ -42820,6 +43960,15 @@ components:
             - type: 'null'
           title: Annotated Members
           description: Emails of tracked queue members who rated the record
+        assigned_to:
+          anyOf:
+            - items:
+                type: string
+              type: array
+            - type: 'null'
+          title: Assigned To
+          description: Emails of the annotators assigned the record in the annotation
+            queue
         progress_message:
           type: string
           title: Progress Message
@@ -43170,6 +44319,15 @@ components:
             - type: 'null'
           title: Annotated Members
           description: Emails of tracked queue members who rated the record
+        assigned_to:
+          anyOf:
+            - items:
+                type: string
+              type: array
+            - type: 'null'
+          title: Assigned To
+          description: Emails of the annotators assigned the record in the annotation
+            queue
         progress_message:
           type: string
           title: Progress Message
@@ -43518,6 +44676,15 @@ components:
             - type: 'null'
           title: Annotated Members
           description: Emails of tracked queue members who rated the record
+        assigned_to:
+          anyOf:
+            - items:
+                type: string
+              type: array
+            - type: 'null'
+          title: Assigned To
+          description: Emails of the annotators assigned the record in the annotation
+            queue
         progress_message:
           type: string
           title: Progress Message
@@ -43882,6 +45049,15 @@ components:
             - type: 'null'
           title: Annotated Members
           description: Emails of tracked queue members who rated the record
+        assigned_to:
+          anyOf:
+            - items:
+                type: string
+              type: array
+            - type: 'null'
+          title: Assigned To
+          description: Emails of the annotators assigned the record in the annotation
+            queue
         progress_message:
           type: string
           title: Progress Message
@@ -44242,6 +45418,15 @@ components:
             - type: 'null'
           title: Annotated Members
           description: Emails of tracked queue members who rated the record
+        assigned_to:
+          anyOf:
+            - items:
+                type: string
+              type: array
+            - type: 'null'
+          title: Assigned To
+          description: Emails of the annotators assigned the record in the annotation
+            queue
         progress_message:
           type: string
           title: Progress Message
@@ -47631,6 +48816,15 @@ components:
             - type: number
             - type: 'null'
           title: Max
+        decimals:
+          type: integer
+          maximum: 6.0
+          minimum: 0.0
+          title: Decimals
+          description: The most digits after the decimal point that the fact's value,
+            min and max can have. Only a number fact can set it above 0. Actor brief
+            generation picks each brief's value from min to max with this many digits.
+          default: 0
         allowed_values:
           anyOf:
             - items:
@@ -48112,23 +49306,29 @@ components:
           type: string
           format: uuid4
           title: Project Id
+          description: The ID of the project that owns the scenario.
         project_name:
           type: string
           title: Project Name
+          description: The project's name when the run started.
         scenario_id:
           type: string
           format: uuid4
           title: Scenario Id
+          description: The ID of the scenario whose snapshot the run executes.
         scenario_name:
           type: string
           title: Scenario Name
+          description: The scenario's name in the snapshot that the run executes.
         agent_stream_id:
           type: string
           format: uuid4
           title: Agent Stream Id
+          description: The ID of the agent stream that receives the run's telemetry.
         agent_stream_name:
           type: string
           title: Agent Stream Name
+          description: The agent stream's name when the run started.
       type: object
       required:
         - simulation_run_id
@@ -50074,6 +51274,63 @@ components:
         - message
         - conversation_ended
       title: SimulationMessageGenerateResponse
+    SimulationSessionDocumentCreateRequest:
+      properties:
+        key:
+          anyOf:
+            - type: string
+              pattern: ^[A-Za-z0-9_.:-]{1,256}$
+            - type: 'null'
+          title: Key
+          description: Without a key, the server generates a UUID key.
+        value:
+          additionalProperties:
+            $ref: '#/components/schemas/pydantic__types__JsonValue'
+          type: object
+          title: Value
+      additionalProperties: false
+      type: object
+      required:
+        - value
+      title: SimulationSessionDocumentCreateRequest
+    SimulationSessionDocumentResponse:
+      properties:
+        collection:
+          type: string
+          title: Collection
+        key:
+          type: string
+          title: Key
+        value:
+          additionalProperties:
+            $ref: '#/components/schemas/pydantic__types__JsonValue'
+          type: object
+          title: Value
+        version:
+          type: integer
+          title: Version
+          description: Each write gives the document a higher version than any document
+            of the session had before, so a document that is deleted and created again
+            never takes an old version.
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+        updated_at:
+          type: string
+          format: date-time
+          title: Updated At
+      type: object
+      required:
+        - collection
+        - key
+        - value
+        - version
+        - created_at
+        - updated_at
+      title: SimulationSessionDocumentResponse
+      description: One document of a session's state. The `ETag` header of the response
+        carries the version too.
     SimulationSessionEndResponse:
       properties:
         id:
@@ -50095,6 +51352,28 @@ components:
         - ended_at
       title: SimulationSessionEndResponse
       description: The session's state after an end request.
+    SimulationSessionStartRequest:
+      properties:
+        initial_state:
+          anyOf:
+            - patternProperties:
+                ^[A-Za-z0-9_.-]{1,128}$:
+                  patternProperties:
+                    ^[A-Za-z0-9_.:-]{1,256}$:
+                      additionalProperties:
+                        $ref: '#/components/schemas/pydantic__types__JsonValue'
+                      type: object
+                  type: object
+                  maxProperties: 10000
+              type: object
+              maxProperties: 10000
+            - type: 'null'
+          title: Initial State
+          description: 'The session''s first state: each collection name maps to its
+            documents by key. The documents count toward the session''s quotas.'
+      additionalProperties: false
+      type: object
+      title: SimulationSessionStartRequest
     SimulationSessionStartResponse:
       properties:
         simulation_session_id:
@@ -51657,6 +52936,9 @@ components:
       title: UpdateAnnotationQueueRequest
     UpdateAnnotationQueueSettingsRequest:
       properties:
+        assignment_allotment:
+          $ref: '#/components/schemas/AssignmentAllotment'
+          default: everyone
         show_full_session:
           type: boolean
           title: Show Full Session
@@ -51960,6 +53242,18 @@ components:
             - type: number
             - type: 'null'
           title: Progress
+        assignable:
+          type: boolean
+          title: Assignable
+          description: 'Whether the owner can assign the member records: an owner
+            or an annotator, tracked or not.'
+          readOnly: true
+        round_robin_eligible:
+          type: boolean
+          title: Round Robin Eligible
+          description: 'Whether round robin hands the member new records: an annotator,
+            tracked or not.'
+          readOnly: true
       type: object
       required:
         - id

@@ -174,7 +174,9 @@ def sync_detailed(
     `arguments_schema` get the
     failure that the tool would return, not an error response. A tool name that the run does not declare
     gets a
-    string result that says that the tool does not exist.
+    string result that says that the tool does not exist. The tool model gets the session's state, so
+    the output can
+    agree with the state's documents. A state over 128 KiB as compact JSON gets a 422 error.
 
     Args:
         project_id (str):
@@ -223,7 +225,9 @@ def sync(
     `arguments_schema` get the
     failure that the tool would return, not an error response. A tool name that the run does not declare
     gets a
-    string result that says that the tool does not exist.
+    string result that says that the tool does not exist. The tool model gets the session's state, so
+    the output can
+    agree with the state's documents. A state over 128 KiB as compact JSON gets a 422 error.
 
     Args:
         project_id (str):
@@ -268,7 +272,9 @@ async def asyncio_detailed(
     `arguments_schema` get the
     failure that the tool would return, not an error response. A tool name that the run does not declare
     gets a
-    string result that says that the tool does not exist.
+    string result that says that the tool does not exist. The tool model gets the session's state, so
+    the output can
+    agree with the state's documents. A state over 128 KiB as compact JSON gets a 422 error.
 
     Args:
         project_id (str):
@@ -317,7 +323,9 @@ async def asyncio(
     `arguments_schema` get the
     failure that the tool would return, not an error response. A tool name that the run does not declare
     gets a
-    string result that says that the tool does not exist.
+    string result that says that the tool does not exist. The tool model gets the session's state, so
+    the output can
+    agree with the state's documents. A state over 128 KiB as compact JSON gets a 422 error.
 
     Args:
         project_id (str):

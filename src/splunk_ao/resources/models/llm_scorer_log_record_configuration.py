@@ -12,7 +12,11 @@ from ..models.output_type_enum import OutputTypeEnum
 from ..types import UNSET, Unset
 
 if TYPE_CHECKING:
+    from ..models.metadata_filter import MetadataFilter
+    from ..models.modality_filter import ModalityFilter
+    from ..models.node_name_filter import NodeNameFilter
     from ..models.scorer_metadata_selection import ScorerMetadataSelection
+    from ..models.span_input_selection_request import SpanInputSelectionRequest
 
 
 T = TypeVar("T", bound="LLMScorerLogRecordConfiguration")
@@ -32,6 +36,10 @@ class LLMScorerLogRecordConfiguration:
             scorer.
         input_type (InputTypeEnum | None | Unset):
         metadata_selection (None | ScorerMetadataSelection | Unset):
+        span_input_selections (list[SpanInputSelectionRequest] | None | Unset):
+        filters (list[MetadataFilter | ModalityFilter | NodeNameFilter] | None | Unset):
+        child_span_filters (list[MetadataFilter | ModalityFilter | NodeNameFilter] | None | Unset):
+        require_matching_span (bool | Unset):  Default: False.
     """
 
     model_alias: str | Unset = "gpt-4.1-mini"
@@ -43,9 +51,15 @@ class LLMScorerLogRecordConfiguration:
     multimodal_capabilities: list[MultimodalCapability] | None | Unset = UNSET
     input_type: InputTypeEnum | None | Unset = UNSET
     metadata_selection: None | ScorerMetadataSelection | Unset = UNSET
+    span_input_selections: list[SpanInputSelectionRequest] | None | Unset = UNSET
+    filters: list[MetadataFilter | ModalityFilter | NodeNameFilter] | None | Unset = UNSET
+    child_span_filters: list[MetadataFilter | ModalityFilter | NodeNameFilter] | None | Unset = UNSET
+    require_matching_span: bool | Unset = False
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
+        from ..models.metadata_filter import MetadataFilter
+        from ..models.node_name_filter import NodeNameFilter
         from ..models.scorer_metadata_selection import ScorerMetadataSelection
 
         model_alias = self.model_alias
@@ -92,6 +106,58 @@ class LLMScorerLogRecordConfiguration:
         else:
             metadata_selection = self.metadata_selection
 
+        span_input_selections: list[dict[str, Any]] | None | Unset
+        if isinstance(self.span_input_selections, Unset):
+            span_input_selections = UNSET
+        elif isinstance(self.span_input_selections, list):
+            span_input_selections = []
+            for span_input_selections_type_0_item_data in self.span_input_selections:
+                span_input_selections_type_0_item = span_input_selections_type_0_item_data.to_dict()
+                span_input_selections.append(span_input_selections_type_0_item)
+
+        else:
+            span_input_selections = self.span_input_selections
+
+        filters: list[dict[str, Any]] | None | Unset
+        if isinstance(self.filters, Unset):
+            filters = UNSET
+        elif isinstance(self.filters, list):
+            filters = []
+            for filters_type_0_item_data in self.filters:
+                filters_type_0_item: dict[str, Any]
+                if isinstance(filters_type_0_item_data, NodeNameFilter):
+                    filters_type_0_item = filters_type_0_item_data.to_dict()
+                elif isinstance(filters_type_0_item_data, MetadataFilter):
+                    filters_type_0_item = filters_type_0_item_data.to_dict()
+                else:
+                    filters_type_0_item = filters_type_0_item_data.to_dict()
+
+                filters.append(filters_type_0_item)
+
+        else:
+            filters = self.filters
+
+        child_span_filters: list[dict[str, Any]] | None | Unset
+        if isinstance(self.child_span_filters, Unset):
+            child_span_filters = UNSET
+        elif isinstance(self.child_span_filters, list):
+            child_span_filters = []
+            for child_span_filters_type_0_item_data in self.child_span_filters:
+                child_span_filters_type_0_item: dict[str, Any]
+                if isinstance(child_span_filters_type_0_item_data, NodeNameFilter):
+                    child_span_filters_type_0_item = child_span_filters_type_0_item_data.to_dict()
+                elif isinstance(child_span_filters_type_0_item_data, MetadataFilter):
+                    child_span_filters_type_0_item = child_span_filters_type_0_item_data.to_dict()
+                else:
+                    child_span_filters_type_0_item = child_span_filters_type_0_item_data.to_dict()
+
+                child_span_filters.append(child_span_filters_type_0_item)
+
+        else:
+            child_span_filters = self.child_span_filters
+
+        require_matching_span = self.require_matching_span
+
         field_dict: dict[str, Any] = {}
         field_dict.update(self.additional_properties)
         field_dict.update({})
@@ -113,12 +179,24 @@ class LLMScorerLogRecordConfiguration:
             field_dict["input_type"] = input_type
         if metadata_selection is not UNSET:
             field_dict["metadata_selection"] = metadata_selection
+        if span_input_selections is not UNSET:
+            field_dict["span_input_selections"] = span_input_selections
+        if filters is not UNSET:
+            field_dict["filters"] = filters
+        if child_span_filters is not UNSET:
+            field_dict["child_span_filters"] = child_span_filters
+        if require_matching_span is not UNSET:
+            field_dict["require_matching_span"] = require_matching_span
 
         return field_dict
 
     @classmethod
     def from_dict(cls: type[T], src_dict: Mapping[str, Any]) -> T:
+        from ..models.metadata_filter import MetadataFilter
+        from ..models.modality_filter import ModalityFilter
+        from ..models.node_name_filter import NodeNameFilter
         from ..models.scorer_metadata_selection import ScorerMetadataSelection
+        from ..models.span_input_selection_request import SpanInputSelectionRequest
 
         d = dict(src_dict)
         model_alias = d.pop("model_alias", UNSET)
@@ -194,6 +272,130 @@ class LLMScorerLogRecordConfiguration:
 
         metadata_selection = _parse_metadata_selection(d.pop("metadata_selection", UNSET))
 
+        def _parse_span_input_selections(data: object) -> list[SpanInputSelectionRequest] | None | Unset:
+            if data is None:
+                return data
+            if isinstance(data, Unset):
+                return data
+            try:
+                if not isinstance(data, list):
+                    raise TypeError()
+                span_input_selections_type_0 = []
+                _span_input_selections_type_0 = data
+                for span_input_selections_type_0_item_data in _span_input_selections_type_0:
+                    span_input_selections_type_0_item = SpanInputSelectionRequest.from_dict(
+                        span_input_selections_type_0_item_data
+                    )
+
+                    span_input_selections_type_0.append(span_input_selections_type_0_item)
+
+                return span_input_selections_type_0
+            except:  # noqa: E722
+                pass
+            return cast(list[SpanInputSelectionRequest] | None | Unset, data)
+
+        span_input_selections = _parse_span_input_selections(d.pop("span_input_selections", UNSET))
+
+        def _parse_filters(data: object) -> list[MetadataFilter | ModalityFilter | NodeNameFilter] | None | Unset:
+            if data is None:
+                return data
+            if isinstance(data, Unset):
+                return data
+            try:
+                if not isinstance(data, list):
+                    raise TypeError()
+                filters_type_0 = []
+                _filters_type_0 = data
+                for filters_type_0_item_data in _filters_type_0:
+
+                    def _parse_filters_type_0_item(data: object) -> MetadataFilter | ModalityFilter | NodeNameFilter:
+                        try:
+                            if not isinstance(data, dict):
+                                raise TypeError()
+                            filters_type_0_item_type_0 = NodeNameFilter.from_dict(data)
+
+                            return filters_type_0_item_type_0
+                        except:  # noqa: E722
+                            pass
+                        try:
+                            if not isinstance(data, dict):
+                                raise TypeError()
+                            filters_type_0_item_type_1 = MetadataFilter.from_dict(data)
+
+                            return filters_type_0_item_type_1
+                        except:  # noqa: E722
+                            pass
+                        if not isinstance(data, dict):
+                            raise TypeError()
+                        filters_type_0_item_type_2 = ModalityFilter.from_dict(data)
+
+                        return filters_type_0_item_type_2
+
+                    filters_type_0_item = _parse_filters_type_0_item(filters_type_0_item_data)
+
+                    filters_type_0.append(filters_type_0_item)
+
+                return filters_type_0
+            except:  # noqa: E722
+                pass
+            return cast(list[MetadataFilter | ModalityFilter | NodeNameFilter] | None | Unset, data)
+
+        filters = _parse_filters(d.pop("filters", UNSET))
+
+        def _parse_child_span_filters(
+            data: object,
+        ) -> list[MetadataFilter | ModalityFilter | NodeNameFilter] | None | Unset:
+            if data is None:
+                return data
+            if isinstance(data, Unset):
+                return data
+            try:
+                if not isinstance(data, list):
+                    raise TypeError()
+                child_span_filters_type_0 = []
+                _child_span_filters_type_0 = data
+                for child_span_filters_type_0_item_data in _child_span_filters_type_0:
+
+                    def _parse_child_span_filters_type_0_item(
+                        data: object,
+                    ) -> MetadataFilter | ModalityFilter | NodeNameFilter:
+                        try:
+                            if not isinstance(data, dict):
+                                raise TypeError()
+                            child_span_filters_type_0_item_type_0 = NodeNameFilter.from_dict(data)
+
+                            return child_span_filters_type_0_item_type_0
+                        except:  # noqa: E722
+                            pass
+                        try:
+                            if not isinstance(data, dict):
+                                raise TypeError()
+                            child_span_filters_type_0_item_type_1 = MetadataFilter.from_dict(data)
+
+                            return child_span_filters_type_0_item_type_1
+                        except:  # noqa: E722
+                            pass
+                        if not isinstance(data, dict):
+                            raise TypeError()
+                        child_span_filters_type_0_item_type_2 = ModalityFilter.from_dict(data)
+
+                        return child_span_filters_type_0_item_type_2
+
+                    child_span_filters_type_0_item = _parse_child_span_filters_type_0_item(
+                        child_span_filters_type_0_item_data
+                    )
+
+                    child_span_filters_type_0.append(child_span_filters_type_0_item)
+
+                return child_span_filters_type_0
+            except:  # noqa: E722
+                pass
+            return cast(list[MetadataFilter | ModalityFilter | NodeNameFilter] | None | Unset, data)
+
+        child_span_filters = _parse_child_span_filters(d.pop("child_span_filters", UNSET))
+
+        require_matching_span = d.pop("require_matching_span", UNSET)
+
         llm_scorer_log_record_configuration = cls(
             model_alias=model_alias,
             num_judges=num_judges,
@@ -204,6 +406,10 @@ class LLMScorerLogRecordConfiguration:
             multimodal_capabilities=multimodal_capabilities,
             input_type=input_type,
             metadata_selection=metadata_selection,
+            span_input_selections=span_input_selections,
+            filters=filters,
+            child_span_filters=child_span_filters,
+            require_matching_span=require_matching_span,
         )
 
         llm_scorer_log_record_configuration.additional_properties = d

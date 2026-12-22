@@ -835,6 +835,47 @@ finally:
 - Your credentials need permission to create simulation runs in the project. A project name lookup also needs read
   access to projects, and a scenario name lookup needs read access to scenarios.
 
+##### Session state
+
+A session can keep state documents. Each document is a JSON object, stored under a key in a named collection. The
+simulated tool reads the session's state, so the output of `simulate_tool_call()` can depend on it.
+
+```python
+from splunk_ao import PreconditionFailedError, simulations
+
+session = simulations.start_session(run, initial_state={"orders": {"order-7": {"status": "shipped", "total": 42}}})
+order = simulations.get_state_document(session, collection="orders", key="order-7")
+try:
+    simulations.patch_state_document(
+        session, collection="orders", key="order-7", patch={"status": "refunded"}, if_version=order.version
+    )
+except PreconditionFailedError:
+    ...  # The document changed after you read it. Read it again, then retry.
+```
+
+- `start_session(run, initial_state=...)` creates the documents together with the session. The shape is
+  `{collection: {key: value}}`, with at most 10,000 documents in all collections.
+- `create_state_document()` creates a document. Without `key`, the API generates a UUID key. If the collection
+  already has a document with the key, the call raises `ConflictError`.
+- `put_state_document()` creates or replaces a document. `delete_state_document()` deletes a document.
+- `patch_state_document()` applies a JSON Merge Patch (RFC 7396). A `None` member deletes the name, and a mapping
+  member merges into the old value.
+- Each write gives the document a new `version`. Pass `if_version` to `put`, `patch` or `delete` to write only while
+  the document has that version. If the version does not match, the call raises `PreconditionFailedError`. A `put`
+  with `if_version` also raises it when the document does not exist. Without `if_version`, the last write wins.
+- `list_state_documents()` returns one page of a collection's documents, in key order. To get the next page, pass
+  the page's `next_starting_after` as `starting_after`. On the last page, `next_starting_after` is `None`.
+- The state of an ended session stays readable. A write to an ended session raises `ConflictError`.
+- A collection name has 1 to 128 characters from `A-Z`, `a-z`, `0-9`, `_`, `.` and `-`. A key has 1 to 256
+  characters from the same set and `:`. Neither can be `.` or `..`.
+- A value is a JSON object with `str` keys at every level. The SDK raises `ValueError` for a value with NaN, an
+  infinite number, or an object or array nested deeper than 64 levels. The API rejects numbers outside the 64-bit
+  integer range, non-zero numbers closer to zero than 1e-15, and the character U+0000.
+- A document holds at most 1 MiB. A larger document raises `BadRequestError`.
+- The state of a session holds at most 10 MiB and 10,000 documents. A write over this quota raises `ConflictError`.
+- If the state is larger than 128 KiB as compact JSON, `simulate_tool_call()` raises `BadRequestError`.
+- The state functions find a new session at once, so they do not retry when the API does not find the session.
+
 ### Sessions
 
 Sessions group related traces under the same conversation. To explicitly create

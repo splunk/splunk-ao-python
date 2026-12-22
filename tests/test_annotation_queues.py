@@ -152,6 +152,31 @@ def test_annotation_field_converts_tree_choice_db_constraints():
     assert field.constraints.choices_tree_yaml == "- id: helpful\n  label: Helpful"
 
 
+def test_annotation_queue_user_parses_response_without_assignment_flags() -> None:
+    # Given: an annotation queue user from an API that does not return assignable or round_robin_eligible
+    body = {
+        "id": "collab-123",
+        "role": "annotator",
+        "created_at": "2026-01-01T00:00:00Z",
+        "user_id": "user-123",
+        "first_name": "Ada",
+        "last_name": "Lovelace",
+        "email": "ada@example.com",
+        "annotation_queue_id": "queue-123",
+    }
+
+    # When: parsing the response and wrapping it in an SDK annotation queue user
+    collaborator = UserAnnotationQueueCollaborator.from_dict(body)
+    user = AnnotationQueueUser(collaborator)
+
+    # Then: parsing succeeds, both flags are unset, and serializing does not add them
+    assert collaborator.assignable is UNSET
+    assert collaborator.round_robin_eligible is UNSET
+    assert "assignable" not in collaborator.to_dict()
+    assert "round_robin_eligible" not in collaborator.to_dict()
+    assert user.email == "ada@example.com"
+
+
 @patch("splunk_ao.annotation_queues.SplunkAOConfig.get")
 @patch("splunk_ao.annotation_queues.share_annotation_queue_with_users_annotation_queues_queue_id_users_post.sync")
 def test_share_annotation_queue_sends_expected_request(mock_share: Mock, mock_get_config: Mock, mock_config: Mock):

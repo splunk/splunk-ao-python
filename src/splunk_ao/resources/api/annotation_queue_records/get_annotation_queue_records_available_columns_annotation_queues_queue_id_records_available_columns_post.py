@@ -88,8 +88,8 @@ def sync_detailed(
 
     Annotation queues can contain records from multiple projects/runs, so this endpoint
     returns the standard columns common across all records plus any metric columns present
-    in the queue's active project/run membership and any user metadata columns present
-    on those runs.
+    in the queue's active project/run membership and any user or dataset metadata columns
+    present on those runs.
 
     Permission checks:
     - User must have READ permission on the annotation queue
@@ -98,10 +98,8 @@ def sync_detailed(
     - Standard columns (id, created_at, input, output, etc.)
     - Metric columns available in the queue's active project/run pairs
     - User metadata columns available in the queue's active project/run pairs
+    - Dataset metadata columns available in the queue's active project/run pairs
     - Annotation aggregate feedback columns for queue owners/editors and org admins
-
-    Excludes:
-    - Dataset metadata columns (project/run-specific)
 
     Args:
         queue_id (str):
@@ -128,8 +126,8 @@ def sync(queue_id: str, *, client: ApiClient) -> Optional[HTTPValidationError | 
 
     Annotation queues can contain records from multiple projects/runs, so this endpoint
     returns the standard columns common across all records plus any metric columns present
-    in the queue's active project/run membership and any user metadata columns present
-    on those runs.
+    in the queue's active project/run membership and any user or dataset metadata columns
+    present on those runs.
 
     Permission checks:
     - User must have READ permission on the annotation queue
@@ -138,10 +136,8 @@ def sync(queue_id: str, *, client: ApiClient) -> Optional[HTTPValidationError | 
     - Standard columns (id, created_at, input, output, etc.)
     - Metric columns available in the queue's active project/run pairs
     - User metadata columns available in the queue's active project/run pairs
+    - Dataset metadata columns available in the queue's active project/run pairs
     - Annotation aggregate feedback columns for queue owners/editors and org admins
-
-    Excludes:
-    - Dataset metadata columns (project/run-specific)
 
     Args:
         queue_id (str):
@@ -166,8 +162,8 @@ async def asyncio_detailed(
 
     Annotation queues can contain records from multiple projects/runs, so this endpoint
     returns the standard columns common across all records plus any metric columns present
-    in the queue's active project/run membership and any user metadata columns present
-    on those runs.
+    in the queue's active project/run membership and any user or dataset metadata columns
+    present on those runs.
 
     Permission checks:
     - User must have READ permission on the annotation queue
@@ -176,10 +172,8 @@ async def asyncio_detailed(
     - Standard columns (id, created_at, input, output, etc.)
     - Metric columns available in the queue's active project/run pairs
     - User metadata columns available in the queue's active project/run pairs
+    - Dataset metadata columns available in the queue's active project/run pairs
     - Annotation aggregate feedback columns for queue owners/editors and org admins
-
-    Excludes:
-    - Dataset metadata columns (project/run-specific)
 
     Args:
         queue_id (str):
@@ -208,8 +202,8 @@ async def asyncio(
 
     Annotation queues can contain records from multiple projects/runs, so this endpoint
     returns the standard columns common across all records plus any metric columns present
-    in the queue's active project/run membership and any user metadata columns present
-    on those runs.
+    in the queue's active project/run membership and any user or dataset metadata columns
+    present on those runs.
 
     Permission checks:
     - User must have READ permission on the annotation queue
@@ -218,10 +212,8 @@ async def asyncio(
     - Standard columns (id, created_at, input, output, etc.)
     - Metric columns available in the queue's active project/run pairs
     - User metadata columns available in the queue's active project/run pairs
+    - Dataset metadata columns available in the queue's active project/run pairs
     - Annotation aggregate feedback columns for queue owners/editors and org admins
-
-    Excludes:
-    - Dataset metadata columns (project/run-specific)
 
     Args:
         queue_id (str):

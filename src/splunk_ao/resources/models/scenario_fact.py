@@ -25,6 +25,9 @@ class ScenarioFact:
         value (bool | float | int | None | str | Unset):
         min_ (float | None | Unset):
         max_ (float | None | Unset):
+        decimals (int | Unset): The most digits after the decimal point that the fact's value, min and max can have.
+            Only a number fact can set it above 0. Actor brief generation picks each brief's value from min to max with this
+            many digits. Default: 0.
         allowed_values (list[str] | None | Unset):
     """
 
@@ -35,6 +38,7 @@ class ScenarioFact:
     value: bool | float | int | None | str | Unset = UNSET
     min_: float | None | Unset = UNSET
     max_: float | None | Unset = UNSET
+    decimals: int | Unset = 0
     allowed_values: list[str] | None | Unset = UNSET
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
 
@@ -69,6 +73,8 @@ class ScenarioFact:
         else:
             max_ = self.max_
 
+        decimals = self.decimals
+
         allowed_values: list[str] | None | Unset
         if isinstance(self.allowed_values, Unset):
             allowed_values = UNSET
@@ -89,6 +95,8 @@ class ScenarioFact:
             field_dict["min"] = min_
         if max_ is not UNSET:
             field_dict["max"] = max_
+        if decimals is not UNSET:
+            field_dict["decimals"] = decimals
         if allowed_values is not UNSET:
             field_dict["allowed_values"] = allowed_values
 
@@ -139,6 +147,8 @@ class ScenarioFact:
 
         max_ = _parse_max_(d.pop("max", UNSET))
 
+        decimals = d.pop("decimals", UNSET)
+
         def _parse_allowed_values(data: object) -> list[str] | None | Unset:
             if data is None:
                 return data
@@ -164,6 +174,7 @@ class ScenarioFact:
             value=value,
             min_=min_,
             max_=max_,
+            decimals=decimals,
             allowed_values=allowed_values,
         )
 
