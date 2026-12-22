@@ -12,6 +12,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Expose the scenario's agent stream on simulation runs and sessions. `simulations.session_context()` routes SDK
   logger spans to that stream. The SDK logger and Splunk AO span processor attach the session, run, and scenario IDs.
   The default OpenAI Agents processor selects the active logger at the start of a simulation trace.
+- Route SDK logger and `SplunkAOSpanProcessor` spans in the agent's process to the scenario's Agent Stream on
+  direct AO OTLP export. Add `splunk_ao_context(include_in_simulation=False)` to keep the configured destination
+  and omit run and scenario tags in a scope.
+- Add `project_id` and `agent_stream_id` to `splunk_ao_context()`. Add `SimulationSpanProcessor` for an
+  application-owned OpenTelemetry provider that needs simulation run and scenario span attributes.
 - Add `simulations.end_session()` and `simulations.end_run()`, with the `async_` variants. `end_run()` also ends each
   active session of the run. Ending a run or a session that has ended succeeds and changes nothing.
 - `simulations.generate_message()` and `simulations.simulate_tool_call()` raise `ConflictError` with a session message
@@ -19,6 +24,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- On direct AO OTLP export, simulation routing takes precedence over configured projects, streams, and experiments.
+  This includes explicit SDK loggers and destinations set through `splunk_ao_context()`.
 - Deploy the Agent Observability API update before using this SDK to start simulations. Run start now requires the
   project, scenario, and agent stream IDs and names in the API response.
 - Code that constructs `SimulationRun` or `SimulationSession` directly now supplies `project_name`, `scenario_name`,

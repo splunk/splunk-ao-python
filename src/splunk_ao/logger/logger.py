@@ -51,6 +51,7 @@ from splunk_ao.exporter import (
 )
 from splunk_ao.exporter.diagnostics import get_export_health
 from splunk_ao.exporter.otel_pipeline import application_span_processor, build_otel_pipeline_exporter, use_otel_pipeline
+from splunk_ao.exporter.span_transform import route_simulation_span
 from splunk_ao.logger.control import ControlAppliesTo, ControlCheckStage, ControlResult
 from splunk_ao.logger.trace_metadata import TraceAttributes, capture_trace_attributes
 from splunk_ao.projects import Projects
@@ -79,8 +80,14 @@ from splunk_ao.schema.trace import (
     SessionCreateRequest,
     TracesIngestRequest,
 )
-from splunk_ao.session_context import clear_session_context, get_effective_session_id, set_session_context
-from splunk_ao.simulation_context import simulation_attributes
+from splunk_ao.session_context import clear_session_context, set_session_context
+from splunk_ao.simulation_context import (
+    SimulationSpanContext,
+    get_simulation_span_context,
+    is_simulation_excluded,
+    remember_open_span_simulation,
+    resolve_simulation_conversation_id,
+)
 from splunk_ao.traces import Traces
 from splunk_ao.utils.decorators import async_warn_catch_exception, nop_async, nop_sync, warn_catch_exception
 from splunk_ao.utils.env_helpers import _get_mode_or_default
@@ -117,7 +124,7 @@ class OtelIds:
     display_name: str | None = None
     emits_otlp: bool = True
     trace_attributes: TraceAttributes = ()
-    simulation_attributes: TraceAttributes = ()
+    simulation: SimulationSpanContext | None = None
     has_exported_operation: bool = False
 
 
@@ -136,6 +143,8 @@ class _ActiveSpan(otel_trace.Span):
         while isinstance(previous, _ActiveSpan) and previous._ids.completed:
             previous = previous._previous
         self._previous = previous
+        if ids.simulation is not None:
+            remember_open_span_simulation(self, ids.simulation, is_open=lambda: not ids.completed)
 
     def _resolve(self) -> otel_trace.Span:
         span: otel_trace.Span = self
@@ -550,14 +559,22 @@ class SplunkAOLogger(TracesLogger):
                 trace_flags = parent_span_context.trace_flags
                 trace_state = parent_span_context.trace_state
 
+            simulation = get_simulation_span_context(inherit_open_parent=parent_ids is None)
+            if (
+                simulation is None
+                and parent_ids is not None
+                and not parent_ids.completed
+                and not is_simulation_excluded()
+            ):
+                simulation = parent_ids.simulation
             ids = OtelIds(
                 span_context=self._assign_otel_context(otel_trace_id, trace_flags, trace_state),
                 parent_span_context=parent_span_context,
                 exportable=not isinstance(step, Trace),
-                session_id=get_effective_session_id(self.session_id),
+                session_id=resolve_simulation_conversation_id(simulation, fallback=self.session_id),
                 display_name=display_name,
                 emits_otlp=not self._ingestion_hook,
-                simulation_attributes=simulation_attributes(),
+                simulation=simulation,
             )
             self._otel_ids[step.id] = ids
             return ids
@@ -721,19 +738,18 @@ class SplunkAOLogger(TracesLogger):
                 if parent_ids is not None and parent_ids.parent_span_context is None:
                     parent_ids.has_exported_operation = True
                     attributes = parent_ids.trace_attributes
-            attributes += ids.simulation_attributes
-
-            self._sink.emit(
-                self._converter.convert_span(
-                    span=finished_step,
-                    span_context=ids.span_context,
-                    parent_span_context=self._export_parent_context(finished_step, ids),
-                    session_id=ids.session_id,
-                    resource=self._resource,
-                    trace_attributes=dict(attributes) if attributes else None,
-                    display_name=ids.display_name,
-                )
+            span = self._converter.convert_span(
+                span=finished_step,
+                span_context=ids.span_context,
+                parent_span_context=self._export_parent_context(finished_step, ids),
+                session_id=ids.session_id,
+                resource=self._resource,
+                trace_attributes=dict(attributes) if attributes else None,
+                display_name=ids.display_name,
             )
+            self._sink.emit(route_simulation_span(span, ids.simulation))
+            if ids.simulation is not None:
+                ids.simulation.register_flush(self, self.flush)
         except Exception:
             self._logger.warning("Failed to emit completed step %s.", finished_step.id, exc_info=True)
         finally:
@@ -2254,6 +2270,9 @@ class SplunkAOLogger(TracesLogger):
         Unconcluded steps are not converted or emitted. This method does not
         shut down the processor; call ``terminate()`` during application teardown.
         """
+        simulation = get_simulation_span_context(inherit_open_parent=False)
+        if simulation is not None:
+            simulation.mark_flushing(self)
         try:
             if self._ingestion_hook:
                 async_run(self._flush_batch())
@@ -2263,6 +2282,8 @@ class SplunkAOLogger(TracesLogger):
             if not self._sink.force_flush():
                 raise RuntimeError("force_flush timed out; some spans may not have been exported")
         except Exception as e:
+            if simulation is not None:
+                simulation.register_flush(self, self.flush)
             if on_error is not None:
                 # Guard the callback so a buggy on_error never crashes the caller.
                 # When flush() is called through SplunkAODecorator, the decorator wraps
@@ -2280,12 +2301,20 @@ class SplunkAOLogger(TracesLogger):
     @async_warn_catch_exception(exceptions=(Exception,))
     async def async_flush(self) -> None:
         """Drain completed spans without blocking the caller's event loop."""
-        if self._ingestion_hook:
-            await self._flush_batch()
-            return
+        simulation = get_simulation_span_context(inherit_open_parent=False)
+        if simulation is not None:
+            simulation.mark_flushing(self)
+        try:
+            if self._ingestion_hook:
+                await self._flush_batch()
+                return
 
-        if not await asyncio.to_thread(self._sink.force_flush):
-            raise RuntimeError("force_flush timed out; some spans may not have been exported")
+            if not await asyncio.to_thread(self._sink.force_flush):
+                raise RuntimeError("force_flush timed out; some spans may not have been exported")
+        except (Exception, asyncio.CancelledError):
+            if simulation is not None:
+                simulation.register_flush(self, self.flush)
+            raise
 
     @nop_sync
     @warn_catch_exception(exceptions=(Exception,))

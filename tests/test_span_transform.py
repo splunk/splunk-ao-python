@@ -1,4 +1,6 @@
 from collections.abc import Sequence
+from unittest.mock import Mock
+from uuid import uuid4
 
 import pytest
 from opentelemetry.sdk.resources import Resource
@@ -8,7 +10,9 @@ from opentelemetry.sdk.util.instrumentation import InstrumentationScope
 from opentelemetry.trace import SpanContext, SpanKind, TraceFlags
 from opentelemetry.trace.status import Status, StatusCode
 
-from splunk_ao.exporter.span_transform import NormalizingSpanExporter, copy_span_for_export
+from splunk_ao.exporter.diagnostics import ExportFailure, ExportHealth
+from splunk_ao.exporter.span_transform import NormalizingSpanExporter, copy_span_for_export, route_simulation_span
+from splunk_ao.simulation_context import SimulationSpanContext
 
 
 class RecordingExporter(SpanExporter):
@@ -122,6 +126,47 @@ def test_exporter_applies_routing_and_delegates_lifecycle_once() -> None:
     assert delegate.batches[0][0].resource.attributes["splunk_ao.project.name"] == "project"
     assert delegate.flushes == [1234]
     assert delegate.shutdowns == 1
+
+
+def test_split_export_health_keeps_acknowledged_failure_until_next_batch() -> None:
+    # Given: ordinary Resources with 16 distinct destinations plus a simulation destination.
+    delegate = Mock(spec=SpanExporter)
+    rejected = ExportHealth(False, 1, ExportFailure("rejected", "Rejected spans: 1", 200, 1))
+    accepted = ExportHealth(True, 0, None)
+    outcomes = iter(
+        (
+            (SpanExportResult.FAILURE, rejected),
+            (SpanExportResult.SUCCESS, accepted),
+            (SpanExportResult.SUCCESS, accepted),
+        )
+    )
+
+    def export_chunk(_spans: Sequence[ReadableSpan]) -> SpanExportResult:
+        result, delegate.export_health = next(outcomes)
+        return result
+
+    delegate.export.side_effect = export_chunk
+    exporter = NormalizingSpanExporter(delegate, route_simulations=True)
+    spans = tuple(
+        ReadableSpan("ordinary", resource=Resource({"splunk_ao.agentstream.id": f"stream-{index}"}))
+        for index in range(16)
+    )
+    simulation = SimulationSpanContext(uuid4(), uuid4(), uuid4(), uuid4())
+    simulated = route_simulation_span(make_span(), simulation)
+
+    # When: the first request rejects a span and the second succeeds.
+    assert exporter.export((*spans, simulated)) == SpanExportResult.FAILURE
+
+    # Then: aliases still affect the request limit, and the batch health keeps the rejection.
+    first, second = (call.args[0] for call in delegate.export.call_args_list)
+    assert [span.resource.attributes["splunk_ao.agentstream.id"] for span in first] == [
+        f"stream-{index}" for index in range(16)
+    ]
+    assert len(second) == 1
+    assert delegate.export_health == accepted
+    assert exporter.export_health == rejected
+    assert exporter.export((spans[0],)) == SpanExportResult.SUCCESS
+    assert exporter.export_health == accepted
 
 
 def test_retired_normalization_switch_keeps_genai_and_sdk_attributes(monkeypatch: pytest.MonkeyPatch) -> None:

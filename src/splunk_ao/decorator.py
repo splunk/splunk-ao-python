@@ -72,12 +72,14 @@ from splunk_ao.schema.trace import SPAN_TYPE
 from splunk_ao.session_context import (
     SessionSelection,
     _session_id_context,  # noqa: F401  # retained as a private compatibility re-export
+    clear_session_context,
     explicit_session_id,
     get_session_selection,
     restore_session_selection,
     set_session_context,
 )
 from splunk_ao.shared.exceptions import ConfigurationError
+from splunk_ao.simulation_context import SimulationSpanContext, exclude_simulation_spans, is_simulation_excluded
 from splunk_ao.utils import _get_timestamp
 from splunk_ao.utils.env_helpers import _get_mode_or_default
 from splunk_ao.utils.serialization import EventSerializer, convert_time_delta_to_ns, serialize_to_str
@@ -98,7 +100,9 @@ R = TypeVar("R")
 # TODO: We should have the context variables store valid values not optional values.
 # Context variables for current values
 _project_context: ContextVar[str | None] = ContextVar("project_context", default=None)
+_project_id_context: ContextVar[str | None] = ContextVar("project_id_context", default=None)
 _agent_stream_context: ContextVar[str | None] = ContextVar("log_stream_context", default=None)
+_agent_stream_id_context: ContextVar[str | None] = ContextVar("agent_stream_id_context", default=None)
 _trace_context: ContextVar[Trace | None] = ContextVar("trace_context", default=None)
 _experiment_id_context: ContextVar[str | None] = ContextVar("experiment_id_context", default=None)
 _span_stack_context: ContextVar[list[WorkflowSpan] | None] = ContextVar("span_stack_context", default=None)
@@ -116,6 +120,9 @@ _dataset_metadata_context: ContextVar[dict[str, str] | None] = ContextVar("datas
 # Stack variables for storing previous values (for proper nesting)
 _project_stack: ContextVar[list[str | None] | None] = ContextVar("project_stack", default=None)
 _agent_stream_stack: ContextVar[list[str | None] | None] = ContextVar("log_stream_stack", default=None)
+_routing_scope_stack: ContextVar[tuple[tuple[str | None, str | None, ExitStack | None], ...]] = ContextVar(
+    "routing_scope_stack", default=()
+)
 _trace_stack: ContextVar[list[Trace | None] | None] = ContextVar("trace_stack", default=None)
 _experiment_id_stack: ContextVar[list[str | None] | None] = ContextVar("experiment_id_stack", default=None)
 _session_id_stack: ContextVar[list[SessionSelection] | None] = ContextVar("session_id_stack", default=None)
@@ -148,6 +155,7 @@ def _get_active_simulation_session() -> SimulationSession | None:
     session = _simulation_session_context.get()
     if (
         session is not None
+        and not is_simulation_excluded()
         and _project_context.get() == session.project_name
         and _agent_stream_context.get() == session.agent_stream_name
         and _experiment_id_context.get() is None
@@ -158,15 +166,18 @@ def _get_active_simulation_session() -> SimulationSession | None:
 
 
 @contextmanager
-def _simulation_logging_context(session: SimulationSession) -> Generator[None, None, None]:
+def _simulation_logging_context(
+    session: SimulationSession, simulation: SimulationSpanContext, *, should_flush: bool
+) -> Generator[None, None, None]:
     """Scope a simulation without changing shared logger session state."""
     mode = _mode_context.get() or _get_mode_or_default(None)
-    should_flush = _get_active_simulation_session() != session
     previous_session = _simulation_session_context.get()
     destination = {"project_id": str(session.project_id), "agent_stream_id": str(session.agent_stream_id)}
     with ExitStack() as restore:
         restore.callback(_project_context.reset, _project_context.set(session.project_name))
+        restore.callback(_project_id_context.reset, _project_id_context.set(None))
         restore.callback(_agent_stream_context.reset, _agent_stream_context.set(session.agent_stream_name))
+        restore.callback(_agent_stream_id_context.reset, _agent_stream_id_context.set(None))
         restore.callback(_experiment_id_context.reset, _experiment_id_context.set(None))
         restore.callback(_mode_context.reset, _mode_context.set(mode))
         restore.callback(_simulation_session_context.reset, _simulation_session_context.set(session))
@@ -199,9 +210,10 @@ def _simulation_logging_context(session: SimulationSession) -> Generator[None, N
                 try:
                     logger = SplunkAOLoggerSingleton().get_existing(**destination, mode=mode)
                     if logger is not None:
-                        logger.flush()
+                        simulation.register_flush(logger, logger.flush, fallback=True)
                 except Exception as error:
                     _logger.warning("Could not flush simulation spans: %s", type(error).__name__)
+                simulation.flush_completed_spans()
 
 
 class SplunkAODecorator:
@@ -243,18 +255,24 @@ class SplunkAODecorator:
         traceback
             Traceback if an exception was raised in the context
         """
-        # Flush the logger instance
-        self.get_logger_instance(
-            project=_project_context.get(),
-            agent_stream=_agent_stream_context.get(),
-            experiment_id=_experiment_id_context.get(),
-        ).flush()
+        try:
+            self.get_logger_instance(
+                project=_project_context.get(),
+                project_id=_project_id_context.get(),
+                agent_stream=_agent_stream_context.get(),
+                agent_stream_id=_agent_stream_id_context.get(),
+                experiment_id=_experiment_id_context.get(),
+            ).flush()
+        finally:
+            self._restore_context()
 
-        set_session_context(None)
-
-        # Pop values from the stacks and restore the previous context
+    def _restore_context(self) -> None:
         _project_context.set(_get_or_init_list(_project_stack).pop())
         _agent_stream_context.set(_get_or_init_list(_agent_stream_stack).pop())
+        *previous_scopes, (project_id, agent_stream_id, simulation_scope) = _routing_scope_stack.get()
+        _routing_scope_stack.set(tuple(previous_scopes))
+        _project_id_context.set(project_id)
+        _agent_stream_id_context.set(agent_stream_id)
         _experiment_id_context.set(_get_or_init_list(_experiment_id_stack).pop())
         _trace_context.set(_get_or_init_list(_trace_stack).pop())
         _mode_context.set(_get_or_init_list(_mode_stack).pop())
@@ -269,7 +287,9 @@ class SplunkAODecorator:
             try:
                 restored_logger = SplunkAOLoggerSingleton().get_existing(
                     project=_project_context.get(),
+                    project_id=project_id,
                     agent_stream=_agent_stream_context.get(),
+                    agent_stream_id=agent_stream_id,
                     experiment_id=_experiment_id_context.get(),
                     mode=_mode_context.get(),
                 )
@@ -279,14 +299,21 @@ class SplunkAODecorator:
                 if restored_logger is not None:
                     restored_logger._set_active_session_id(restored_session_id)
 
+        # Restore the outer state before closing a simulation scope that may raise.
+        if simulation_scope is not None:
+            simulation_scope.close()
+
     def __call__(
         self,
         *,
         project: str | None = None,
+        project_id: str | None = None,
         agent_stream: str | None = None,
+        agent_stream_id: str | None = None,
         experiment_id: str | None = None,
         mode: str | None = None,
         session_id: str | None = None,
+        include_in_simulation: bool = True,
     ) -> "SplunkAODecorator":
         """
         Call method to use the decorator as a context manager.
@@ -299,10 +326,10 @@ class SplunkAODecorator:
 
         Parameters
         ----------
-        project
-            The project name to use for this context
-        agent_stream
-            The agent stream name to use for this context
+        project, project_id
+            The project name or ID to use for this context.
+        agent_stream, agent_stream_id
+            The agent stream name or ID to use for this context.
         experiment_id
             The experiment ID to use for this context
         mode
@@ -310,15 +337,33 @@ class SplunkAODecorator:
         session_id
             The session ID to use for this context. If omitted during a simulation, this context inherits the current
             conversation ID.
+        include_in_simulation
+            Set to false to use the configured destination and exclude this scope's spans from the simulation.
 
         Returns
         -------
         SplunkAODecorator
             The decorator instance for use in a with statement
+
+        Raises
+        ------
+        ValueError
+            If a destination supplies both a name and an ID.
         """
+        if project and project_id:
+            raise ValueError("Cannot configure both project name and ID from context.")
+        if agent_stream and agent_stream_id:
+            raise ValueError("Cannot configure both agent stream name and ID from context.")
+
         # Push current values onto the stacks
         _get_or_init_list(_project_stack).append(_project_context.get())
         _get_or_init_list(_agent_stream_stack).append(_agent_stream_context.get())
+        simulation_scope = None
+        if not include_in_simulation:
+            simulation_scope = ExitStack()
+            simulation_scope.enter_context(exclude_simulation_spans())
+        routing_scope = (_project_id_context.get(), _agent_stream_id_context.get(), simulation_scope)
+        _routing_scope_stack.set((*_routing_scope_stack.get(), routing_scope))
         _get_or_init_list(_experiment_id_stack).append(_experiment_id_context.get())
         _get_or_init_list(_trace_stack).append(_trace_context.get())
         _get_or_init_list(_mode_stack).append(_mode_context.get())
@@ -331,10 +376,20 @@ class SplunkAODecorator:
 
         # Set request context values to defaults
         _project_context.set(None)
+        _project_id_context.set(project_id)
         _agent_stream_context.set(None)
+        _agent_stream_id_context.set(agent_stream_id)
         _experiment_id_context.set(None)
         _mode_context.set(_get_mode_or_default(None))
-        if _simulation_session_context.get() is None or session_id is not None:
+        simulation = _simulation_session_context.get()
+        if (
+            simulation is not None
+            and is_simulation_excluded()
+            and session_id is None
+            and get_session_selection() == str(simulation.simulation_session_id)
+        ):
+            clear_session_context()
+        elif simulation is None or session_id is not None:
             set_session_context(None)
 
         # Override with explicitly provided values
@@ -347,7 +402,11 @@ class SplunkAODecorator:
         if mode is not None:
             _mode_context.set(_get_mode_or_default(mode))
         if session_id is not None:
-            self.set_session(session_id)
+            try:
+                self.set_session(session_id)
+            except BaseException:
+                self._restore_context()
+                raise
 
         return self
 
@@ -1405,14 +1464,15 @@ class SplunkAODecorator:
             project_id = str(session.project_id)
             agent_stream_id = str(session.agent_stream_id)
 
+        if project is None and project_id is None:
+            project, project_id = _project_context.get(), _project_id_context.get()
+        if agent_stream is None and agent_stream_id is None:
+            agent_stream, agent_stream_id = _agent_stream_context.get(), _agent_stream_id_context.get()
+
         kwargs = {
-            "project": project if project is not None else (None if project_id is not None else _project_context.get()),
+            "project": project,
             "project_id": project_id,
-            "agent_stream": (
-                agent_stream
-                if agent_stream is not None
-                else (None if agent_stream_id is not None else _agent_stream_context.get())
-            ),
+            "agent_stream": agent_stream,
             "agent_stream_id": agent_stream_id,
             "experiment_id": experiment_id or _experiment_id_context.get(),
             "mode": _get_mode_or_default(mode) if mode is not None else _mode_context.get(),
@@ -1540,12 +1600,16 @@ class SplunkAODecorator:
         """
         SplunkAOLoggerSingleton().reset(
             project=_project_context.get(),
+            project_id=_project_id_context.get(),
             agent_stream=_agent_stream_context.get(),
+            agent_stream_id=_agent_stream_id_context.get(),
             experiment_id=_experiment_id_context.get(),
         )
         # Reset current context values
         _project_context.set(None)
+        _project_id_context.set(None)
         _agent_stream_context.set(None)
+        _agent_stream_id_context.set(None)
         _experiment_id_context.set(None)
         _mode_context.set(_get_mode_or_default(None))
         _span_stack_context.set([])
@@ -1554,6 +1618,7 @@ class SplunkAODecorator:
         # Clear all stacks
         _get_or_init_list(_project_stack).clear()
         _get_or_init_list(_agent_stream_stack).clear()
+        _routing_scope_stack.set(())
         _get_or_init_list(_trace_stack).clear()
         _get_or_init_list(_experiment_id_stack).clear()
         _get_or_init_list(_mode_stack).clear()
@@ -1606,7 +1671,9 @@ class SplunkAODecorator:
         logger_instance.reset_parent_tracking()
 
         _project_context.set(project)
+        _project_id_context.set(None)
         _agent_stream_context.set(agent_stream)
+        _agent_stream_id_context.set(None)
         _experiment_id_context.set(experiment_id)
         _mode_context.set(_get_mode_or_default(mode))
         _span_stack_context.set([])

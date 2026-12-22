@@ -112,11 +112,13 @@ normalizes an immutable copy; never mutate an ended span.
 OpenInference instrumentations can then flow directly to the backend. A2A follows this path and manages A2A-specific
 client/server wrapping and message-context propagation.
 
-The SDK logger and `SplunkAOSpanProcessor` capture simulation run and scenario IDs from `simulations.session_context()`
-when the operation starts. The helper selects the destination for SDK logger spans. The processor exports to its
-configured destination.
+The SDK logger and `SplunkAOSpanProcessor` capture the simulation IDs and destination from local context when the
+operation starts. This preserves the values when the span ends or exports in another context.
+Applications with their own exporters can register `SimulationSpanProcessor` to add the run and scenario attributes.
+Those exporters keep their configured destinations.
 A destination-only SDK scope inside a simulation inherits the current conversation ID. The simulation detaches from
 the decorator's caller trace or a manual trace on the scenario logger. It restores the caller's logging context on exit.
+An SDK scope can set `include_in_simulation=False` to use its configured routing and omit run and scenario tags.
 
 The SDK may add processors, but it must never silently replace the global tracer provider. The application owns the
 provider and calls `shutdown()`; SDK-owned logger/export resources use their own termination path.
@@ -195,13 +197,28 @@ Standard GenAI attributes and structured content are the interoperability contra
 values unless a documented SDK rule fills or sanitizes them. SDK-specific wire attributes belong under `splunk_ao.*`.
 Export does not create SDK aliases for standard GenAI attributes.
 
-Routing is transport metadata, not an ordinary per-span override:
+The direct AO exporter evaluates destinations in this order.
 
-1. Resolve Project and Agent Stream by name XOR ID.
-2. Apply precedence: explicit call, active `splunk_ao_context`, environment, deployment default.
-3. Capture routing when the exporter is built.
-4. Stamp the authoritative selection in both request headers and OTel Resource attributes.
-5. Ignore/remove conflicting reserved keys from `OTEL_RESOURCE_ATTRIBUTES`.
+1. The local simulation destination, when the span participates in the simulation.
+2. The configured destination, using explicit arguments, active `splunk_ao_context`, and environment variables in that order.
+3. The deployment default.
+
+Resolve configured Project and Agent Stream selection by name XOR ID. Capture the configured fallback when the
+exporter is built. On direct AO export, each simulation span's Resource carries the selected project and stream
+IDs. Direct AO ingestion uses the Resource destination, even when the request header specifies an experiment.
+Cloud and generic OTLP exporters keep the configured destination and include simulation span tags.
+
+Resource detection removes the reserved SDK routing keys from `OTEL_RESOURCE_ATTRIBUTES`. Ordinary exports
+preserve legacy routing aliases for receivers that use them to select a destination. On direct simulation export,
+the SDK removes those aliases from the span and Resource before setting the simulation destination.
+
+Direct AO ingestion reports a permanently refused destination through OTLP partial success when another
+destination is accepted. The receiver stores the accepted spans. Retryable failures can apply to the whole request.
+The SDK gives requests from a split simulation export one retry window. It reports the result for the whole batch
+and logs recovery after a subsequent export is fully acknowledged.
+
+The route uses the process's configured deployment and credentials. Direct OTLP ingestion requires `log_data`
+permission on the scenario's project.
 
 Changing routing requires tests for precedence, name/ID exclusivity, headers, Resource attributes, and both deployment
 modes. It also requires attention to when exporters/configuration singletons are constructed and reset.

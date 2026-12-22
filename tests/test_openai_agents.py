@@ -27,6 +27,7 @@ from pytest import MonkeyPatch, mark
 
 from galileo_core.schemas.logging.span import LlmSpan, ToolSpan
 from splunk_ao import get_tracing_headers, simulations, splunk_ao_context
+from splunk_ao.exporter.span_transform import copy_span_for_export
 from splunk_ao.handlers.openai_agents import SplunkAOTracingProcessor
 from splunk_ao.logger.logger import SplunkAOLogger
 from splunk_ao.schema.handlers import Node
@@ -519,6 +520,7 @@ def test_openai_agents_simulation_routes_default_logger_at_trace_start(
         with agents_tracing.trace("Ordinary trace") as ordinary_trace:
             with agent_span("Ordinary agent", parent=ordinary_trace):
                 pass
+        simulation_flushes = simulation_sink.force_flush_calls
         default_flushes = default_sink.force_flush_calls
         processor.force_flush()
 
@@ -531,7 +533,8 @@ def test_openai_agents_simulation_routes_default_logger_at_trace_start(
             tool, root = simulation_sink.spans
             (ordinary,) = default_sink.spans
             assert resolve_logger.call_count == 3
-            assert simulation_sink.force_flush_calls == 1
+            assert simulation_flushes == 1
+            assert simulation_sink.force_flush_calls == simulation_flushes + 1
         assert default_sink.force_flush_calls == default_flushes + 1
         assert tool.parent == root.context
         for span in (tool, root):
@@ -539,8 +542,13 @@ def test_openai_agents_simulation_routes_default_logger_at_trace_start(
             assert span.attributes["gen_ai.conversation.id"] == str(session.simulation_session_id)
             assert span.attributes["splunk_ao.simulation.run_id"] == str(session.simulation_run_id)
             assert span.attributes["splunk_ao.simulation.scenario_id"] == str(session.scenario_id)
+            exported = copy_span_for_export(span, route_simulations=True)
+            assert exported.resource.attributes["splunk_ao.project.id"] == str(session.project_id)
+            assert exported.resource.attributes["splunk_ao.logstream.id"] == str(session.agent_stream_id)
         assert ordinary.attributes is not None
         assert "splunk_ao.simulation.run_id" not in ordinary.attributes
+        assert ordinary.resource.attributes["splunk_ao.project.id"] == "project-id"
+        assert ordinary.resource.attributes["splunk_ao.logstream.id"] == "stream-id"
         assert processor._trace_states == {}
     finally:
         set_trace_processors([])

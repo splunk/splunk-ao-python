@@ -13,7 +13,12 @@ import threading
 from dataclasses import dataclass
 from uuid import UUID
 
-from splunk_ao.decorator import _get_active_simulation_session, splunk_ao_context
+from splunk_ao.decorator import (
+    _agent_stream_id_context,
+    _get_active_simulation_session,
+    _project_id_context,
+    splunk_ao_context,
+)
 from splunk_ao.utils.env_helpers import _get_agent_stream_or_default, _get_project_or_default
 from splunk_ao.utils.singleton import SplunkAOLoggerSingleton
 
@@ -61,10 +66,12 @@ def get_agent_control_target(
     1. Explicit ``target_id``.
     2. Explicit ``agent_stream_id`` for ``log_stream`` targets.
     3. The active simulation session for ``log_stream`` targets.
-    4. ``SPLUNK_AO_AGENT_STREAM_ID`` for ``log_stream`` targets.
-    5. An already-initialized ``splunk_ao_context`` logger.
+    4. An explicit stream ID in ``splunk_ao_context`` for ``log_stream`` targets.
+    5. ``SPLUNK_AO_AGENT_STREAM_ID`` for ``log_stream`` targets.
+    6. An already-initialized ``splunk_ao_context`` logger.
 
     When the active simulation session supplies the stream, its project ID is used for audit context.
+    When the scope supplies a stream ID and a project name, pass ``project_id`` to include an audit project ID.
 
     This helper does not resolve agent stream names over the network. If only an
     agent stream name is available, resolve it with the Splunk AO SDK first and pass
@@ -105,6 +112,18 @@ def get_agent_control_target(
             project_id=str(session.project_id),
         )
 
+    context_stream_id = _strip_optional_string(_agent_stream_id_context.get())
+    if context_stream_id is not None:
+        _validate_uuid(context_stream_id, "splunk_ao_context(agent_stream_id)")
+        context_project_id = _project_id_context.get()
+        if context_project_id is None and splunk_ao_context.get_current_project() is None:
+            context_project_id = env_project_id
+        return AgentControlTarget(
+            target_type=LOG_STREAM_TARGET_TYPE,
+            target_id=context_stream_id,
+            project_id=explicit_project_id or _strip_optional_string(context_project_id) or None,
+        )
+
     # SPLUNK_AO_LOG_STREAM_ID is a deprecated alias; SPLUNK_AO_AGENT_STREAM_ID takes precedence.
     env_log_stream_id = _strip_optional_string(
         os.getenv("SPLUNK_AO_AGENT_STREAM_ID") or os.getenv("SPLUNK_AO_LOG_STREAM_ID")
@@ -127,7 +146,7 @@ def get_agent_control_target(
         "Could not resolve Splunk AO agent stream ID for Agent Control. Provide one of:\n"
         "  1. target_id=<uuid> or agent_stream_id=<uuid> argument\n"
         "  2. SPLUNK_AO_AGENT_STREAM_ID environment variable\n"
-        "  3. An initialized splunk_ao_context with a resolved agent stream ID"
+        "  3. splunk_ao_context with an explicit or already-resolved agent stream ID"
     )
 
 
@@ -145,6 +164,7 @@ def _strip_optional_string(value: str | None) -> str | None:
 
 
 def _resolve_agent_stream_from_cached_context() -> AgentControlTarget | None:
+    current_project_id = _strip_optional_string(_project_id_context.get())
     current_project = _get_project_or_default(splunk_ao_context.get_current_project())
     current_log_stream = _get_agent_stream_or_default(splunk_ao_context.get_current_agent_stream())
     current_thread_name = threading.current_thread().name
@@ -156,7 +176,12 @@ def _resolve_agent_stream_from_cached_context() -> AgentControlTarget | None:
     for key, logger in SplunkAOLoggerSingleton().get_all_loggers().items():
         if not key or key[0] != current_thread_name:
             continue
-        if logger.project_name != current_project or logger.agent_stream_name != current_log_stream:
+        matches_project = (
+            logger.project_id == current_project_id
+            if current_project_id is not None
+            else logger.project_name == current_project
+        )
+        if not matches_project or logger.agent_stream_name != current_log_stream:
             continue
         if logger.agent_stream_id is None:
             continue

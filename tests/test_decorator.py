@@ -1,3 +1,5 @@
+from collections.abc import Iterator
+from contextlib import contextmanager
 from typing import NoReturn
 from unittest.mock import Mock, patch
 from uuid import UUID
@@ -11,6 +13,7 @@ from galileo_core.schemas.shared.multimodal import ContentModality
 from splunk_ao import Message, MessageRole, log, splunk_ao_context, start_session
 from splunk_ao.decorator import _session_id_context
 from splunk_ao.schema.content_blocks import DataContentBlock, TextContentBlock
+from splunk_ao.session_context import get_session_selection, set_session_context
 from splunk_ao.utils.singleton import SplunkAOLoggerSingleton
 from tests.testutils.setup import setup_mock_logstreams_client, setup_mock_projects_client, setup_mock_traces_client
 
@@ -1523,6 +1526,34 @@ def test_context_exit_does_not_construct_logger_for_restored_outer_context(
 
     get_logger.assert_called_once()
     assert len(singleton.get_all_loggers()) == 1
+
+
+def test_context_exit_restores_parent_when_opt_out_cleanup_raises(
+    monkeypatch: pytest.MonkeyPatch, reset_context
+) -> None:
+    @contextmanager
+    def fail_on_close() -> Iterator[None]:
+        yield
+        raise ValueError("simulation scope cleanup failed")
+
+    # Given: a nested opt-out scope whose cleanup raises.
+    monkeypatch.setattr("splunk_ao.decorator.exclude_simulation_spans", fail_on_close)
+    monkeypatch.setattr(splunk_ao_context, "get_logger_instance", Mock(return_value=Mock()))
+    with splunk_ao_context(project="parent", agent_stream="parent-stream", mode="distributed"):
+        set_session_context("parent-conversation")
+
+        # When: the opt-out scope exits.
+        with (
+            pytest.raises(ValueError, match="simulation scope cleanup failed"),
+            splunk_ao_context(project="child", agent_stream="child-stream", mode="batch", include_in_simulation=False),
+        ):
+            set_session_context("child-conversation")
+
+        # Then: the cleanup error propagates after the outer state is restored.
+        assert splunk_ao_context.get_current_project() == "parent"
+        assert splunk_ao_context.get_current_agent_stream() == "parent-stream"
+        assert splunk_ao_context.get_current_mode() == "distributed"
+        assert get_session_selection() == "parent-conversation"
 
 
 @patch("splunk_ao.logger.logger.AgentStreams")
