@@ -15,12 +15,12 @@ class ScenarioRunStartResponse:
     Attributes:
         simulation_run_id (str):
         actor_brief_count (int):
-        project_id (str):
-        project_name (str):
-        scenario_id (str):
-        scenario_name (str):
-        agent_stream_id (str):
-        agent_stream_name (str):
+        project_id (str): The ID of the project that owns the scenario.
+        project_name (str): The project's name when the run started.
+        scenario_id (str): The ID of the scenario whose snapshot the run executes.
+        scenario_name (str): The scenario's name in the snapshot that the run executes.
+        agent_stream_id (str): The ID of the agent stream that receives the run's telemetry.
+        agent_stream_name (str): The agent stream's name when the run started.
     """
 
     simulation_run_id: str

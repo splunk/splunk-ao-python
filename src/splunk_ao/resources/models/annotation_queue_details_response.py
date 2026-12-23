@@ -25,13 +25,15 @@ T = TypeVar("T", bound="AnnotationQueueDetailsResponse")
 class AnnotationQueueDetailsResponse:
     """
     Attributes:
-        num_logs_fully_annotated (int | Unset): Count of queue logs that have a rating for every queue template from
-            each annotation-capable collaborator with track_progress enabled. Default: 0.
+        num_logs_fully_annotated (int | Unset): Count of queue logs that have a rating for every required queue template
+            from each of the log's assignees. A log with no assignees counts against each annotation-capable collaborator
+            with track_progress enabled. A log marked unassigned does not count. Default: 0.
         annotation_aggregates (AnnotationQueueDetailsResponseAnnotationAggregatesType0 | None | Unset): Queue-wide
             aggregates keyed by annotation template UUID. Null when the caller cannot view queue-wide aggregates.
         annotation_aggregates_by_annotator (AnnotationQueueDetailsResponseAnnotationAggregatesByAnnotatorType0 | None |
-            Unset): Per-user aggregates keyed by annotation-capable collaborator UUID, then annotation template UUID. Null
-            when the caller cannot view all per-user aggregates for the queue.
+            Unset): Per-user aggregates keyed by annotation-capable collaborator UUID, then annotation template UUID.
+            Callers who cannot view queue-wide aggregates receive only their own entry, or an empty mapping when they cannot
+            annotate on the queue.
         overall_annotation_agreement (AnnotationAgreementAggregate | None | Unset): Queue-wide aggregate of record-level
             overall annotator agreement. Null when the caller cannot view queue-wide aggregates.
     """

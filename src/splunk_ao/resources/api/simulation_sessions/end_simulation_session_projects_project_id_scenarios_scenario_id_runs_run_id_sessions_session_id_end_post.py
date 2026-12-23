@@ -89,9 +89,10 @@ def sync_detailed(
 
      End a session of a simulation run, and return the session's end state.
 
-    An ended session takes no new messages or tool calls. A session that has already ended comes back
-    unchanged. The
-    end of the conversation in a message response does not end the session.
+    An ended session takes no new messages, tool calls or state changes. Its state stays readable. A
+    session that has
+    already ended comes back unchanged. The end of the conversation in a message response does not end
+    the session.
 
     Args:
         project_id (str):
@@ -121,9 +122,10 @@ def sync(
 
      End a session of a simulation run, and return the session's end state.
 
-    An ended session takes no new messages or tool calls. A session that has already ended comes back
-    unchanged. The
-    end of the conversation in a message response does not end the session.
+    An ended session takes no new messages, tool calls or state changes. Its state stays readable. A
+    session that has
+    already ended comes back unchanged. The end of the conversation in a message response does not end
+    the session.
 
     Args:
         project_id (str):
@@ -151,9 +153,10 @@ async def asyncio_detailed(
 
      End a session of a simulation run, and return the session's end state.
 
-    An ended session takes no new messages or tool calls. A session that has already ended comes back
-    unchanged. The
-    end of the conversation in a message response does not end the session.
+    An ended session takes no new messages, tool calls or state changes. Its state stays readable. A
+    session that has
+    already ended comes back unchanged. The end of the conversation in a message response does not end
+    the session.
 
     Args:
         project_id (str):
@@ -183,9 +186,10 @@ async def asyncio(
 
      End a session of a simulation run, and return the session's end state.
 
-    An ended session takes no new messages or tool calls. A session that has already ended comes back
-    unchanged. The
-    end of the conversation in a message response does not end the session.
+    An ended session takes no new messages, tool calls or state changes. Its state stays readable. A
+    session that has
+    already ended comes back unchanged. The end of the conversation in a message response does not end
+    the session.
 
     Args:
         project_id (str):

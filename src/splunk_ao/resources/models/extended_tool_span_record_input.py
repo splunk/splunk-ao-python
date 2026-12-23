@@ -78,6 +78,7 @@ class ExtendedToolSpanRecordInput:
         fully_annotated (bool | None | Unset): Whether every field is annotated by every annotator in the queue
         annotation_status (AnnotationStatus | None | Unset): Annotation review status of the record
         annotated_members (list[str] | None | Unset): Emails of tracked queue members who rated the record
+        assigned_to (list[str] | None | Unset): Emails of the annotators assigned the record in the annotation queue
         progress_message (str | Unset): Runner progress text written directly to CH span Default: ''.
         error_message (str | Unset): Runner error text written directly to CH span Default: ''.
         metric_info (ExtendedToolSpanRecordInputMetricInfoType0 | None | Unset): Detailed information about the metrics
@@ -131,6 +132,7 @@ class ExtendedToolSpanRecordInput:
     fully_annotated: bool | None | Unset = UNSET
     annotation_status: AnnotationStatus | None | Unset = UNSET
     annotated_members: list[str] | None | Unset = UNSET
+    assigned_to: list[str] | None | Unset = UNSET
     progress_message: str | Unset = ""
     error_message: str | Unset = ""
     metric_info: ExtendedToolSpanRecordInputMetricInfoType0 | None | Unset = UNSET
@@ -318,6 +320,15 @@ class ExtendedToolSpanRecordInput:
         else:
             annotated_members = self.annotated_members
 
+        assigned_to: list[str] | None | Unset
+        if isinstance(self.assigned_to, Unset):
+            assigned_to = UNSET
+        elif isinstance(self.assigned_to, list):
+            assigned_to = self.assigned_to
+
+        else:
+            assigned_to = self.assigned_to
+
         progress_message = self.progress_message
 
         error_message = self.error_message
@@ -429,6 +440,8 @@ class ExtendedToolSpanRecordInput:
             field_dict["annotation_status"] = annotation_status
         if annotated_members is not UNSET:
             field_dict["annotated_members"] = annotated_members
+        if assigned_to is not UNSET:
+            field_dict["assigned_to"] = assigned_to
         if progress_message is not UNSET:
             field_dict["progress_message"] = progress_message
         if error_message is not UNSET:
@@ -728,6 +741,23 @@ class ExtendedToolSpanRecordInput:
 
         annotated_members = _parse_annotated_members(d.pop("annotated_members", UNSET))
 
+        def _parse_assigned_to(data: object) -> list[str] | None | Unset:
+            if data is None:
+                return data
+            if isinstance(data, Unset):
+                return data
+            try:
+                if not isinstance(data, list):
+                    raise TypeError()
+                assigned_to_type_0 = cast(list[str], data)
+
+                return assigned_to_type_0
+            except:  # noqa: E722
+                pass
+            return cast(list[str] | None | Unset, data)
+
+        assigned_to = _parse_assigned_to(d.pop("assigned_to", UNSET))
+
         progress_message = d.pop("progress_message", UNSET)
 
         error_message = d.pop("error_message", UNSET)
@@ -842,6 +872,7 @@ class ExtendedToolSpanRecordInput:
             fully_annotated=fully_annotated,
             annotation_status=annotation_status,
             annotated_members=annotated_members,
+            assigned_to=assigned_to,
             progress_message=progress_message,
             error_message=error_message,
             metric_info=metric_info,

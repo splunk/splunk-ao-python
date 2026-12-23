@@ -18,8 +18,10 @@ class AnnotationQueueSettingsResponse:
     """
     Attributes:
         annotation_queue_id (str):
-        settings (AnnotationQueueSettings): What annotators see in the annotator view. Stored as JSON; defaults apply to
-            missing keys.
+        settings (AnnotationQueueSettings): Queue settings: what annotators see in the annotator view, and the
+            assignment allotment.
+
+            Stored as JSON; defaults apply to missing keys.
     """
 
     annotation_queue_id: str

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any, TypeVar, cast
+from uuid import UUID
 
 from attrs import define as _attrs_define
 from attrs import field as _attrs_field
@@ -50,6 +51,8 @@ class LogRecordsQueryRequest:
         include_code_metric_metadata (bool | Unset): If True, include per-row scorer metadata (the dict returned
             alongside the score by code-based scorers via the (score, metadata) tuple-return contract) on each MetricSuccess
             in the response. Off by default to keep payloads small for callers that don't need it. Default: False.
+        simulation_run_id (None | Unset | UUID): Limit results to sessions of this simulation run. Use its scenario's
+            Agent Stream as log_stream_id.
     """
 
     starting_token: int | Unset = 0
@@ -83,6 +86,7 @@ class LogRecordsQueryRequest:
     truncate_fields: bool | Unset = False
     include_counts: bool | Unset = False
     include_code_metric_metadata: bool | Unset = False
+    simulation_run_id: None | Unset | UUID = UNSET
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
@@ -182,6 +186,14 @@ class LogRecordsQueryRequest:
 
         include_code_metric_metadata = self.include_code_metric_metadata
 
+        simulation_run_id: None | str | Unset
+        if isinstance(self.simulation_run_id, Unset):
+            simulation_run_id = UNSET
+        elif isinstance(self.simulation_run_id, UUID):
+            simulation_run_id = str(self.simulation_run_id)
+        else:
+            simulation_run_id = self.simulation_run_id
+
         field_dict: dict[str, Any] = {}
         field_dict.update(self.additional_properties)
         field_dict.update({})
@@ -211,6 +223,8 @@ class LogRecordsQueryRequest:
             field_dict["include_counts"] = include_counts
         if include_code_metric_metadata is not UNSET:
             field_dict["include_code_metric_metadata"] = include_code_metric_metadata
+        if simulation_run_id is not UNSET:
+            field_dict["simulation_run_id"] = simulation_run_id
 
         return field_dict
 
@@ -454,6 +468,23 @@ class LogRecordsQueryRequest:
 
         include_code_metric_metadata = d.pop("include_code_metric_metadata", UNSET)
 
+        def _parse_simulation_run_id(data: object) -> None | Unset | UUID:
+            if data is None:
+                return data
+            if isinstance(data, Unset):
+                return data
+            try:
+                if not isinstance(data, str):
+                    raise TypeError()
+                simulation_run_id_type_0 = UUID(data)
+
+                return simulation_run_id_type_0
+            except:  # noqa: E722
+                pass
+            return cast(None | Unset | UUID, data)
+
+        simulation_run_id = _parse_simulation_run_id(d.pop("simulation_run_id", UNSET))
+
         log_records_query_request = cls(
             starting_token=starting_token,
             limit=limit,
@@ -468,6 +499,7 @@ class LogRecordsQueryRequest:
             truncate_fields=truncate_fields,
             include_counts=include_counts,
             include_code_metric_metadata=include_code_metric_metadata,
+            simulation_run_id=simulation_run_id,
         )
 
         log_records_query_request.additional_properties = d

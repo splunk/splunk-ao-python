@@ -10,6 +10,7 @@ __all__ = [
     "ForbiddenError",
     "InvalidResponseError",
     "NotFoundError",
+    "PreconditionFailedError",
     "RateLimitError",
     "ServerError",
     "SplunkAOAPIError",
@@ -215,6 +216,24 @@ class ConflictError(SplunkAOAPIError):
                 "Resource conflict. A resource with this name or ID already exists, "
                 "or the operation conflicts with the current state."
             ),
+            include_response=include_response,
+        )
+
+
+class PreconditionFailedError(SplunkAOAPIError):
+    """HTTP 412 - A precondition of the request does not hold.
+
+    For example, an ``If-Match`` version does not match the current version of the resource. Read the resource again,
+    then retry.
+    """
+
+    def __init__(self, status_code: int, content: bytes, *, message: str | None = None, include_response: bool = True):
+        super().__init__(
+            status_code,
+            content,
+            message
+            if message is not None
+            else "Precondition failed. The resource changed after you read it. Read it again, then retry.",
             include_response=include_response,
         )
 

@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Any, TypeVar, cast
 from attrs import define as _attrs_define
 from attrs import field as _attrs_field
 
+from ..models.collaborator_role import CollaboratorRole
 from ..types import UNSET, Unset
 
 if TYPE_CHECKING:
@@ -40,6 +41,11 @@ class AnnotationQueueResponse:
         num_logs_annotated (AnnotationQueueResponseNumLogsAnnotatedType0 | None | Unset):
         progress (AnnotationQueueResponseProgressType0 | None | Unset):
         overall_progress (float | None | Unset):
+        my_role (CollaboratorRole | None | Unset): The caller's role on this queue. None when the caller is not a
+            member.
+        can_update_settings (bool | Unset): Whether the caller can change the queue's settings. Default: False.
+        can_assign_records (bool | Unset): Whether the caller can assign the queue's records to annotators. Default:
+            False.
         templates (list[AnnotationTemplateDB] | Unset):
     """
 
@@ -57,6 +63,9 @@ class AnnotationQueueResponse:
     num_logs_annotated: AnnotationQueueResponseNumLogsAnnotatedType0 | None | Unset = UNSET
     progress: AnnotationQueueResponseProgressType0 | None | Unset = UNSET
     overall_progress: float | None | Unset = UNSET
+    my_role: CollaboratorRole | None | Unset = UNSET
+    can_update_settings: bool | Unset = False
+    can_assign_records: bool | Unset = False
     templates: list[AnnotationTemplateDB] | Unset = UNSET
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
 
@@ -121,6 +130,18 @@ class AnnotationQueueResponse:
         else:
             overall_progress = self.overall_progress
 
+        my_role: None | str | Unset
+        if isinstance(self.my_role, Unset):
+            my_role = UNSET
+        elif isinstance(self.my_role, CollaboratorRole):
+            my_role = self.my_role.value
+        else:
+            my_role = self.my_role
+
+        can_update_settings = self.can_update_settings
+
+        can_assign_records = self.can_assign_records
+
         templates: list[dict[str, Any]] | Unset = UNSET
         if not isinstance(self.templates, Unset):
             templates = []
@@ -156,6 +177,12 @@ class AnnotationQueueResponse:
             field_dict["progress"] = progress
         if overall_progress is not UNSET:
             field_dict["overall_progress"] = overall_progress
+        if my_role is not UNSET:
+            field_dict["my_role"] = my_role
+        if can_update_settings is not UNSET:
+            field_dict["can_update_settings"] = can_update_settings
+        if can_assign_records is not UNSET:
+            field_dict["can_assign_records"] = can_assign_records
         if templates is not UNSET:
             field_dict["templates"] = templates
 
@@ -262,6 +289,27 @@ class AnnotationQueueResponse:
 
         overall_progress = _parse_overall_progress(d.pop("overall_progress", UNSET))
 
+        def _parse_my_role(data: object) -> CollaboratorRole | None | Unset:
+            if data is None:
+                return data
+            if isinstance(data, Unset):
+                return data
+            try:
+                if not isinstance(data, str):
+                    raise TypeError()
+                my_role_type_0 = CollaboratorRole(data)
+
+                return my_role_type_0
+            except:  # noqa: E722
+                pass
+            return cast(CollaboratorRole | None | Unset, data)
+
+        my_role = _parse_my_role(d.pop("my_role", UNSET))
+
+        can_update_settings = d.pop("can_update_settings", UNSET)
+
+        can_assign_records = d.pop("can_assign_records", UNSET)
+
         _templates = d.pop("templates", UNSET)
         templates: list[AnnotationTemplateDB] | Unset = UNSET
         if _templates is not UNSET:
@@ -286,6 +334,9 @@ class AnnotationQueueResponse:
             num_logs_annotated=num_logs_annotated,
             progress=progress,
             overall_progress=overall_progress,
+            my_role=my_role,
+            can_update_settings=can_update_settings,
+            can_assign_records=can_assign_records,
             templates=templates,
         )
 

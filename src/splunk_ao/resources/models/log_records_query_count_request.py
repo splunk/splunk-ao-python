@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any, TypeVar, cast
+from uuid import UUID
 
 from attrs import define as _attrs_define
 from attrs import field as _attrs_field
@@ -36,6 +37,8 @@ class LogRecordsQueryCountRequest:
         log_stream_id (None | str | Unset): Log stream id associated with the traces.
         experiment_id (None | str | Unset): Experiment id associated with the traces.
         metrics_testing_id (None | str | Unset): Metrics testing id associated with the traces.
+        simulation_run_id (None | Unset | UUID): Limit results to sessions of this simulation run. Use its scenario's
+            Agent Stream as log_stream_id.
         access_view_id (None | str | Unset): Assigned log view for restricted access.
         filters (list[LogRecordsBooleanFilter | LogRecordsCollectionFilter | LogRecordsDateFilter |
             LogRecordsFullyAnnotatedFilter | LogRecordsIDFilter | LogRecordsNumberFilter | LogRecordsTextFilter] | Unset):
@@ -46,6 +49,7 @@ class LogRecordsQueryCountRequest:
     log_stream_id: None | str | Unset = UNSET
     experiment_id: None | str | Unset = UNSET
     metrics_testing_id: None | str | Unset = UNSET
+    simulation_run_id: None | Unset | UUID = UNSET
     access_view_id: None | str | Unset = UNSET
     filters: (
         list[
@@ -99,6 +103,14 @@ class LogRecordsQueryCountRequest:
         else:
             metrics_testing_id = self.metrics_testing_id
 
+        simulation_run_id: None | str | Unset
+        if isinstance(self.simulation_run_id, Unset):
+            simulation_run_id = UNSET
+        elif isinstance(self.simulation_run_id, UUID):
+            simulation_run_id = str(self.simulation_run_id)
+        else:
+            simulation_run_id = self.simulation_run_id
+
         access_view_id: None | str | Unset
         if isinstance(self.access_view_id, Unset):
             access_view_id = UNSET
@@ -150,6 +162,8 @@ class LogRecordsQueryCountRequest:
             field_dict["experiment_id"] = experiment_id
         if metrics_testing_id is not UNSET:
             field_dict["metrics_testing_id"] = metrics_testing_id
+        if simulation_run_id is not UNSET:
+            field_dict["simulation_run_id"] = simulation_run_id
         if access_view_id is not UNSET:
             field_dict["access_view_id"] = access_view_id
         if filters is not UNSET:
@@ -201,6 +215,23 @@ class LogRecordsQueryCountRequest:
             return cast(None | str | Unset, data)
 
         metrics_testing_id = _parse_metrics_testing_id(d.pop("metrics_testing_id", UNSET))
+
+        def _parse_simulation_run_id(data: object) -> None | Unset | UUID:
+            if data is None:
+                return data
+            if isinstance(data, Unset):
+                return data
+            try:
+                if not isinstance(data, str):
+                    raise TypeError()
+                simulation_run_id_type_0 = UUID(data)
+
+                return simulation_run_id_type_0
+            except:  # noqa: E722
+                pass
+            return cast(None | Unset | UUID, data)
+
+        simulation_run_id = _parse_simulation_run_id(d.pop("simulation_run_id", UNSET))
 
         def _parse_access_view_id(data: object) -> None | str | Unset:
             if data is None:
@@ -367,6 +398,7 @@ class LogRecordsQueryCountRequest:
             log_stream_id=log_stream_id,
             experiment_id=experiment_id,
             metrics_testing_id=metrics_testing_id,
+            simulation_run_id=simulation_run_id,
             access_view_id=access_view_id,
             filters=filters,
             filter_tree=filter_tree,

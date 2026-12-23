@@ -33,6 +33,10 @@ class UserAnnotationQueueCollaborator:
         permissions (list[Permission] | Unset):
         track_progress (bool | Unset):  Default: True.
         progress (float | None | Unset):
+        assignable (bool | Unset): Whether the owner can assign the member records: an owner or an annotator, tracked or
+            not.
+        round_robin_eligible (bool | Unset): Whether round robin hands the member new records: an annotator, tracked or
+            not.
     """
 
     id: str
@@ -46,6 +50,8 @@ class UserAnnotationQueueCollaborator:
     permissions: list[Permission] | Unset = UNSET
     track_progress: bool | Unset = True
     progress: float | None | Unset = UNSET
+    assignable: bool | Unset = UNSET
+    round_robin_eligible: bool | Unset = UNSET
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
@@ -82,6 +88,10 @@ class UserAnnotationQueueCollaborator:
         else:
             progress = self.progress
 
+        assignable = self.assignable
+
+        round_robin_eligible = self.round_robin_eligible
+
         field_dict: dict[str, Any] = {}
         field_dict.update(self.additional_properties)
         field_dict.update(
@@ -102,6 +112,10 @@ class UserAnnotationQueueCollaborator:
             field_dict["track_progress"] = track_progress
         if progress is not UNSET:
             field_dict["progress"] = progress
+        if assignable is not UNSET:
+            field_dict["assignable"] = assignable
+        if round_robin_eligible is not UNSET:
+            field_dict["round_robin_eligible"] = round_robin_eligible
 
         return field_dict
 
@@ -156,6 +170,10 @@ class UserAnnotationQueueCollaborator:
 
         progress = _parse_progress(d.pop("progress", UNSET))
 
+        assignable = d.pop("assignable", UNSET)
+
+        round_robin_eligible = d.pop("round_robin_eligible", UNSET)
+
         user_annotation_queue_collaborator = cls(
             id=id,
             role=role,
@@ -168,6 +186,8 @@ class UserAnnotationQueueCollaborator:
             permissions=permissions,
             track_progress=track_progress,
             progress=progress,
+            assignable=assignable,
+            round_robin_eligible=round_robin_eligible,
         )
 
         user_annotation_queue_collaborator.additional_properties = d
