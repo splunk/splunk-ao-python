@@ -20,7 +20,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `put_state_document()`, `patch_state_document()` and `delete_state_document()`, with the `async_` variants. They
   return the new `StateDocument` and `StateDocumentPage` models. `list_state_documents()` returns one page per call.
 - `simulations.start_session()` and `simulations.async_start_session()` take the optional `initial_state`, which
-  creates state documents with the session.
+  creates state documents with the session. An `initial_state` over the state quota of a session raises
+  `BadRequestError` (API error 13864). An API version without error 13864 raises `ConflictError` instead.
 - Add `PreconditionFailedError` for HTTP 412, exported from `splunk_ao` and `splunk_ao.exceptions`. A state write with
   `if_version` raises it when the document has another version.
 - `simulations.simulate_tool_call()` raises `BadRequestError` with a session message when the session's state is too

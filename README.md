@@ -878,7 +878,9 @@ except PreconditionFailedError:
   zero than 1e-15, and the character U+0000.
 - A document holds at most 1 MiB. A larger document raises `BadRequestError`.
 - The state of a session holds at most 10 MiB and 10,000 documents. A write over this quota raises `ConflictError`.
-  An `initial_state` with more than 10,000 documents raises `ValueError`, and the SDK does not send it.
+  An `initial_state` with more than 10,000 documents raises `ValueError`, and the SDK does not send it. An
+  `initial_state` larger than 10 MiB raises `BadRequestError` (API error 13864). An API version without error 13864
+  raises `ConflictError` instead.
 - If the state is larger than 128 KiB as compact JSON, `simulate_tool_call()` raises `BadRequestError`.
 - The state functions find a new session at once, so they do not retry when the API does not find the session.
 

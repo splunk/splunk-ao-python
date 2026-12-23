@@ -304,6 +304,12 @@ START_SESSION_ERROR_CASES = [
         id="initial-state-over-quota",
     ),
     pytest.param(
+        partial(_error, 422, simulations._INITIAL_STATE_OVER_QUOTA),
+        BadRequestError,
+        "initial_state is larger than the state quota of a session allows",
+        id="initial-state-over-quota-422",
+    ),
+    pytest.param(
         partial(_error, 422, simulations._STATE_DOCUMENT_TOO_LARGE),
         BadRequestError,
         "A document of initial_state is larger than the size limit of a state document",
@@ -2975,6 +2981,14 @@ class TestState:
         ):
             simulations.start_session(RUN, initial_state={"orders": {"order-1": VALUE}})
 
+    def test_initial_state_over_the_quota_raises_bad_request(self, respx_mock: MockRouter) -> None:
+        # Given: an initial state that is larger than the state quota of a session
+        respx_mock.post(SESSIONS_URL).mock(return_value=_error(422, simulations._INITIAL_STATE_OVER_QUOTA))
+
+        # When / Then: the error names the quota, not the value limits
+        with pytest.raises(BadRequestError, match=r"initial_state is larger than the state quota of a session allows"):
+            simulations.start_session(RUN, initial_state={"orders": {"order-1": VALUE}})
+
     def test_too_large_state_write_keeps_the_general_message(self, respx_mock: MockRouter) -> None:
         # Given: a state write that is larger than the API's request body limit
         respx_mock.put(ORDER_URL).mock(return_value=_error(413))
@@ -3204,6 +3218,15 @@ class TestAsyncState:
 
         # When / Then: the async function raises the same error as the sync function
         with pytest.raises(BadRequestError, match=r"create_state_document\(\) or put_state_document\(\)"):
+            await simulations.async_start_session(RUN, initial_state={"orders": {"order-1": VALUE}})
+
+    @pytest.mark.asyncio
+    async def test_async_initial_state_over_the_quota_raises_bad_request(self, respx_mock: MockRouter) -> None:
+        # Given: an initial state that is larger than the state quota of a session
+        respx_mock.post(SESSIONS_URL).mock(return_value=_error(422, simulations._INITIAL_STATE_OVER_QUOTA))
+
+        # When / Then: the async function raises the same error as the sync function
+        with pytest.raises(BadRequestError, match=r"initial_state is larger than the state quota of a session allows"):
             await simulations.async_start_session(RUN, initial_state={"orders": {"order-1": VALUE}})
 
     @pytest.mark.asyncio

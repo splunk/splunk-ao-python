@@ -268,6 +268,9 @@ _STATE_DOCUMENT_EXISTS = 13859
 _STATE_DOCUMENT_TOO_LARGE = 13861
 _STATE_QUOTA_EXCEEDED = 13862
 _STATE_TOO_LARGE_FOR_TOOL_CALL = 13863
+# A session start whose initial_state is over the session's state quota. Earlier API versions answer 409 with
+# _STATE_QUOTA_EXCEEDED instead.
+_INITIAL_STATE_OVER_QUOTA = 13864
 
 # Route templates. Error messages use them, so the messages hold no request data.
 _LIST_PROJECTS_ROUTE = "/projects"
@@ -933,6 +936,8 @@ def _raise_api_error(response: httpx.Response, context: _ErrorContext) -> NoRetu
             message = "A document of initial_state is larger than the size limit of a state document."
         elif code == _STATE_DOCUMENT_TOO_LARGE:
             message = f"{_state_document_name(context)} would be larger than the size limit of a state document."
+        elif code == _INITIAL_STATE_OVER_QUOTA:
+            message = "initial_state is larger than the state quota of a session allows."
         elif code == _STATE_TOO_LARGE_FOR_TOOL_CALL:
             message = (
                 f"The state of simulation session {context.session_id} is too large for a simulated tool call. Delete "
@@ -1520,10 +1525,12 @@ def start_session(
     NotFoundError
         If the run does not exist.
     ConflictError
-        If the run has ended, or ``initial_state`` is larger than the 10 MiB state quota of a session.
+        If the run has ended. An API version before error 13864 also raises it when ``initial_state`` is larger than
+        the 10 MiB state quota of a session.
     BadRequestError
-        If the run has no actor briefs, a document of ``initial_state`` is larger than 1 MiB, the request body is
-        larger than the API accepts, or the API rejects the request.
+        If the run has no actor briefs, ``initial_state`` is larger than the 10 MiB state quota of a session, a
+        document of ``initial_state`` is larger than 1 MiB, the request body is larger than the API accepts, or the
+        API rejects the request.
     InvalidResponseError
         If the response does not match the API contract.
     SplunkAOAPIError
@@ -1563,10 +1570,12 @@ async def async_start_session(
     NotFoundError
         If the run does not exist.
     ConflictError
-        If the run has ended, or ``initial_state`` is larger than the 10 MiB state quota of a session.
+        If the run has ended. An API version before error 13864 also raises it when ``initial_state`` is larger than
+        the 10 MiB state quota of a session.
     BadRequestError
-        If the run has no actor briefs, a document of ``initial_state`` is larger than 1 MiB, the request body is
-        larger than the API accepts, or the API rejects the request.
+        If the run has no actor briefs, ``initial_state`` is larger than the 10 MiB state quota of a session, a
+        document of ``initial_state`` is larger than 1 MiB, the request body is larger than the API accepts, or the
+        API rejects the request.
     InvalidResponseError
         If the response does not match the API contract.
     SplunkAOAPIError
