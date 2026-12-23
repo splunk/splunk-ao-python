@@ -19,7 +19,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Add session state to simulations: `list_state_documents()`, `create_state_document()`, `get_state_document()`,
   `put_state_document()`, `patch_state_document()` and `delete_state_document()`, with the `async_` variants. They
   return the new `StateDocument` and `StateDocumentPage` models. `list_state_documents()` returns one page per call.
-- `simulations.start_session()` takes the optional `initial_state`, which creates state documents with the session.
+- `simulations.start_session()` and `simulations.async_start_session()` take the optional `initial_state`, which
+  creates state documents with the session.
 - Add `PreconditionFailedError` for HTTP 412, exported from `splunk_ao` and `splunk_ao.exceptions`. A state write with
   `if_version` raises it when the document has another version.
 - `simulations.simulate_tool_call()` raises `BadRequestError` with a session message when the session's state is too
@@ -39,10 +40,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - `ScenarioResponse` is removed. Use `ScenarioListItem`.
   - `ScenarioFact` gets the optional `description`. `FeatureIntegrationCosts` gets the optional `data_points`.
   - The email login body gets the optional `cf-turnstile-response`.
+- The simulation functions raise `BadRequestError` for HTTP 413, when the request body is larger than the API
+  accepts. They raised `SplunkAOAPIError` before. `BadRequestError` is a subclass of `SplunkAOAPIError`. For
+  `start_session()` with `initial_state`, the message says how to store a large state.
 - Regenerate the low-level API client again from the current Client API contract. The regeneration adds:
   - The simulation session state endpoints, in the new `simulation_session_state` package, with their request and
     response models.
-  - `SimulationSessionStartRequest`. The generated start-session `_get_kwargs()` now requires the `body` argument.
+  - `SimulationSessionStartRequest`. The generated start-session `_get_kwargs()`, `sync_detailed()`, `sync()`,
+    `asyncio_detailed()` and `asyncio()` now require the `body` argument. Pass `body=None` to send no body.
   - The endpoint that assigns annotation queue records to annotators, with `AssignRecordsToAnnotatorsRequest`,
     `AssignRecordsToAnnotatorsResponse` and `AssignmentAllotment`.
   - The optional `assigned_to` on span records, `simulation_run_id` on log record queries, and `decimals` on

@@ -854,7 +854,11 @@ except PreconditionFailedError:
 ```
 
 - `start_session(run, initial_state=...)` creates the documents together with the session. The shape is
-  `{collection: {key: value}}`, with at most 10,000 documents in all collections.
+  `{collection: {key: value}}`, with at most 10,000 documents in all collections. Without `initial_state`, the
+  session starts with an empty state.
+- The request of `start_session()` must fit in the API's request body limit. A larger request raises
+  `BadRequestError`. Start the session with fewer documents, then write the others with `create_state_document()` or
+  `put_state_document()`.
 - `create_state_document()` creates a document. Without `key`, the API generates a UUID key. If the collection
   already has a document with the key, the call raises `ConflictError`.
 - `put_state_document()` creates or replaces a document. `delete_state_document()` deletes a document.
@@ -868,11 +872,13 @@ except PreconditionFailedError:
 - The state of an ended session stays readable. A write to an ended session raises `ConflictError`.
 - A collection name has 1 to 128 characters from `A-Z`, `a-z`, `0-9`, `_`, `.` and `-`. A key has 1 to 256
   characters from the same set and `:`. Neither can be `.` or `..`.
-- A value is a JSON object with `str` keys at every level. The SDK raises `ValueError` for a value with NaN, an
-  infinite number, or an object or array nested deeper than 64 levels. The API rejects numbers outside the 64-bit
-  integer range, non-zero numbers closer to zero than 1e-15, and the character U+0000.
+- A value is a JSON object with `str` keys at every level. The SDK sends a `dict` or any other mapping, at any level,
+  as a JSON object. The SDK raises `ValueError` for a value with NaN, an infinite number, or an object or array
+  nested deeper than 64 levels. The API rejects numbers outside the 64-bit integer range, non-zero numbers closer to
+  zero than 1e-15, and the character U+0000.
 - A document holds at most 1 MiB. A larger document raises `BadRequestError`.
 - The state of a session holds at most 10 MiB and 10,000 documents. A write over this quota raises `ConflictError`.
+  An `initial_state` with more than 10,000 documents raises `ValueError`, and the SDK does not send it.
 - If the state is larger than 128 KiB as compact JSON, `simulate_tool_call()` raises `BadRequestError`.
 - The state functions find a new session at once, so they do not retry when the API does not find the session.
 
