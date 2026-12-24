@@ -268,6 +268,9 @@ _STATE_DOCUMENT_EXISTS = 13859
 _STATE_DOCUMENT_TOO_LARGE = 13861
 _STATE_QUOTA_EXCEEDED = 13862
 _STATE_TOO_LARGE_FOR_TOOL_CALL = 13863
+# A session start whose initial_state is over the session's state quota. Earlier API versions answer 409 with
+# _STATE_QUOTA_EXCEEDED instead.
+_INITIAL_STATE_OVER_QUOTA = 13864
 
 # Route templates. Error messages use them, so the messages hold no request data.
 _LIST_PROJECTS_ROUTE = "/projects"
@@ -723,14 +726,22 @@ def _check_state_structure(value: Mapping[Any, Any], name: str) -> None:
             pending.extend((member, depth + 1) for member in item)
 
 
+def _mapping_as_object(value: object) -> dict[Any, Any]:
+    """Encode a nested mapping that is not a ``dict`` as a JSON object. ``json.dumps`` calls this for other types."""
+    if isinstance(value, Mapping):
+        return dict(value)
+    raise TypeError(f"Object of type {type(value).__name__} is not JSON serializable")
+
+
 def _state_value(value: object, name: str) -> dict[str, Any]:
     """Return ``value`` as the JSON object that the API receives."""
     if not isinstance(value, Mapping):
         raise ValueError(f"{name} must be a mapping (a JSON object); got {type(value).__name__}.")
     _check_state_structure(value, name)
     try:
-        # The request body is UTF-8, so a lone surrogate cannot be sent.
-        encoded = json.dumps(dict(value), ensure_ascii=False, allow_nan=False)
+        # The request body is UTF-8, so a lone surrogate cannot be sent. The structure check accepts any mapping at
+        # every level, so encode each nested mapping as a JSON object too.
+        encoded = json.dumps(dict(value), ensure_ascii=False, allow_nan=False, default=_mapping_as_object)
         encoded.encode()
     except (TypeError, ValueError) as error:
         raise ValueError(f"{name} must be JSON-serializable: {error}") from None
@@ -898,9 +909,14 @@ def _raise_api_error(response: httpx.Response, context: _ErrorContext) -> NoRetu
             message = f"A precondition of the request to {context.route} does not hold."
         raise _api_error(PreconditionFailedError, status, content, message)
     if status == 413:
-        raise _api_error(
-            BadRequestError, status, content, f"The request body to {context.route} is larger than the API accepts."
-        )
+        message = f"The request body to {context.route} is larger than the API accepts."
+        if context.writes_state and context.session_id is None:
+            # Only a session start with initial_state writes state without a session ID.
+            message += (
+                " Start the session with less initial_state, then write the other documents with "
+                "create_state_document() or put_state_document()."
+            )
+        raise _api_error(BadRequestError, status, content, message)
     if status == 422:
         if code == _SCENARIO_HAS_NO_BRIEFS:
             message = f"Scenario {context.scenario_id} has no actor briefs. Add one before you start a run."
@@ -920,6 +936,8 @@ def _raise_api_error(response: httpx.Response, context: _ErrorContext) -> NoRetu
             message = "A document of initial_state is larger than the size limit of a state document."
         elif code == _STATE_DOCUMENT_TOO_LARGE:
             message = f"{_state_document_name(context)} would be larger than the size limit of a state document."
+        elif code == _INITIAL_STATE_OVER_QUOTA:
+            message = "initial_state is larger than the state quota of a session allows."
         elif code == _STATE_TOO_LARGE_FOR_TOOL_CALL:
             message = (
                 f"The state of simulation session {context.session_id} is too large for a simulated tool call. Delete "
@@ -1114,9 +1132,13 @@ def _start_session_kwargs(
     _require_version4(run.project_id, "run.project_id")
     _require_version4(run.scenario_id, "run.scenario_id")
     # Without an initial state, the body is None, so the request has no body.
-    return _start_session_api._get_kwargs(
+    kwargs = _start_session_api._get_kwargs(
         str(run.project_id), str(run.scenario_id), run.simulation_run_id, body=_initial_state_body(initial_state)
     )
+    if initial_state is None:
+        # A request without a body has no Content-Type header, as before the API took a body.
+        kwargs["content_headers"].pop("Content-Type", None)
+    return kwargs
 
 
 def _session_from_response(response: httpx.Response, run: SimulationRun, *, writes_state: bool) -> SimulationSession:
@@ -1499,14 +1521,16 @@ def start_session(
     ------
     ValueError
         If ``run`` is not a ``SimulationRun``, its project or scenario ID is not a version 4 UUID, or ``initial_state``
-        has the wrong type or an invalid name, key or value. The SDK sends no request.
+        has the wrong type, an invalid name, key or value, or more than 10,000 documents. The SDK sends no request.
     NotFoundError
         If the run does not exist.
     ConflictError
-        If the run has ended, or ``initial_state`` is larger than the session's state quota.
+        If the run has ended. An API version before error 13864 also raises it when ``initial_state`` is larger than
+        the 10 MiB state quota of a session.
     BadRequestError
-        If the run has no actor briefs, a document of ``initial_state`` is larger than 1 MiB, or the API rejects the
-        request.
+        If the run has no actor briefs, ``initial_state`` is larger than the 10 MiB state quota of a session, a
+        document of ``initial_state`` is larger than 1 MiB, the request body is larger than the API accepts, or the
+        API rejects the request.
     InvalidResponseError
         If the response does not match the API contract.
     SplunkAOAPIError
@@ -1542,14 +1566,16 @@ async def async_start_session(
     ------
     ValueError
         If ``run`` is not a ``SimulationRun``, its project or scenario ID is not a version 4 UUID, or ``initial_state``
-        has the wrong type or an invalid name, key or value. The SDK sends no request.
+        has the wrong type, an invalid name, key or value, or more than 10,000 documents. The SDK sends no request.
     NotFoundError
         If the run does not exist.
     ConflictError
-        If the run has ended, or ``initial_state`` is larger than the session's state quota.
+        If the run has ended. An API version before error 13864 also raises it when ``initial_state`` is larger than
+        the 10 MiB state quota of a session.
     BadRequestError
-        If the run has no actor briefs, a document of ``initial_state`` is larger than 1 MiB, or the API rejects the
-        request.
+        If the run has no actor briefs, ``initial_state`` is larger than the 10 MiB state quota of a session, a
+        document of ``initial_state`` is larger than 1 MiB, the request body is larger than the API accepts, or the
+        API rejects the request.
     InvalidResponseError
         If the response does not match the API contract.
     SplunkAOAPIError

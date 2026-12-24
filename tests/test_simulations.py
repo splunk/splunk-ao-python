@@ -5,6 +5,7 @@ from collections.abc import Awaitable, Callable, Generator
 from datetime import UTC, datetime
 from enum import Enum
 from functools import partial
+from types import MappingProxyType
 from typing import Any
 from unittest.mock import MagicMock
 from uuid import UUID, uuid1, uuid4
@@ -253,6 +254,12 @@ START_RUN_ERROR_CASES = [
     pytest.param(partial(_error, 401), AuthenticationError, "SPLUNK_AO_API_KEY", id="unauthorized"),
     pytest.param(partial(_error, 403), ForbiddenError, "create simulation runs", id="forbidden"),
     pytest.param(partial(_error, 409), ConflictError, "conflicts with the current state", id="conflict"),
+    pytest.param(
+        partial(_error, 413),
+        BadRequestError,
+        r"The request body to \S+/runs is larger than the API accepts\. \(HTTP 413\)",
+        id="request-too-large",
+    ),
     pytest.param(partial(_error, 429), RateLimitError, "Rate limit", id="rate-limited"),
     pytest.param(partial(_error, 503), ServerError, "failed to process", id="server-error"),
     pytest.param(partial(_error, 418), SplunkAOAPIError, "unexpected status", id="unexpected-status"),
@@ -297,10 +304,28 @@ START_SESSION_ERROR_CASES = [
         id="initial-state-over-quota",
     ),
     pytest.param(
+        partial(_error, 422, simulations._INITIAL_STATE_OVER_QUOTA),
+        BadRequestError,
+        "initial_state is larger than the state quota of a session allows",
+        id="initial-state-over-quota-422",
+    ),
+    pytest.param(
         partial(_error, 422, simulations._STATE_DOCUMENT_TOO_LARGE),
         BadRequestError,
         "A document of initial_state is larger than the size limit of a state document",
         id="initial-state-document-too-large",
+    ),
+    pytest.param(
+        partial(_error, 413),
+        BadRequestError,
+        r"The request body to \S+/sessions is larger than the API accepts\. \(HTTP 413\)",
+        id="request-too-large-without-initial-state",
+    ),
+    pytest.param(
+        partial(_error, 422),
+        BadRequestError,
+        r"rejected the request to \S+/sessions\. \(HTTP 422\)",
+        id="422-without-initial-state",
     ),
 ]
 
@@ -852,10 +877,29 @@ INVALID_STATE_ARGUMENTS = [
 INVALID_INITIAL_STATES = [
     pytest.param([("orders", {})], "initial_state must be a mapping of collection names", id="not-a-mapping"),
     pytest.param({"a/b": {}}, "each collection name of initial_state must have 1 to 128", id="collection-name"),
+    pytest.param({"": {}}, "each collection name of initial_state must have 1 to 128", id="empty-collection-name"),
+    pytest.param({"c" * 129: {}}, "each collection name of initial_state must have 1 to 128", id="long-collection"),
+    pytest.param({"..": {}}, 'must not be "." or ".."', id="collection-dot-segment"),
+    pytest.param({3: {}}, "each collection name of initial_state must be a str", id="collection-type"),
     pytest.param({"orders": [1]}, r"initial_state\['orders'\] must be a mapping of keys", id="documents-type"),
     pytest.param({"orders": {"..": {}}}, r"each key of initial_state\['orders'\] must have", id="key"),
+    pytest.param({"orders": {"k" * 257: {}}}, r"initial_state\['orders'\] must have 1 to 256", id="long-key"),
+    pytest.param({"orders": {1: {}}}, r"each key of initial_state\['orders'\] must be a str", id="key-type"),
     pytest.param({"orders": {"o": [1]}}, r"initial_state\['orders'\]\['o'\] must be a mapping", id="value-type"),
+    pytest.param(
+        {"orders": {"o": {"m": {1: "a", "1": "b"}}}},
+        r"initial_state\['orders'\]\['o'\] must have str keys only, at every level",
+        id="nested-int-key",
+    ),
+    pytest.param(
+        {"orders": {"o": {"m": [{"ok": 1}, {2: "b"}]}}}, "must have str keys only, at every level", id="key-in-a-list"
+    ),
+    pytest.param({"orders": {"o": _nested(65)}}, "nested deeper than 64 levels", id="depth-65"),
+    pytest.param({"orders": {"o": _circular()}}, "nested deeper than 64 levels", id="circular"),
     pytest.param({"orders": {"o": {"x": float("nan")}}}, "JSON-serializable", id="nan"),
+    pytest.param({"orders": {"o": {"x": float("inf")}}}, "JSON-serializable", id="infinite-number"),
+    pytest.param({"orders": {"o": {"x": "\ud800"}}}, "JSON-serializable", id="lone-surrogate"),
+    pytest.param({"orders": {"o": {"x": {1, 2}}}}, "JSON-serializable", id="not-json"),
     pytest.param({f"c{i}": {} for i in range(10_001)}, "at most 10000 collections", id="too-many-collections"),
     pytest.param({"orders": {f"k{i}": {} for i in range(10_001)}}, "at most 10000 documents", id="too-many-documents"),
     pytest.param(
@@ -2825,12 +2869,13 @@ class TestState:
         route = respx_mock.post(SESSIONS_URL).mock(
             return_value=httpx.Response(200, json={"simulation_session_id": str(SESSION_ID)})
         )
-        state = {"orders": {"order-1": {"status": "open", "total": 12.5, "items": [{"sku": "A1"}]}}}
+        state = {"orders": {"order-1": {"status": "open", "total": 12.5, "items": [{"sku": "A1"}], "note": "café ☕"}}}
 
-        # When: a session starts with an initial state
+        # When: a session starts with an initial state that has non-ASCII text
         session = simulations.start_session(RUN, initial_state=state)
 
-        # Then: the request holds the state, and the session is the usual one
+        # Then: the request holds the state as JSON, and the session is the usual one
+        assert route.calls.last.request.headers["Content-Type"] == "application/json"
         assert _sent_json(route) == {"initial_state": state}
         assert session == SESSION
 
@@ -2856,8 +2901,53 @@ class TestState:
         # When: a session starts without an initial state
         simulations.start_session(RUN)
 
-        # Then: the request has no body
-        assert route.calls.last.request.content == b""
+        # Then: the request has no body and no Content-Type, as before the API took a body
+        request = route.calls.last.request
+        assert request.content == b""
+        assert "Content-Type" not in request.headers
+
+    def test_start_session_sends_an_empty_state_and_an_empty_collection(self, respx_mock: MockRouter) -> None:
+        # Given: a running simulation run
+        route = respx_mock.post(SESSIONS_URL).mock(
+            return_value=httpx.Response(200, json={"simulation_session_id": str(SESSION_ID)})
+        )
+
+        # When: one session starts with an empty initial state, and one with an empty collection
+        simulations.start_session(RUN, initial_state={})
+        simulations.start_session(RUN, initial_state={"orders": {}})
+
+        # Then: each request holds its initial state as given
+        assert _sent_json(route, 0) == {"initial_state": {}}
+        assert _sent_json(route, 1) == {"initial_state": {"orders": {}}}
+
+    def test_start_session_takes_mappings_at_every_level(self, respx_mock: MockRouter) -> None:
+        # Given: an initial state of read-only mappings, also inside a document and inside a list in it
+        route = respx_mock.post(SESSIONS_URL).mock(
+            return_value=httpx.Response(200, json={"simulation_session_id": str(SESSION_ID)})
+        )
+        document = MappingProxyType(
+            {"status": "open", "customer": MappingProxyType({"tier": "gold"}), "items": [MappingProxyType({"q": 2})]}
+        )
+        state = MappingProxyType({"orders": MappingProxyType({"order-1": document})})
+
+        # When: a session starts with the initial state
+        simulations.start_session(RUN, initial_state=state)
+
+        # Then: the request holds each mapping as a JSON object
+        expected = {"status": "open", "customer": {"tier": "gold"}, "items": [{"q": 2}]}
+        assert _sent_json(route) == {"initial_state": {"orders": {"order-1": expected}}}
+
+    def test_put_takes_nested_mappings(self, respx_mock: MockRouter) -> None:
+        # Given: the API replaces the document
+        route = respx_mock.put(ORDER_URL).mock(return_value=httpx.Response(200, json=_document_body(version=2)))
+
+        # When: the value holds a read-only mapping
+        simulations.put_state_document(
+            SESSION, collection="orders", key="order-1", value={"status": "open", "note": MappingProxyType({"by": "a"})}
+        )
+
+        # Then: the request holds the mapping as a JSON object
+        assert json.loads(route.calls.last.request.content) == {"status": "open", "note": {"by": "a"}}
 
     @pytest.mark.parametrize(("initial_state", "match"), INVALID_INITIAL_STATES)
     def test_invalid_initial_state_fails_before_any_request(
@@ -2878,6 +2968,34 @@ class TestState:
         # When / Then: the error names the values that the API cannot store
         with pytest.raises(BadRequestError, match="must not hold a number outside the 64-bit integer range"):
             simulations.start_session(RUN, initial_state={"orders": {"order-1": {"total": 2**64}}})
+
+    def test_too_large_initial_state_names_the_state_functions(self, respx_mock: MockRouter) -> None:
+        # Given: an initial state that is larger than the API's request body limit
+        respx_mock.post(SESSIONS_URL).mock(return_value=_error(413))
+
+        # When / Then: the error says how to store the state
+        with pytest.raises(
+            BadRequestError,
+            match=r"Start the session with less initial_state, then write the other documents with "
+            r"create_state_document\(\) or put_state_document\(\)\. \(HTTP 413\)",
+        ):
+            simulations.start_session(RUN, initial_state={"orders": {"order-1": VALUE}})
+
+    def test_initial_state_over_the_quota_raises_bad_request(self, respx_mock: MockRouter) -> None:
+        # Given: an initial state that is larger than the state quota of a session
+        respx_mock.post(SESSIONS_URL).mock(return_value=_error(422, simulations._INITIAL_STATE_OVER_QUOTA))
+
+        # When / Then: the error names the quota, not the value limits
+        with pytest.raises(BadRequestError, match=r"initial_state is larger than the state quota of a session allows"):
+            simulations.start_session(RUN, initial_state={"orders": {"order-1": VALUE}})
+
+    def test_too_large_state_write_keeps_the_general_message(self, respx_mock: MockRouter) -> None:
+        # Given: a state write that is larger than the API's request body limit
+        respx_mock.put(ORDER_URL).mock(return_value=_error(413))
+
+        # When / Then: the error does not name initial_state
+        with pytest.raises(BadRequestError, match=r"is larger than the API accepts\. \(HTTP 413\)"):
+            simulations.put_state_document(SESSION, collection="orders", key="order-1", value=VALUE)
 
     def test_precondition_failed_error_is_public(self) -> None:
         # Given: the root package
@@ -3065,9 +3183,11 @@ class TestAsyncState:
         await simulations.async_start_session(RUN, initial_state={"orders": {"order-1": VALUE}})
         await simulations.async_start_session(RUN)
 
-        # Then: only the first request has a body
+        # Then: only the first request has a body and a Content-Type
         assert _sent_json(route, 0) == {"initial_state": {"orders": {"order-1": VALUE}}}
+        assert route.calls[0].request.headers["Content-Type"] == "application/json"
         assert route.calls[1].request.content == b""
+        assert "Content-Type" not in route.calls[1].request.headers
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize(("initial_state", "match"), INVALID_INITIAL_STATES)
@@ -3081,6 +3201,33 @@ class TestAsyncState:
         with pytest.raises(ValueError, match=match):
             await simulations.async_start_session(RUN, initial_state=initial_state)
         assert len(respx_mock.calls) == sent_before
+
+    @pytest.mark.asyncio
+    async def test_async_rejected_initial_state_names_the_value_limits(self, respx_mock: MockRouter) -> None:
+        # Given: an initial state that the API rejects
+        respx_mock.post(SESSIONS_URL).mock(return_value=_error(422))
+
+        # When / Then: the async function raises the same error as the sync function
+        with pytest.raises(BadRequestError, match="must not hold a number outside the 64-bit integer range"):
+            await simulations.async_start_session(RUN, initial_state={"orders": {"order-1": {"total": 2**64}}})
+
+    @pytest.mark.asyncio
+    async def test_async_too_large_initial_state_names_the_state_functions(self, respx_mock: MockRouter) -> None:
+        # Given: an initial state that is larger than the API's request body limit
+        respx_mock.post(SESSIONS_URL).mock(return_value=_error(413))
+
+        # When / Then: the async function raises the same error as the sync function
+        with pytest.raises(BadRequestError, match=r"create_state_document\(\) or put_state_document\(\)"):
+            await simulations.async_start_session(RUN, initial_state={"orders": {"order-1": VALUE}})
+
+    @pytest.mark.asyncio
+    async def test_async_initial_state_over_the_quota_raises_bad_request(self, respx_mock: MockRouter) -> None:
+        # Given: an initial state that is larger than the state quota of a session
+        respx_mock.post(SESSIONS_URL).mock(return_value=_error(422, simulations._INITIAL_STATE_OVER_QUOTA))
+
+        # When / Then: the async function raises the same error as the sync function
+        with pytest.raises(BadRequestError, match=r"initial_state is larger than the state quota of a session allows"):
+            await simulations.async_start_session(RUN, initial_state={"orders": {"order-1": VALUE}})
 
     @pytest.mark.asyncio
     async def test_async_state_too_large_for_a_tool_call_raises_bad_request(self, respx_mock: MockRouter) -> None:
