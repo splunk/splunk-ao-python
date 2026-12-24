@@ -803,8 +803,7 @@ finally:
 - With an empty `messages` list, the actor speaks first. If your agent opens the conversation, start `messages` with
   its greeting as an `assistant` message.
 - `simulate_tool_call(session, tool_name="lookup_order", arguments={"id": 7})` returns the simulated output of a
-  scenario tool. The result is a `SimulationToolCallStringResult`, `SimulationToolCallBooleanResult`,
-  `SimulationToolCallNumberResult` or `SimulationToolCallObjectResult`.
+  scenario tool. The result is a `StringToolResult`, `BooleanToolResult`, `NumberToolResult` or `ObjectToolResult`.
 - Use `with simulations.session_context(session)` to route SDK logger spans by project and agent stream ID. SDK logger
   and Splunk AO span processor spans carry the simulation run and scenario IDs. The session ID is
   `gen_ai.conversation.id`. The span processor exports to its configured destination.
