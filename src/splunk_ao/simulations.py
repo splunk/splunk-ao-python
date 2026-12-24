@@ -135,7 +135,7 @@ from splunk_ao.resources.models.project_type import ProjectType
 from splunk_ao.resources.models.put_simulation_session_document_value import PutSimulationSessionDocumentValue
 from splunk_ao.resources.models.simulation_message_generate_request import SimulationMessageGenerateRequest
 from splunk_ao.resources.models.simulation_run_start_request import SimulationRunStartRequest
-from splunk_ao.resources.models.simulation_run_started_via import SimulationRunStartedVia
+from splunk_ao.resources.models.simulation_run_started_via import SimulationRunStartedVia as _ApiSimulationRunStartedVia
 from splunk_ao.resources.models.simulation_scenario_name_filter import SimulationScenarioNameFilter
 from splunk_ao.resources.models.simulation_scenario_name_filter_operator import SimulationScenarioNameFilterOperator
 from splunk_ao.resources.models.simulation_session_document_create_request import SimulationSessionDocumentCreateRequest
@@ -148,17 +148,17 @@ from splunk_ao.resources.models.simulation_tool_call_request_arguments import Si
 from splunk_ao.resources.types import UNSET, Unset
 from splunk_ao.schema.message import Message
 from splunk_ao.schema.simulations import (
-    BooleanToolResult,
     GeneratedMessage,
-    NumberToolResult,
-    ObjectToolResult,
-    SimulatedToolResult,
     SimulationRun,
+    SimulationRunStartedVia,
     SimulationSession,
-    StartedVia,
-    StateDocument,
-    StateDocumentPage,
-    StringToolResult,
+    SimulationSessionDocument,
+    SimulationSessionDocumentPage,
+    SimulationToolCallBooleanResult,
+    SimulationToolCallNumberResult,
+    SimulationToolCallObjectResult,
+    SimulationToolCallResult,
+    SimulationToolCallStringResult,
 )
 from splunk_ao.shared.exceptions import _project_not_found_error, _resolve_project_identifiers
 from splunk_ao.simulation_context import simulation_span_context
@@ -166,17 +166,17 @@ from splunk_ao.simulation_context import simulation_span_context
 __all__ = [
     "NAME_CACHE_TTL_SECONDS",
     "SESSION_LOOKUP_RETRY_DELAYS_SECONDS",
-    "BooleanToolResult",
     "GeneratedMessage",
-    "NumberToolResult",
-    "ObjectToolResult",
-    "SimulatedToolResult",
     "SimulationRun",
+    "SimulationRunStartedVia",
     "SimulationSession",
-    "StartedVia",
-    "StateDocument",
-    "StateDocumentPage",
-    "StringToolResult",
+    "SimulationSessionDocument",
+    "SimulationSessionDocumentPage",
+    "SimulationToolCallBooleanResult",
+    "SimulationToolCallNumberResult",
+    "SimulationToolCallObjectResult",
+    "SimulationToolCallResult",
+    "SimulationToolCallStringResult",
     "async_create_state_document",
     "async_delete_state_document",
     "async_end_run",
@@ -338,15 +338,15 @@ class _RunEndStateWire(_EndStateWire):
     sessions_ended: Annotated[StrictInt, Field(ge=0)]
 
 
-class _StateDocumentWire(StateDocument):
+class _SimulationSessionDocumentWire(SimulationSessionDocument):
     model_config = ConfigDict(frozen=True, extra="ignore")
 
 
-class _StateDocumentPageWire(BaseModel):
+class _SimulationSessionDocumentPageWire(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
     # The contract gives both fields a default.
-    documents: list[_StateDocumentWire] = Field(default_factory=list)
+    documents: list[_SimulationSessionDocumentWire] = Field(default_factory=list)
     next_starting_after: StrictStr | None = None
 
 
@@ -373,35 +373,41 @@ _PROJECTS_ADAPTER: TypeAdapter[list[_ProjectWire]] = TypeAdapter(list[_ProjectWi
 
 
 # The public tool-result models forbid extra fields. These wire variants ignore fields that a newer API adds.
-class _StringToolResultWire(StringToolResult):
+class _SimulationToolCallStringResultWire(SimulationToolCallStringResult):
     model_config = ConfigDict(frozen=True, extra="ignore")
 
 
-class _BooleanToolResultWire(BooleanToolResult):
+class _SimulationToolCallBooleanResultWire(SimulationToolCallBooleanResult):
     model_config = ConfigDict(frozen=True, extra="ignore")
 
 
-class _NumberToolResultWire(NumberToolResult):
+class _SimulationToolCallNumberResultWire(SimulationToolCallNumberResult):
     model_config = ConfigDict(frozen=True, extra="ignore")
 
 
-class _ObjectToolResultWire(ObjectToolResult):
+class _SimulationToolCallObjectResultWire(SimulationToolCallObjectResult):
     model_config = ConfigDict(frozen=True, extra="ignore")
 
 
 _TOOL_RESULT_ADAPTER: TypeAdapter[
-    _StringToolResultWire | _BooleanToolResultWire | _NumberToolResultWire | _ObjectToolResultWire
+    _SimulationToolCallStringResultWire
+    | _SimulationToolCallBooleanResultWire
+    | _SimulationToolCallNumberResultWire
+    | _SimulationToolCallObjectResultWire
 ] = TypeAdapter(
     Annotated[
-        _StringToolResultWire | _BooleanToolResultWire | _NumberToolResultWire | _ObjectToolResultWire,
+        _SimulationToolCallStringResultWire
+        | _SimulationToolCallBooleanResultWire
+        | _SimulationToolCallNumberResultWire
+        | _SimulationToolCallObjectResultWire,
         Field(discriminator="return_type"),
     ]
 )
-_PUBLIC_TOOL_RESULTS: dict[str, type[SimulatedToolResult]] = {
-    "string": StringToolResult,
-    "boolean": BooleanToolResult,
-    "number": NumberToolResult,
-    "object": ObjectToolResult,
+_PUBLIC_TOOL_RESULTS: dict[str, type[SimulationToolCallResult]] = {
+    "string": SimulationToolCallStringResult,
+    "boolean": SimulationToolCallBooleanResult,
+    "number": SimulationToolCallNumberResult,
+    "object": SimulationToolCallObjectResult,
 }
 
 
@@ -587,7 +593,7 @@ def _run_target(
     project_name: str | None,
     project_id: UUID | str | None,
     agent_version: str | None,
-    started_via: StartedVia | str,
+    started_via: SimulationRunStartedVia | str,
 ) -> _RunTarget:
     if project_id is not None and project_name is not None:
         raise ValueError("Pass project_id or project_name, not both.")
@@ -628,7 +634,7 @@ def _run_target(
 
     body = SimulationRunStartRequest(
         agent_version=UNSET if agent_version is None else agent_version,
-        started_via=SimulationRunStartedVia(StartedVia(started_via).value),
+        started_via=_ApiSimulationRunStartedVia(SimulationRunStartedVia(started_via).value),
     )
     return _RunTarget(resolved_project_id, resolved_project_name, resolved_scenario_id, resolved_scenario_name, body)
 
@@ -1226,7 +1232,7 @@ def _simulate_tool_call_kwargs(
     )
 
 
-def _tool_result_from_response(response: httpx.Response, session: SimulationSession) -> SimulatedToolResult:
+def _tool_result_from_response(response: httpx.Response, session: SimulationSession) -> SimulationToolCallResult:
     _check_ok(response, _session_context(_SIMULATE_TOOL_CALL_ROUTE, session))
     try:
         wire = _TOOL_RESULT_ADAPTER.validate_json(response.content)
@@ -1352,7 +1358,7 @@ def start_run(
     project_name: str | None = None,
     project_id: UUID | str | None = None,
     agent_version: str | None = None,
-    started_via: StartedVia | str = StartedVia.LOCAL,
+    started_via: SimulationRunStartedVia | str = SimulationRunStartedVia.LOCAL,
 ) -> SimulationRun:
     """Start a simulation run of a scenario.
 
@@ -1374,8 +1380,8 @@ def start_run(
         ``splunk_ao_context``.
     agent_version : str, optional
         The version of the agent under test, 1 to 128 characters.
-    started_via : StartedVia or str, optional
-        Where the run was started from. The default is ``StartedVia.LOCAL``.
+    started_via : SimulationRunStartedVia or str, optional
+        Where the run was started from. The default is ``SimulationRunStartedVia.LOCAL``.
 
     Returns
     -------
@@ -1420,7 +1426,7 @@ async def async_start_run(
     project_name: str | None = None,
     project_id: UUID | str | None = None,
     agent_version: str | None = None,
-    started_via: StartedVia | str = StartedVia.LOCAL,
+    started_via: SimulationRunStartedVia | str = SimulationRunStartedVia.LOCAL,
 ) -> SimulationRun:
     """Start a simulation run of a scenario. The async variant of :func:`start_run`.
 
@@ -1437,8 +1443,8 @@ async def async_start_run(
         ``SPLUNK_AO_PROJECT``.
     agent_version : str, optional
         The version of the agent under test, 1 to 128 characters.
-    started_via : StartedVia or str, optional
-        Where the run was started from. The default is ``StartedVia.LOCAL``.
+    started_via : SimulationRunStartedVia or str, optional
+        Where the run was started from. The default is ``SimulationRunStartedVia.LOCAL``.
 
     Returns
     -------
@@ -1668,7 +1674,7 @@ async def async_generate_message(session: SimulationSession, /, *, messages: Seq
 
 def simulate_tool_call(
     session: SimulationSession, /, *, tool_name: str, arguments: Mapping[str, Any] | None = None
-) -> SimulatedToolResult:
+) -> SimulationToolCallResult:
     """Simulate the output of a tool call that the agent makes in a session.
 
     The simulated tool reads the session's state, so its output can depend on the state documents. The SDK retries
@@ -1685,8 +1691,8 @@ def simulate_tool_call(
 
     Returns
     -------
-    SimulatedToolResult
-        A ``StringToolResult``, ``BooleanToolResult``, ``NumberToolResult`` or ``ObjectToolResult``.
+    SimulationToolCallResult
+        A ``SimulationToolCallStringResult``, ``SimulationToolCallBooleanResult``, ``SimulationToolCallNumberResult`` or ``SimulationToolCallObjectResult``.
 
     Raises
     ------
@@ -1711,7 +1717,7 @@ def simulate_tool_call(
 
 async def async_simulate_tool_call(
     session: SimulationSession, /, *, tool_name: str, arguments: Mapping[str, Any] | None = None
-) -> SimulatedToolResult:
+) -> SimulationToolCallResult:
     """Simulate the output of a tool call. The async variant of :func:`simulate_tool_call`.
 
     The simulated tool reads the session's state. The SDK retries when the API does not find the session, as
@@ -1728,8 +1734,8 @@ async def async_simulate_tool_call(
 
     Returns
     -------
-    SimulatedToolResult
-        A ``StringToolResult``, ``BooleanToolResult``, ``NumberToolResult`` or ``ObjectToolResult``.
+    SimulationToolCallResult
+        A ``SimulationToolCallStringResult``, ``SimulationToolCallBooleanResult``, ``SimulationToolCallNumberResult`` or ``SimulationToolCallObjectResult``.
 
     Raises
     ------
@@ -1962,7 +1968,9 @@ def _is_valid_key(key: str) -> bool:
     return key not in _DOT_SEGMENTS and _KEY_PATTERN.fullmatch(key) is not None
 
 
-def _check_state_document(document: StateDocument, context: _ErrorContext, status_code: int) -> StateDocument:
+def _check_state_document(
+    document: SimulationSessionDocument, context: _ErrorContext, status_code: int
+) -> SimulationSessionDocument:
     """Check that the document is the one that the request names, and return it as the public model."""
     if document.collection != context.collection:
         raise InvalidResponseError(context.route, status_code, reason="the document is in another collection")
@@ -1970,31 +1978,31 @@ def _check_state_document(document: StateDocument, context: _ErrorContext, statu
         raise InvalidResponseError(context.route, status_code, reason="the document has another key")
     if not _is_valid_key(document.key):
         raise InvalidResponseError(context.route, status_code, reason="the document key is not a valid key")
-    return StateDocument.model_validate(document.model_dump())
+    return SimulationSessionDocument.model_validate(document.model_dump())
 
 
 def _state_document_from_response(
     response: httpx.Response, request: _StateRequest, expected: tuple[int, ...]
-) -> StateDocument:
+) -> SimulationSessionDocument:
     context = request.context
     _check_ok(response, context, expected)
-    wire = _parse(_StateDocumentWire, response, context.route)
+    wire = _parse(_SimulationSessionDocumentWire, response, context.route)
     return _check_state_document(wire, context, response.status_code)
 
 
-def _state_page_from_response(response: httpx.Response, request: _StateRequest) -> StateDocumentPage:
+def _state_page_from_response(response: httpx.Response, request: _StateRequest) -> SimulationSessionDocumentPage:
     context = request.context
     _check_ok(response, context)
-    wire = _parse(_StateDocumentPageWire, response, context.route)
+    wire = _parse(_SimulationSessionDocumentPageWire, response, context.route)
     documents = [_check_state_document(document, context, response.status_code) for document in wire.documents]
     if wire.next_starting_after is not None and not _is_valid_key(wire.next_starting_after):
         raise InvalidResponseError(context.route, response.status_code, reason="next_starting_after is not a valid key")
-    return StateDocumentPage(documents=documents, next_starting_after=wire.next_starting_after)
+    return SimulationSessionDocumentPage(documents=documents, next_starting_after=wire.next_starting_after)
 
 
 def list_state_documents(
     session: SimulationSession, /, *, collection: str, limit: int | None = None, starting_after: str | None = None
-) -> StateDocumentPage:
+) -> SimulationSessionDocumentPage:
     """List one page of the documents of a state collection, in key order.
 
     A collection with no documents gives an empty page. To get the next page, pass ``next_starting_after`` of the page
@@ -2015,7 +2023,7 @@ def list_state_documents(
 
     Returns
     -------
-    StateDocumentPage
+    SimulationSessionDocumentPage
         The documents of the page, and the ``starting_after`` value of the next page.
 
     Raises
@@ -2037,7 +2045,7 @@ def list_state_documents(
 
 async def async_list_state_documents(
     session: SimulationSession, /, *, collection: str, limit: int | None = None, starting_after: str | None = None
-) -> StateDocumentPage:
+) -> SimulationSessionDocumentPage:
     """List one page of the documents of a state collection. The async variant of :func:`list_state_documents`.
 
     Parameters
@@ -2054,7 +2062,7 @@ async def async_list_state_documents(
 
     Returns
     -------
-    StateDocumentPage
+    SimulationSessionDocumentPage
         The documents of the page, and the ``starting_after`` value of the next page.
 
     Raises
@@ -2076,7 +2084,7 @@ async def async_list_state_documents(
 
 def create_state_document(
     session: SimulationSession, /, *, collection: str, value: Mapping[str, Any], key: str | None = None
-) -> StateDocument:
+) -> SimulationSessionDocument:
     """Create a document in the session's state.
 
     The API stores at most 1 MiB per document. It also refuses a value with a number outside the 64-bit integer range,
@@ -2099,7 +2107,7 @@ def create_state_document(
 
     Returns
     -------
-    StateDocument
+    SimulationSessionDocument
         The new document, with its key and version.
 
     Raises
@@ -2126,7 +2134,7 @@ def create_state_document(
 
 async def async_create_state_document(
     session: SimulationSession, /, *, collection: str, value: Mapping[str, Any], key: str | None = None
-) -> StateDocument:
+) -> SimulationSessionDocument:
     """Create a document in the session's state. The async variant of :func:`create_state_document`.
 
     Parameters
@@ -2145,7 +2153,7 @@ async def async_create_state_document(
 
     Returns
     -------
-    StateDocument
+    SimulationSessionDocument
         The new document, with its key and version.
 
     Raises
@@ -2170,7 +2178,7 @@ async def async_create_state_document(
     return _state_document_from_response(response, request, (201,))
 
 
-def get_state_document(session: SimulationSession, /, *, collection: str, key: str) -> StateDocument:
+def get_state_document(session: SimulationSession, /, *, collection: str, key: str) -> SimulationSessionDocument:
     """Read a document of the session's state. The state of an ended session stays readable.
 
     Parameters
@@ -2184,7 +2192,7 @@ def get_state_document(session: SimulationSession, /, *, collection: str, key: s
 
     Returns
     -------
-    StateDocument
+    SimulationSessionDocument
         The document, with its current version.
 
     Raises
@@ -2204,7 +2212,9 @@ def get_state_document(session: SimulationSession, /, *, collection: str, key: s
     return _state_document_from_response(response, request, (200,))
 
 
-async def async_get_state_document(session: SimulationSession, /, *, collection: str, key: str) -> StateDocument:
+async def async_get_state_document(
+    session: SimulationSession, /, *, collection: str, key: str
+) -> SimulationSessionDocument:
     """Read a document of the session's state. The async variant of :func:`get_state_document`.
 
     Parameters
@@ -2218,7 +2228,7 @@ async def async_get_state_document(session: SimulationSession, /, *, collection:
 
     Returns
     -------
-    StateDocument
+    SimulationSessionDocument
         The document, with its current version.
 
     Raises
@@ -2240,7 +2250,7 @@ async def async_get_state_document(session: SimulationSession, /, *, collection:
 
 def put_state_document(
     session: SimulationSession, /, *, collection: str, key: str, value: Mapping[str, Any], if_version: int | None = None
-) -> StateDocument:
+) -> SimulationSessionDocument:
     """Create or replace a document of the session's state.
 
     Without ``if_version``, the last write wins. With ``if_version``, the API replaces the document only while it has
@@ -2259,11 +2269,11 @@ def put_state_document(
         The document's new value: a JSON object with ``str`` keys at every level, no NaN or infinite number, and at
         most 64 levels of nesting. At most 1 MiB.
     if_version : int, optional
-        The version that the document must have, from :attr:`StateDocument.version`.
+        The version that the document must have, from :attr:`SimulationSessionDocument.version`.
 
     Returns
     -------
-    StateDocument
+    SimulationSessionDocument
         The document, with its new version.
 
     Raises
@@ -2291,7 +2301,7 @@ def put_state_document(
 
 async def async_put_state_document(
     session: SimulationSession, /, *, collection: str, key: str, value: Mapping[str, Any], if_version: int | None = None
-) -> StateDocument:
+) -> SimulationSessionDocument:
     """Create or replace a document of the session's state. The async variant of :func:`put_state_document`.
 
     Parameters
@@ -2310,7 +2320,7 @@ async def async_put_state_document(
 
     Returns
     -------
-    StateDocument
+    SimulationSessionDocument
         The document, with its new version.
 
     Raises
@@ -2338,7 +2348,7 @@ async def async_put_state_document(
 
 def patch_state_document(
     session: SimulationSession, /, *, collection: str, key: str, patch: Mapping[str, Any], if_version: int | None = None
-) -> StateDocument:
+) -> SimulationSessionDocument:
     """Update a document of the session's state with a JSON Merge Patch (RFC 7396).
 
     A ``None`` member of ``patch`` deletes the name. A mapping member merges into the old value. Any other member, a
@@ -2357,11 +2367,11 @@ def patch_state_document(
         The merge patch: a JSON object with ``str`` keys at every level, no NaN or infinite number, and at most 64
         levels of nesting.
     if_version : int, optional
-        The version that the document must have, from :attr:`StateDocument.version`.
+        The version that the document must have, from :attr:`SimulationSessionDocument.version`.
 
     Returns
     -------
-    StateDocument
+    SimulationSessionDocument
         The document, with its new value and version.
 
     Raises
@@ -2389,7 +2399,7 @@ def patch_state_document(
 
 async def async_patch_state_document(
     session: SimulationSession, /, *, collection: str, key: str, patch: Mapping[str, Any], if_version: int | None = None
-) -> StateDocument:
+) -> SimulationSessionDocument:
     """Update a document with a JSON Merge Patch (RFC 7396). The async variant of :func:`patch_state_document`.
 
     Parameters
@@ -2404,11 +2414,11 @@ async def async_patch_state_document(
         The merge patch: a JSON object with ``str`` keys at every level, no NaN or infinite number, and at most 64
         levels of nesting.
     if_version : int, optional
-        The version that the document must have, from :attr:`StateDocument.version`.
+        The version that the document must have, from :attr:`SimulationSessionDocument.version`.
 
     Returns
     -------
-    StateDocument
+    SimulationSessionDocument
         The document, with its new value and version.
 
     Raises
@@ -2448,7 +2458,7 @@ def delete_state_document(
     key : str
         The document's key.
     if_version : int, optional
-        The version that the document must have, from :attr:`StateDocument.version`.
+        The version that the document must have, from :attr:`SimulationSessionDocument.version`.
 
     Raises
     ------
@@ -2485,7 +2495,7 @@ async def async_delete_state_document(
     key : str
         The document's key.
     if_version : int, optional
-        The version that the document must have, from :attr:`StateDocument.version`.
+        The version that the document must have, from :attr:`SimulationSessionDocument.version`.
 
     Raises
     ------
