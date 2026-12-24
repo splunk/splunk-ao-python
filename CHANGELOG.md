@@ -35,12 +35,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Code that constructs `SimulationRun` or `SimulationSession` directly now supplies `project_name`, `scenario_name`,
   `agent_stream_id`, and `agent_stream_name`.
 - Regenerate the low-level API client from the current Client API contract. The regeneration adds the run and session
-  end endpoints, with `ScenarioRunEndResponse` and `SimulationSessionEndResponse`. It also changes these generated
+  end endpoints, with `SimulationRunEndResponse` and `SimulationSessionEndResponse`. It also changes these generated
   types:
-  - `ListScenarioResponse.scenarios` holds the new `ScenarioListItem`. It adds `last_run`, `run_count`, `brief_count`,
-    `agent_stream_id` and `agent_stream_name`.
-  - `ScenarioResponse` is removed. Use `ScenarioListItem`.
-  - `ScenarioFact` gets the optional `description`. `FeatureIntegrationCosts` gets the optional `data_points`.
+  - `ListSimulationScenarioResponse.scenarios` holds the new `SimulationScenarioListItem`. It adds `last_run`,
+    `run_count`, `actor_brief_count`, `agent_stream_id` and `agent_stream_name`.
+  - `ScenarioResponse` is removed. Use `SimulationScenarioListItem`.
+  - `SimulationScenarioFact` gets the optional `description`. `FeatureIntegrationCosts` gets the optional `data_points`.
   - The email login body gets the optional `cf-turnstile-response`.
 - The simulation functions raise `BadRequestError` for HTTP 413, when the request body is larger than the API
   accepts. They raised `SplunkAOAPIError` before. `BadRequestError` is a subclass of `SplunkAOAPIError`. For
@@ -53,7 +53,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - The endpoint that assigns annotation queue records to annotators, with `AssignRecordsToAnnotatorsRequest`,
     `AssignRecordsToAnnotatorsResponse` and `AssignmentAllotment`.
   - The optional `assigned_to` on span records, `simulation_run_id` on log record queries, and `decimals` on
-    `ScenarioFact`. It also adds annotation queue settings, permission flags and enum values.
+    `SimulationScenarioFact`. It also adds annotation queue settings, permission flags and enum values.
   - The optional `assignable` and `round_robin_eligible` on `UserAnnotationQueueCollaborator`.
 - `scripts/import-openapi-yaml.sh` gives the simulation session state operations short operation IDs, such as
   `put_simulation_session_document`. The short IDs keep the generated file paths short enough for Windows.
