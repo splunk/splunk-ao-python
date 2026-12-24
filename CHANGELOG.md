@@ -18,7 +18,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   when the session has ended (API error 13857).
 - Add session state to simulations: `list_state_documents()`, `create_state_document()`, `get_state_document()`,
   `put_state_document()`, `patch_state_document()` and `delete_state_document()`, with the `async_` variants. They
-  return the new `StateDocument` and `StateDocumentPage` models. `list_state_documents()` returns one page per call.
+  return the new `SimulationSessionDocument` and `SimulationSessionDocumentPage` models. `list_state_documents()`
+  returns one page per call.
 - `simulations.start_session()` and `simulations.async_start_session()` take the optional `initial_state`, which
   creates state documents with the session. An `initial_state` over the state quota of a session raises
   `BadRequestError` (API error 13864). An API version without error 13864 raises `ConflictError` instead.
@@ -58,6 +59,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `put_simulation_session_document`. The short IDs keep the generated file paths short enough for Windows.
 - `scripts/import-openapi-yaml.sh` keeps `assignable` and `round_robin_eligible` optional on
   `UserAnnotationQueueCollaborator`. The SDK can then read annotation queue users from an API that does not return them.
+- Regenerate the API client for the Simulation naming scheme and use the renamed simulation routes and models. The trace
+  detail endpoint gets the optional `include_content` parameter.
 
 ## [0.10.0]
 

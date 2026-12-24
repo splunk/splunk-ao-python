@@ -280,7 +280,7 @@ class InvalidResponseError(SplunkAOAPIError):
     Parameters
     ----------
     path : str
-        The route template of the request, for example ``/projects/{project_id}/scenarios/query``.
+        The route template of the request, for example ``/projects/{project_id}/simulation-scenarios/query``.
     status_code : int
         The HTTP status code of the response.
     errors : Sequence[tuple[str, str]], optional

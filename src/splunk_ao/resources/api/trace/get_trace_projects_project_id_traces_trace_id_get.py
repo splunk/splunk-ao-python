@@ -30,6 +30,7 @@ def _get_kwargs(
     include_presigned_urls: bool | Unset = False,
     access_view_id: None | str | Unset = UNSET,
     run_id: None | str | Unset = UNSET,
+    include_content: bool | Unset = True,
 ) -> dict[str, Any]:
     headers: dict[str, Any] = {}
 
@@ -50,6 +51,8 @@ def _get_kwargs(
     else:
         json_run_id = run_id
     params["run_id"] = json_run_id
+
+    params["include_content"] = include_content
 
     params = {k: v for k, v in params.items() if v is not UNSET and v is not None}
 
@@ -194,6 +197,7 @@ def sync_detailed(
     include_presigned_urls: bool | Unset = False,
     access_view_id: None | str | Unset = UNSET,
     run_id: None | str | Unset = UNSET,
+    include_content: bool | Unset = True,
 ) -> Response[ExtendedTraceRecordWithChildren | StubTraceRecord | HTTPValidationError]:
     """Get Trace
 
@@ -203,6 +207,12 @@ def sync_detailed(
         include_presigned_urls (bool | Unset):  Default: False.
         access_view_id (None | str | Unset):
         run_id (None | str | Unset):
+        include_content (bool | Unset): If False, omit message content and judge explanations from
+            the trace and every span: `input`, `output`, `redacted_input`, `redacted_output`, `files`,
+            `events`, `dataset_input`, `dataset_output`, `dataset_generated_output`, and the
+            `rationale` and `explanation` text of each metric. The omitted fields are absent from the
+            response, not empty. IDs, timing, status, metric scores, tokens and cost stay. Use it to
+            show the trace tree without loading message payloads. Default: True.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -218,6 +228,7 @@ def sync_detailed(
         include_presigned_urls=include_presigned_urls,
         access_view_id=access_view_id,
         run_id=run_id,
+        include_content=include_content,
     )
 
     response = client.request(**kwargs)
@@ -233,6 +244,7 @@ def sync(
     include_presigned_urls: bool | Unset = False,
     access_view_id: None | str | Unset = UNSET,
     run_id: None | str | Unset = UNSET,
+    include_content: bool | Unset = True,
 ) -> Optional[ExtendedTraceRecordWithChildren | StubTraceRecord | HTTPValidationError]:
     """Get Trace
 
@@ -242,6 +254,12 @@ def sync(
         include_presigned_urls (bool | Unset):  Default: False.
         access_view_id (None | str | Unset):
         run_id (None | str | Unset):
+        include_content (bool | Unset): If False, omit message content and judge explanations from
+            the trace and every span: `input`, `output`, `redacted_input`, `redacted_output`, `files`,
+            `events`, `dataset_input`, `dataset_output`, `dataset_generated_output`, and the
+            `rationale` and `explanation` text of each metric. The omitted fields are absent from the
+            response, not empty. IDs, timing, status, metric scores, tokens and cost stay. Use it to
+            show the trace tree without loading message payloads. Default: True.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -258,6 +276,7 @@ def sync(
         include_presigned_urls=include_presigned_urls,
         access_view_id=access_view_id,
         run_id=run_id,
+        include_content=include_content,
     ).parsed
 
 
@@ -269,6 +288,7 @@ async def asyncio_detailed(
     include_presigned_urls: bool | Unset = False,
     access_view_id: None | str | Unset = UNSET,
     run_id: None | str | Unset = UNSET,
+    include_content: bool | Unset = True,
 ) -> Response[ExtendedTraceRecordWithChildren | StubTraceRecord | HTTPValidationError]:
     """Get Trace
 
@@ -278,6 +298,12 @@ async def asyncio_detailed(
         include_presigned_urls (bool | Unset):  Default: False.
         access_view_id (None | str | Unset):
         run_id (None | str | Unset):
+        include_content (bool | Unset): If False, omit message content and judge explanations from
+            the trace and every span: `input`, `output`, `redacted_input`, `redacted_output`, `files`,
+            `events`, `dataset_input`, `dataset_output`, `dataset_generated_output`, and the
+            `rationale` and `explanation` text of each metric. The omitted fields are absent from the
+            response, not empty. IDs, timing, status, metric scores, tokens and cost stay. Use it to
+            show the trace tree without loading message payloads. Default: True.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -293,6 +319,7 @@ async def asyncio_detailed(
         include_presigned_urls=include_presigned_urls,
         access_view_id=access_view_id,
         run_id=run_id,
+        include_content=include_content,
     )
 
     response = await client.arequest(**kwargs)
@@ -308,6 +335,7 @@ async def asyncio(
     include_presigned_urls: bool | Unset = False,
     access_view_id: None | str | Unset = UNSET,
     run_id: None | str | Unset = UNSET,
+    include_content: bool | Unset = True,
 ) -> Optional[ExtendedTraceRecordWithChildren | StubTraceRecord | HTTPValidationError]:
     """Get Trace
 
@@ -317,6 +345,12 @@ async def asyncio(
         include_presigned_urls (bool | Unset):  Default: False.
         access_view_id (None | str | Unset):
         run_id (None | str | Unset):
+        include_content (bool | Unset): If False, omit message content and judge explanations from
+            the trace and every span: `input`, `output`, `redacted_input`, `redacted_output`, `files`,
+            `events`, `dataset_input`, `dataset_output`, `dataset_generated_output`, and the
+            `rationale` and `explanation` text of each metric. The omitted fields are absent from the
+            response, not empty. IDs, timing, status, metric scores, tokens and cost stay. Use it to
+            show the trace tree without loading message payloads. Default: True.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -334,5 +368,6 @@ async def asyncio(
             include_presigned_urls=include_presigned_urls,
             access_view_id=access_view_id,
             run_id=run_id,
+            include_content=include_content,
         )
     ).parsed

@@ -51,7 +51,7 @@ def _get_kwargs(
     _kwargs: dict[str, Any] = {
         "method": RequestMethod.GET,
         "return_raw_response": True,
-        "path": "/projects/{project_id}/scenarios/{scenario_id}/runs/{run_id}/sessions/{session_id}/state/collections/{collection}/documents".format(
+        "path": "/projects/{project_id}/simulation-scenarios/{scenario_id}/runs/{run_id}/sessions/{session_id}/state/collections/{collection}/documents".format(
             project_id=project_id, scenario_id=scenario_id, run_id=run_id, session_id=session_id, collection=collection
         ),
         "params": params,

@@ -72,7 +72,7 @@ fi
 # operationIds of the session state routes make paths over 260 characters in a default Windows install, so shorten
 # them. A missing path would get a stub operation, so check that each operation exists first.
 STATE_OPERATIONS='
-  "/projects/{project_id}/scenarios/{scenario_id}/runs/{run_id}/sessions/{session_id}/state/collections/{collection}/documents" as $documents
+  "/projects/{project_id}/simulation-scenarios/{scenario_id}/runs/{run_id}/sessions/{session_id}/state/collections/{collection}/documents" as $documents
   | "\($documents)/{key}" as $document
   | [
       [$documents, "get", "list_simulation_session_documents"],

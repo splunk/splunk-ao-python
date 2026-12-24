@@ -42,16 +42,16 @@ from splunk_ao.schema.content_blocks import DataContentBlock
 from splunk_ao.schema.message import LoggedMessage, Message
 from splunk_ao.session_context import get_effective_session_id, get_session_selection
 from splunk_ao.simulations import (
-    BooleanToolResult,
     GeneratedMessage,
-    NumberToolResult,
-    ObjectToolResult,
     SimulationRun,
+    SimulationRunStartedVia,
     SimulationSession,
-    StartedVia,
-    StateDocument,
-    StateDocumentPage,
-    StringToolResult,
+    SimulationSessionDocument,
+    SimulationSessionDocumentPage,
+    SimulationToolCallBooleanResult,
+    SimulationToolCallNumberResult,
+    SimulationToolCallObjectResult,
+    SimulationToolCallStringResult,
 )
 
 BASE_URL = "http://fake.test:8088"
@@ -64,14 +64,14 @@ SESSION_ID = UUID("3c4d5e6f-7081-4293-a4b5-c6d7e8f90a06")
 AGENT_STREAM_ID = UUID("10b73cb0-e3d9-4aca-a8da-e1d981550773")
 
 PROJECTS_URL = f"{BASE_URL}/projects"
-QUERY_URL = f"{BASE_URL}/projects/{PROJECT_ID}/scenarios/query"
-RUNS_URL = f"{BASE_URL}/projects/{PROJECT_ID}/scenarios/{SCENARIO_ID}/runs"
-OTHER_RUNS_URL = f"{BASE_URL}/projects/{PROJECT_ID}/scenarios/{OTHER_SCENARIO_ID}/runs"
-OTHER_PROJECT_QUERY_URL = f"{BASE_URL}/projects/{OTHER_PROJECT_ID}/scenarios/query"
-OTHER_PROJECT_RUNS_URL = f"{BASE_URL}/projects/{OTHER_PROJECT_ID}/scenarios/{OTHER_SCENARIO_ID}/runs"
+QUERY_URL = f"{BASE_URL}/projects/{PROJECT_ID}/simulation-scenarios/query"
+RUNS_URL = f"{BASE_URL}/projects/{PROJECT_ID}/simulation-scenarios/{SCENARIO_ID}/runs"
+OTHER_RUNS_URL = f"{BASE_URL}/projects/{PROJECT_ID}/simulation-scenarios/{OTHER_SCENARIO_ID}/runs"
+OTHER_PROJECT_QUERY_URL = f"{BASE_URL}/projects/{OTHER_PROJECT_ID}/simulation-scenarios/query"
+OTHER_PROJECT_RUNS_URL = f"{BASE_URL}/projects/{OTHER_PROJECT_ID}/simulation-scenarios/{OTHER_SCENARIO_ID}/runs"
 SESSIONS_URL = f"{RUNS_URL}/{RUN_ID}/sessions"
 MESSAGES_URL = f"{SESSIONS_URL}/{SESSION_ID}/messages"
-TOOL_CALLS_URL = f"{SESSIONS_URL}/{SESSION_ID}/tool_calls"
+TOOL_CALLS_URL = f"{SESSIONS_URL}/{SESSION_ID}/tool-calls"
 RUN_END_URL = f"{RUNS_URL}/{RUN_ID}/end"
 SESSION_END_URL = f"{SESSIONS_URL}/{SESSION_ID}/end"
 ENDED_AT = "2026-12-16T21:00:00Z"
@@ -95,7 +95,7 @@ RUN = SimulationRun(
 SESSION = SimulationSession(simulation_session_id=SESSION_ID, **RUN.model_dump(exclude={"actor_brief_count"}))
 TOOL_CALL = {"id": "call-1", "function": {"name": "lookup_order", "arguments": '{"id": 7}'}}
 VALUE = {"status": "open"}
-ORDER = StateDocument(
+ORDER = SimulationSessionDocument(
     collection="orders",
     key="order-1",
     value=VALUE,
@@ -490,25 +490,27 @@ MESSAGE_CONTRACT_VIOLATIONS = [
 TOOL_RESULT_CASES = [
     pytest.param(
         {"return_type": "string", "return_value": "a\nb"},
-        StringToolResult(return_type="string", return_value="a\nb"),
+        SimulationToolCallStringResult(return_type="string", return_value="a\nb"),
         id="string",
     ),
     pytest.param(
         {"return_type": "boolean", "return_value": False},
-        BooleanToolResult(return_type="boolean", return_value=False),
+        SimulationToolCallBooleanResult(return_type="boolean", return_value=False),
         id="boolean",
     ),
     pytest.param(
-        {"return_type": "number", "return_value": 3}, NumberToolResult(return_type="number", return_value=3), id="int"
+        {"return_type": "number", "return_value": 3},
+        SimulationToolCallNumberResult(return_type="number", return_value=3),
+        id="int",
     ),
     pytest.param(
         {"return_type": "number", "return_value": 2.5},
-        NumberToolResult(return_type="number", return_value=2.5),
+        SimulationToolCallNumberResult(return_type="number", return_value=2.5),
         id="float",
     ),
     pytest.param(
         {"return_type": "object", "return_value": {"status": "shipped"}},
-        ObjectToolResult(return_type="object", return_value={"status": "shipped"}),
+        SimulationToolCallObjectResult(return_type="object", return_value={"status": "shipped"}),
         id="object",
     ),
 ]
@@ -938,7 +940,10 @@ class TestStartRun:
 
         # When: a run starts with explicit IDs
         run = simulations.start_run(
-            project_id=str(PROJECT_ID), scenario_id=SCENARIO_ID, agent_version="v1.2", started_via=StartedVia.CI
+            project_id=str(PROJECT_ID),
+            scenario_id=SCENARIO_ID,
+            agent_version="v1.2",
+            started_via=SimulationRunStartedVia.CI,
         )
 
         # Then: the request has the documented body, and the run carries every ID
@@ -981,7 +986,7 @@ class TestStartRun:
     def test_run_and_session_ids_of_any_uuid_version_are_accepted(self, respx_mock: MockRouter) -> None:
         # Given: version 4 project and scenario IDs, and version 1 run and session IDs
         project_id, scenario_id, run_id, session_id = uuid4(), uuid4(), uuid1(), uuid1()
-        runs_url = f"{BASE_URL}/projects/{project_id}/scenarios/{scenario_id}/runs"
+        runs_url = f"{BASE_URL}/projects/{project_id}/simulation-scenarios/{scenario_id}/runs"
         respx_mock.post(runs_url).mock(
             return_value=httpx.Response(
                 200, json=_run_body(run_id=run_id, project_id=project_id, scenario_id=scenario_id)
@@ -1059,7 +1064,7 @@ class TestStartRun:
 
         # Then: each body names the local origin only, and the enum is a str enum
         assert _sent_json(route, 0) == _sent_json(route, 1) == {"started_via": "local"}
-        assert str(StartedVia.LOCAL) == "local"
+        assert str(SimulationRunStartedVia.LOCAL) == "local"
 
     def test_start_run_resolves_names_once_per_cache_ttl(self, respx_mock: MockRouter, projects: Any) -> None:
         # Given: a project and a scenario that exist by name
@@ -1262,7 +1267,7 @@ class TestStartRun:
         with pytest.raises(InvalidResponseError) as raised:
             simulations.start_run(project_id=PROJECT_ID, scenario_id=SCENARIO_ID)
         assert raised.value.errors == ((location, error_type),)
-        assert raised.value.path == "/projects/{project_id}/scenarios/{scenario_id}/runs"
+        assert raised.value.path == "/projects/{project_id}/simulation-scenarios/{scenario_id}/runs"
         assert raised.value.content == b""
 
     def test_response_extra_fields_are_ignored(self, respx_mock: MockRouter) -> None:
@@ -1778,7 +1783,7 @@ class TestSessions:
         )
         monkeypatch.setattr(simulations, "_api_client", lambda: client)
         route = respx_mock.post(
-            f"https://api.lab0.observability.splunkcloud.com/ao/api/projects/{PROJECT_ID}/scenarios/{SCENARIO_ID}"
+            f"https://api.lab0.observability.splunkcloud.com/ao/api/projects/{PROJECT_ID}/simulation-scenarios/{SCENARIO_ID}"
             f"/runs/{RUN_ID}/sessions"
         ).mock(return_value=httpx.Response(200, json={"simulation_session_id": str(SESSION_ID)}))
 
@@ -1954,10 +1959,10 @@ class TestSimulateToolCall:
         result = simulations.simulate_tool_call(SESSION, tool_name="ping")
 
         # Then: the result is the public model, which rejects extra fields
-        assert type(result) is StringToolResult
-        assert result == StringToolResult(return_type="string", return_value="ok")
+        assert type(result) is SimulationToolCallStringResult
+        assert result == SimulationToolCallStringResult(return_type="string", return_value="ok")
         with pytest.raises(ValidationError):
-            StringToolResult(return_type="string", return_value="ok", added=1)  # type: ignore[call-arg]
+            SimulationToolCallStringResult(return_type="string", return_value="ok", added=1)  # type: ignore[call-arg]
 
     def test_arguments_default_to_empty_object(self, respx_mock: MockRouter) -> None:
         # Given: a tool without arguments
@@ -1985,7 +1990,7 @@ class TestSimulateToolCall:
 
         # Then: the SDK retried once
         assert route.call_count == 2
-        assert isinstance(result, StringToolResult)
+        assert isinstance(result, SimulationToolCallStringResult)
 
     @pytest.mark.parametrize("body", TOOL_RESULT_CONTRACT_VIOLATIONS)
     def test_result_contract_violations(self, respx_mock: MockRouter, body: dict[str, Any]) -> None:
@@ -1993,7 +1998,7 @@ class TestSimulateToolCall:
         respx_mock.post(TOOL_CALLS_URL).mock(return_value=httpx.Response(200, json=body))
 
         # When / Then: the response is rejected
-        with pytest.raises(InvalidResponseError, match="tool_calls"):
+        with pytest.raises(InvalidResponseError, match="tool-calls"):
             simulations.simulate_tool_call(SESSION, tool_name="ping")
 
     @pytest.mark.parametrize(("kwargs", "match"), INVALID_TOOL_CALL_ARGUMENTS)
@@ -2173,7 +2178,7 @@ class TestAsync:
         assert session == SESSION
         assert generated.message.content == "Hi"
         assert messages_route.call_count == 2
-        assert result == NumberToolResult(return_type="number", return_value=1)
+        assert result == SimulationToolCallNumberResult(return_type="number", return_value=1)
         assert projects.call_count == 1
 
     @pytest.mark.asyncio
@@ -2317,7 +2322,7 @@ class TestAsync:
 
         # Then: the SDK retried once
         assert route.call_count == 2
-        assert result == StringToolResult(return_type="string", return_value="ok")
+        assert result == SimulationToolCallStringResult(return_type="string", return_value="ok")
 
     @pytest.mark.asyncio
     async def test_async_validation_error_hides_echoed_input(self, respx_mock: MockRouter) -> None:
@@ -2326,7 +2331,7 @@ class TestAsync:
         respx_mock.post(TOOL_CALLS_URL).mock(return_value=_error(422, detail=detail))
 
         # When / Then: the error text holds SDK text only
-        with pytest.raises(BadRequestError, match=r"rejected the request to \S+/tool_calls\.") as raised:
+        with pytest.raises(BadRequestError, match=r"rejected the request to \S+/tool-calls\.") as raised:
             await simulations.async_simulate_tool_call(SESSION, tool_name="ping")
         assert "SECRET ARGUMENT" not in str(raised.value)
         assert "tool_name" not in str(raised.value)
@@ -2365,7 +2370,7 @@ class TestAsync:
         respx_mock.post(TOOL_CALLS_URL).mock(return_value=httpx.Response(200, json=body))
 
         # When / Then: the response is rejected
-        with pytest.raises(InvalidResponseError, match="tool_calls"):
+        with pytest.raises(InvalidResponseError, match="tool-calls"):
             await simulations.async_simulate_tool_call(SESSION, tool_name="ping")
 
     @pytest.mark.asyncio
@@ -2539,17 +2544,17 @@ class TestState:
         # Then: the SDK sent one request and returns the public model
         assert route.call_count == 1
         assert document == ORDER
-        assert type(document) is StateDocument
+        assert type(document) is SimulationSessionDocument
 
     def test_public_state_models_are_frozen_and_forbid_extra_fields(self) -> None:
         # Given: a state document
         # When / Then: the public models reject extra fields and changes
         with pytest.raises(ValidationError):
-            StateDocument(**ORDER.model_dump(), added=1)  # type: ignore[call-arg]
+            SimulationSessionDocument(**ORDER.model_dump(), added=1)  # type: ignore[call-arg]
         with pytest.raises(ValidationError):
             ORDER.version = 2
         with pytest.raises(ValidationError):
-            StateDocumentPage(documents=[], next_starting_after=None, added=1)  # type: ignore[call-arg]
+            SimulationSessionDocumentPage(documents=[], next_starting_after=None, added=1)  # type: ignore[call-arg]
 
     def test_create_sends_the_value_and_an_optional_key(self, respx_mock: MockRouter) -> None:
         # Given: the API creates a document with the given key, then one with a generated key
@@ -2641,7 +2646,7 @@ class TestState:
 
         # Then: the query holds the paging parameters, and the page holds the documents and the next cursor
         assert dict(route.calls.last.request.url.params) == {"limit": "2", "starting_after": "order-0"}
-        assert type(page) is StateDocumentPage
+        assert type(page) is SimulationSessionDocumentPage
         assert [document.key for document in page.documents] == ["order-1", "order-2"]
         assert page.documents[0] == ORDER
         assert page.next_starting_after == "order-2"
@@ -2657,7 +2662,7 @@ class TestState:
 
         # Then: the API applies its own defaults, and the page is empty
         assert route.calls.last.request.url.query == b""
-        assert page == StateDocumentPage(documents=[], next_starting_after=None)
+        assert page == SimulationSessionDocumentPage(documents=[], next_starting_after=None)
 
     @pytest.mark.parametrize(("make_response", "error", "match"), STATE_ERROR_CASES)
     @pytest.mark.parametrize(("name", "method", "url", "kwargs"), STATE_KEYED_CALLS)
@@ -2740,7 +2745,7 @@ class TestState:
         client = O11yApiClient(host=host, o11y_token=SecretStr("tok"), jwt_token=SecretStr(""))
         monkeypatch.setattr(simulations, "_api_client", lambda: client)
         route = respx_mock.get(
-            f"{host}/ao/api/projects/{PROJECT_ID}/scenarios/{SCENARIO_ID}/runs/{RUN_ID}/sessions/{SESSION_ID}"
+            f"{host}/ao/api/projects/{PROJECT_ID}/simulation-scenarios/{SCENARIO_ID}/runs/{RUN_ID}/sessions/{SESSION_ID}"
             "/state/collections/orders/documents/order-1"
         ).mock(return_value=httpx.Response(200, json=_document_body()))
 
@@ -3056,7 +3061,7 @@ class TestAsyncState:
 
         # Then: the query holds the limit, and the page is the last one
         assert dict(route.calls.last.request.url.params) == {"limit": "1000"}
-        assert page == StateDocumentPage(documents=[ORDER], next_starting_after=None)
+        assert page == SimulationSessionDocumentPage(documents=[ORDER], next_starting_after=None)
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize(("make_response", "error", "match"), STATE_ERROR_CASES)
@@ -3256,11 +3261,11 @@ class TestLogging:
             "Simulation name cache miss for the project name.",
             "Simulation API request to /projects returned HTTP 200.",
             "Simulation name cache miss for the scenario name.",
-            "Simulation API request to /projects/{project_id}/scenarios/query returned HTTP 200.",
-            "Simulation API request to /projects/{project_id}/scenarios/{scenario_id}/runs returned HTTP 200.",
+            "Simulation API request to /projects/{project_id}/simulation-scenarios/query returned HTTP 200.",
+            "Simulation API request to /projects/{project_id}/simulation-scenarios/{scenario_id}/runs returned HTTP 200.",
             "Simulation name cache hit for the project name.",
             "Simulation name cache hit for the scenario name.",
-            "Simulation API request to /projects/{project_id}/scenarios/{scenario_id}/runs returned HTTP 200.",
+            "Simulation API request to /projects/{project_id}/simulation-scenarios/{scenario_id}/runs returned HTTP 200.",
         ]
 
     def test_debug_logs_each_retry_attempt_without_content(
@@ -3323,7 +3328,8 @@ class TestCacheLifecycle:
                 return_value=httpx.Response(200, json=_projects_body(project_id))
             )
             runs[token] = respx_mock.post(
-                f"{host}/ao/api/projects/{project_id}/scenarios/{SCENARIO_ID}/runs", headers={"X-SF-Token": token}
+                f"{host}/ao/api/projects/{project_id}/simulation-scenarios/{SCENARIO_ID}/runs",
+                headers={"X-SF-Token": token},
             ).mock(return_value=httpx.Response(200, json=_run_body(project_id=project_id)))
         active = ["token-a"]
         monkeypatch.setattr(simulations, "_api_client", lambda: clients[active[0]])

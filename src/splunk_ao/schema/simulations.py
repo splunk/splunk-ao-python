@@ -10,21 +10,21 @@ from pydantic import BaseModel, ConfigDict, Field, JsonValue, StrictBool, Strict
 from splunk_ao.schema.message import Message
 
 __all__ = [
-    "BooleanToolResult",
     "GeneratedMessage",
-    "NumberToolResult",
-    "ObjectToolResult",
-    "SimulatedToolResult",
     "SimulationRun",
+    "SimulationRunStartedVia",
     "SimulationSession",
-    "StartedVia",
-    "StateDocument",
-    "StateDocumentPage",
-    "StringToolResult",
+    "SimulationSessionDocument",
+    "SimulationSessionDocumentPage",
+    "SimulationToolCallBooleanResult",
+    "SimulationToolCallNumberResult",
+    "SimulationToolCallObjectResult",
+    "SimulationToolCallResult",
+    "SimulationToolCallStringResult",
 ]
 
 
-class StartedVia(StrEnum):
+class SimulationRunStartedVia(StrEnum):
     """Where a simulation run was started from."""
 
     LOCAL = "local"
@@ -128,7 +128,7 @@ class GeneratedMessage(BaseModel):
     conversation_ended: StrictBool
 
 
-class StateDocument(BaseModel):
+class SimulationSessionDocument(BaseModel):
     """One document of a simulation session's state.
 
     The session's tools read and write the state. The state holds JSON objects in named collections, and each document
@@ -162,12 +162,12 @@ class StateDocument(BaseModel):
     updated_at: datetime
 
 
-class StateDocumentPage(BaseModel):
+class SimulationSessionDocumentPage(BaseModel):
     """One page of the documents of a state collection, in key order.
 
     Attributes
     ----------
-    documents : list[StateDocument]
+    documents : list[SimulationSessionDocument]
         The documents of the page. A page holds at most ``limit`` documents and at most 1 MiB.
     next_starting_after : str or None
         Pass it as ``starting_after`` to get the next page. ``None`` on the last page.
@@ -175,11 +175,11 @@ class StateDocumentPage(BaseModel):
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
-    documents: list[StateDocument]
+    documents: list[SimulationSessionDocument]
     next_starting_after: StrictStr | None
 
 
-class StringToolResult(BaseModel):
+class SimulationToolCallStringResult(BaseModel):
     """A simulated tool output of type string. A tool that returns lines of text returns one multi-line string."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
@@ -188,7 +188,7 @@ class StringToolResult(BaseModel):
     return_value: StrictStr
 
 
-class BooleanToolResult(BaseModel):
+class SimulationToolCallBooleanResult(BaseModel):
     """A simulated tool output of type boolean."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
@@ -197,7 +197,7 @@ class BooleanToolResult(BaseModel):
     return_value: StrictBool
 
 
-class NumberToolResult(BaseModel):
+class SimulationToolCallNumberResult(BaseModel):
     """A simulated tool output of type number. The value is a finite ``int`` or ``float``."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
@@ -206,7 +206,7 @@ class NumberToolResult(BaseModel):
     return_value: StrictInt | Annotated[StrictFloat, Field(allow_inf_nan=False)]
 
 
-class ObjectToolResult(BaseModel):
+class SimulationToolCallObjectResult(BaseModel):
     """A simulated tool output of type object (a JSON object)."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
@@ -215,7 +215,11 @@ class ObjectToolResult(BaseModel):
     return_value: dict[str, JsonValue]
 
 
-SimulatedToolResult = Annotated[
-    StringToolResult | BooleanToolResult | NumberToolResult | ObjectToolResult, Field(discriminator="return_type")
+SimulationToolCallResult = Annotated[
+    SimulationToolCallStringResult
+    | SimulationToolCallBooleanResult
+    | SimulationToolCallNumberResult
+    | SimulationToolCallObjectResult,
+    Field(discriminator="return_type"),
 ]
 """The simulated output of a tool call. ``return_type`` names the type of ``return_value``."""
