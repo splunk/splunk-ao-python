@@ -94,13 +94,15 @@ from splunk_ao.exceptions import (
     SplunkAOAPIError,
 )
 from splunk_ao.resources.api.projects import get_projects_projects_get as _list_projects_api
-from splunk_ao.resources.api.scenario_runs import (
-    end_scenario_run_projects_project_id_scenarios_scenario_id_runs_run_id_end_post as _end_run_api,
+from splunk_ao.resources.api.simulation_runs import (
+    end_simulation_run_projects_project_id_simulation_scenarios_scenario_id_runs_run_id_end_post as _end_run_api,
 )
-from splunk_ao.resources.api.scenario_runs import (
-    start_scenario_run_projects_project_id_scenarios_scenario_id_runs_post as _start_run_api,
+from splunk_ao.resources.api.simulation_runs import (
+    start_simulation_run_projects_project_id_simulation_scenarios_scenario_id_runs_post as _start_run_api,
 )
-from splunk_ao.resources.api.scenarios import query_scenarios_projects_project_id_scenarios_query_post as _query_api
+from splunk_ao.resources.api.simulation_scenarios import (
+    query_simulation_scenarios_projects_project_id_simulation_scenarios_query_post as _query_api,
+)
 from splunk_ao.resources.api.simulation_session_state import (
     create_simulation_session_document as _create_state_document_api,
 )
@@ -116,35 +118,33 @@ from splunk_ao.resources.api.simulation_session_state import (
 )
 from splunk_ao.resources.api.simulation_session_state import put_simulation_session_document as _put_state_document_api
 from splunk_ao.resources.api.simulation_sessions import (
-    end_simulation_session_projects_project_id_scenarios_scenario_id_runs_run_id_sessions_session_id_end_post as _end_session_api,
+    end_simulation_session_projects_project_id_simulation_scenarios_scenario_id_runs_run_id_sessions_session_id_end_post as _end_session_api,
 )
 from splunk_ao.resources.api.simulation_sessions import (
-    generate_simulation_message_projects_project_id_scenarios_scenario_id_runs_run_id_sessions_session_id_messages_post as _generate_message_api,
+    generate_simulation_message_projects_project_id_simulation_scenarios_scenario_id_runs_run_id_sessions_session_id_messages_post as _generate_message_api,
 )
 from splunk_ao.resources.api.simulation_sessions import (
-    simulate_tool_call_projects_project_id_scenarios_scenario_id_runs_run_id_sessions_session_id_tool_calls_post as _simulate_tool_call_api,
+    simulate_tool_call_projects_project_id_simulation_scenarios_scenario_id_runs_run_id_sessions_session_id_tool_calls_post as _simulate_tool_call_api,
 )
 from splunk_ao.resources.api.simulation_sessions import (
-    start_simulation_session_projects_project_id_scenarios_scenario_id_runs_run_id_sessions_post as _start_session_api,
+    start_simulation_session_projects_project_id_simulation_scenarios_scenario_id_runs_run_id_sessions_post as _start_session_api,
 )
-from splunk_ao.resources.models.list_scenario_params import ListScenarioParams
+from splunk_ao.resources.models.list_simulation_scenario_params import ListSimulationScenarioParams
 from splunk_ao.resources.models.patch_simulation_session_document_patch import PatchSimulationSessionDocumentPatch
 from splunk_ao.resources.models.project_type import ProjectType
 from splunk_ao.resources.models.put_simulation_session_document_value import PutSimulationSessionDocumentValue
-from splunk_ao.resources.models.scenario_name_filter import ScenarioNameFilter
-from splunk_ao.resources.models.scenario_name_filter_operator import ScenarioNameFilterOperator
-from splunk_ao.resources.models.scenario_run_start_request import ScenarioRunStartRequest
-from splunk_ao.resources.models.scenario_run_started_via import ScenarioRunStartedVia
 from splunk_ao.resources.models.simulation_message_generate_request import SimulationMessageGenerateRequest
+from splunk_ao.resources.models.simulation_run_start_request import SimulationRunStartRequest
+from splunk_ao.resources.models.simulation_run_started_via import SimulationRunStartedVia
+from splunk_ao.resources.models.simulation_scenario_name_filter import SimulationScenarioNameFilter
+from splunk_ao.resources.models.simulation_scenario_name_filter_operator import SimulationScenarioNameFilterOperator
 from splunk_ao.resources.models.simulation_session_document_create_request import SimulationSessionDocumentCreateRequest
 from splunk_ao.resources.models.simulation_session_document_create_request_value import (
     SimulationSessionDocumentCreateRequestValue,
 )
 from splunk_ao.resources.models.simulation_session_start_request import SimulationSessionStartRequest
-from splunk_ao.resources.models.simulation_tool_call_simulate_request import SimulationToolCallSimulateRequest
-from splunk_ao.resources.models.simulation_tool_call_simulate_request_arguments import (
-    SimulationToolCallSimulateRequestArguments,
-)
+from splunk_ao.resources.models.simulation_tool_call_request import SimulationToolCallRequest
+from splunk_ao.resources.models.simulation_tool_call_request_arguments import SimulationToolCallRequestArguments
 from splunk_ao.resources.types import UNSET, Unset
 from splunk_ao.schema.message import Message
 from splunk_ao.schema.simulations import (
@@ -218,14 +218,14 @@ _NAME_CACHE_MAX_ENTRIES = 1024
 # Request limits of the Client API. The API rejects a request that breaks a limit with HTTP 422, so the SDK checks
 # each limit first. Keep each value in sync with the source that its comment names.
 #
-# openapi.yaml: maxLength of ScenarioListItem.name, ScenarioRunStartRequest.agent_version and
-# SimulationToolCallSimulateRequest.tool_name. The API strips scenario and tool names before it checks them.
+# openapi.yaml: maxLength of SimulationScenarioListItem.name, SimulationRunStartRequest.agent_version and
+# SimulationToolCallRequest.tool_name. The API strips scenario and tool names before it checks them.
 _MAX_NAME_LENGTH = 128
 # openapi.yaml: maxItems of SimulationMessageGenerateRequest.messages.
 _MAX_MESSAGES = 1000
 # Not in openapi.yaml: the API limits SimulationMessageGenerateRequest.messages to 4 MiB as JSON.
 _MAX_MESSAGES_BYTES = 4 * 1024 * 1024
-# Not in openapi.yaml: the API limits SimulationToolCallSimulateRequest.arguments to 64 KiB as compact ASCII JSON.
+# Not in openapi.yaml: the API limits SimulationToolCallRequest.arguments to 64 KiB as compact ASCII JSON.
 _MAX_TOOL_ARGUMENTS_BYTES = 64 * 1024
 # openapi.yaml: pattern of the collection and key path parameters of the state routes. The API also refuses "." and
 # "..", because they are dot segments in a URL path.
@@ -274,11 +274,11 @@ _INITIAL_STATE_OVER_QUOTA = 13864
 
 # Route templates. Error messages use them, so the messages hold no request data.
 _LIST_PROJECTS_ROUTE = "/projects"
-_QUERY_SCENARIOS_ROUTE = "/projects/{project_id}/scenarios/query"
-_START_RUN_ROUTE = "/projects/{project_id}/scenarios/{scenario_id}/runs"
+_QUERY_SCENARIOS_ROUTE = "/projects/{project_id}/simulation-scenarios/query"
+_START_RUN_ROUTE = "/projects/{project_id}/simulation-scenarios/{scenario_id}/runs"
 _START_SESSION_ROUTE = f"{_START_RUN_ROUTE}/{{run_id}}/sessions"
 _GENERATE_MESSAGE_ROUTE = f"{_START_SESSION_ROUTE}/{{session_id}}/messages"
-_SIMULATE_TOOL_CALL_ROUTE = f"{_START_SESSION_ROUTE}/{{session_id}}/tool_calls"
+_SIMULATE_TOOL_CALL_ROUTE = f"{_START_SESSION_ROUTE}/{{session_id}}/tool-calls"
 _END_RUN_ROUTE = f"{_START_RUN_ROUTE}/{{run_id}}/end"
 _END_SESSION_ROUTE = f"{_START_SESSION_ROUTE}/{{session_id}}/end"
 _STATE_DOCUMENTS_ROUTE = f"{_START_SESSION_ROUTE}/{{session_id}}/state/collections/{{collection}}/documents"
@@ -577,7 +577,7 @@ class _RunTarget:
     project_name: str | None
     scenario_id: UUID | None
     scenario_name: str | None
-    body: ScenarioRunStartRequest
+    body: SimulationRunStartRequest
 
 
 def _run_target(
@@ -626,9 +626,9 @@ def _run_target(
         if not 1 <= len(agent_version) <= _MAX_NAME_LENGTH or not agent_version.strip():
             raise ValueError(f"agent_version must have 1 to {_MAX_NAME_LENGTH} characters and must not be blank.")
 
-    body = ScenarioRunStartRequest(
+    body = SimulationRunStartRequest(
         agent_version=UNSET if agent_version is None else agent_version,
-        started_via=ScenarioRunStartedVia(StartedVia(started_via).value),
+        started_via=SimulationRunStartedVia(StartedVia(started_via).value),
     )
     return _RunTarget(resolved_project_id, resolved_project_name, resolved_scenario_id, resolved_scenario_name, body)
 
@@ -654,7 +654,7 @@ def _message_payload(messages: Sequence[CoreMessage]) -> list[dict[str, Any]]:
     return [message.model_dump(mode="json") for message in validated]
 
 
-def _tool_call_body(tool_name: str, arguments: Mapping[str, Any] | None) -> SimulationToolCallSimulateRequest:
+def _tool_call_body(tool_name: str, arguments: Mapping[str, Any] | None) -> SimulationToolCallRequest:
     name = _check_name(tool_name, "tool_name")
     if arguments is None:
         arguments = {}
@@ -669,8 +669,8 @@ def _tool_call_body(tool_name: str, arguments: Mapping[str, Any] | None) -> Simu
     size_bytes = len(encoded.encode())
     if size_bytes > _MAX_TOOL_ARGUMENTS_BYTES:
         raise ValueError(f"arguments must be at most {_MAX_TOOL_ARGUMENTS_BYTES} bytes as JSON; got {size_bytes}.")
-    return SimulationToolCallSimulateRequest(
-        tool_name=name, arguments=SimulationToolCallSimulateRequestArguments.from_dict(json.loads(encoded))
+    return SimulationToolCallRequest(
+        tool_name=name, arguments=SimulationToolCallRequestArguments.from_dict(json.loads(encoded))
     )
 
 
@@ -1070,10 +1070,12 @@ def _cached_scenario(
 
 
 def _query_kwargs(project_id: UUID, name: str) -> dict[str, Any]:
-    name_filter = ScenarioNameFilter(operator=ScenarioNameFilterOperator.EQ, value=name, case_sensitive=False)
+    name_filter = SimulationScenarioNameFilter(
+        operator=SimulationScenarioNameFilterOperator.EQ, value=name, case_sensitive=False
+    )
     # limit=2 is enough to detect a duplicate name.
     return _query_api._get_kwargs(
-        str(project_id), body=ListScenarioParams(filters=[name_filter]), starting_token=0, limit=2
+        str(project_id), body=ListSimulationScenarioParams(filters=[name_filter]), starting_token=0, limit=2
     )
 
 

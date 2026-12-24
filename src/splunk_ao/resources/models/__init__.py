@@ -820,11 +820,11 @@ from .list_prompt_template_params import ListPromptTemplateParams
 from .list_prompt_template_response import ListPromptTemplateResponse
 from .list_prompt_template_version_params import ListPromptTemplateVersionParams
 from .list_prompt_template_version_response import ListPromptTemplateVersionResponse
-from .list_scenario_params import ListScenarioParams
-from .list_scenario_response import ListScenarioResponse
 from .list_scorer_versions_response import ListScorerVersionsResponse
 from .list_scorers_request import ListScorersRequest
 from .list_scorers_response import ListScorersResponse
+from .list_simulation_scenario_params import ListSimulationScenarioParams
+from .list_simulation_scenario_response import ListSimulationScenarioResponse
 from .list_simulation_session_documents_response import ListSimulationSessionDocumentsResponse
 from .list_stage_response import ListStageResponse
 from .list_user_collaborators_response import ListUserCollaboratorsResponse
@@ -1452,38 +1452,6 @@ from .runtime_scorer_config import RuntimeScorerConfig
 from .runtime_scorer_config_class_name_to_vocab_ix_type_0 import RuntimeScorerConfigClassNameToVocabIxType0
 from .runtime_scorer_config_class_name_to_vocab_ix_type_1 import RuntimeScorerConfigClassNameToVocabIxType1
 from .saved_evaluator_reference import SavedEvaluatorReference
-from .scenario_actor_mix_entry import ScenarioActorMixEntry
-from .scenario_agent_name_filter import ScenarioAgentNameFilter
-from .scenario_agent_name_filter_operator import ScenarioAgentNameFilterOperator
-from .scenario_created_at_sort import ScenarioCreatedAtSort
-from .scenario_evaluation_item import ScenarioEvaluationItem
-from .scenario_fact import ScenarioFact
-from .scenario_fact_type import ScenarioFactType
-from .scenario_goal import ScenarioGoal
-from .scenario_goal_behavior import ScenarioGoalBehavior
-from .scenario_limits import ScenarioLimits
-from .scenario_list_item import ScenarioListItem
-from .scenario_model_config import ScenarioModelConfig
-from .scenario_name_filter import ScenarioNameFilter
-from .scenario_name_filter_operator import ScenarioNameFilterOperator
-from .scenario_name_sort import ScenarioNameSort
-from .scenario_origin import ScenarioOrigin
-from .scenario_origin_filter import ScenarioOriginFilter
-from .scenario_origin_filter_operator import ScenarioOriginFilterOperator
-from .scenario_pass_threshold import ScenarioPassThreshold
-from .scenario_run_end_response import ScenarioRunEndResponse
-from .scenario_run_list_item import ScenarioRunListItem
-from .scenario_run_start_request import ScenarioRunStartRequest
-from .scenario_run_start_response import ScenarioRunStartResponse
-from .scenario_run_started_via import ScenarioRunStartedVia
-from .scenario_run_status import ScenarioRunStatus
-from .scenario_run_verdict import ScenarioRunVerdict
-from .scenario_simulated_tool import ScenarioSimulatedTool
-from .scenario_simulated_tool_arguments_schema import ScenarioSimulatedToolArgumentsSchema
-from .scenario_simulated_tool_response_format import ScenarioSimulatedToolResponseFormat
-from .scenario_tool_condition import ScenarioToolCondition
-from .scenario_tool_condition_rate import ScenarioToolConditionRate
-from .scenario_updated_at_sort import ScenarioUpdatedAtSort
 from .score_aggregate import ScoreAggregate
 from .score_bucket import ScoreBucket
 from .score_constraints import ScoreConstraints
@@ -1554,6 +1522,38 @@ from .session_create_request_user_metadata_type_0 import SessionCreateRequestUse
 from .session_create_response import SessionCreateResponse
 from .simulation_message_generate_request import SimulationMessageGenerateRequest
 from .simulation_message_generate_response import SimulationMessageGenerateResponse
+from .simulation_run_end_response import SimulationRunEndResponse
+from .simulation_run_list_item import SimulationRunListItem
+from .simulation_run_start_request import SimulationRunStartRequest
+from .simulation_run_start_response import SimulationRunStartResponse
+from .simulation_run_started_via import SimulationRunStartedVia
+from .simulation_run_status import SimulationRunStatus
+from .simulation_run_verdict import SimulationRunVerdict
+from .simulation_scenario_actor_mix_entry import SimulationScenarioActorMixEntry
+from .simulation_scenario_agent_name_filter import SimulationScenarioAgentNameFilter
+from .simulation_scenario_agent_name_filter_operator import SimulationScenarioAgentNameFilterOperator
+from .simulation_scenario_created_at_sort import SimulationScenarioCreatedAtSort
+from .simulation_scenario_evaluation_item import SimulationScenarioEvaluationItem
+from .simulation_scenario_fact import SimulationScenarioFact
+from .simulation_scenario_fact_type import SimulationScenarioFactType
+from .simulation_scenario_goal import SimulationScenarioGoal
+from .simulation_scenario_goal_behavior import SimulationScenarioGoalBehavior
+from .simulation_scenario_limits import SimulationScenarioLimits
+from .simulation_scenario_list_item import SimulationScenarioListItem
+from .simulation_scenario_model_config import SimulationScenarioModelConfig
+from .simulation_scenario_name_filter import SimulationScenarioNameFilter
+from .simulation_scenario_name_filter_operator import SimulationScenarioNameFilterOperator
+from .simulation_scenario_name_sort import SimulationScenarioNameSort
+from .simulation_scenario_origin import SimulationScenarioOrigin
+from .simulation_scenario_origin_filter import SimulationScenarioOriginFilter
+from .simulation_scenario_origin_filter_operator import SimulationScenarioOriginFilterOperator
+from .simulation_scenario_pass_threshold import SimulationScenarioPassThreshold
+from .simulation_scenario_tool import SimulationScenarioTool
+from .simulation_scenario_tool_arguments_schema import SimulationScenarioToolArgumentsSchema
+from .simulation_scenario_tool_condition import SimulationScenarioToolCondition
+from .simulation_scenario_tool_condition_rate import SimulationScenarioToolConditionRate
+from .simulation_scenario_tool_response_format import SimulationScenarioToolResponseFormat
+from .simulation_scenario_updated_at_sort import SimulationScenarioUpdatedAtSort
 from .simulation_session_document_create_request import SimulationSessionDocumentCreateRequest
 from .simulation_session_document_create_request_value import SimulationSessionDocumentCreateRequestValue
 from .simulation_session_document_response import SimulationSessionDocumentResponse
@@ -1567,8 +1567,8 @@ from .simulation_tool_call_boolean_result import SimulationToolCallBooleanResult
 from .simulation_tool_call_number_result import SimulationToolCallNumberResult
 from .simulation_tool_call_object_result import SimulationToolCallObjectResult
 from .simulation_tool_call_object_result_return_value import SimulationToolCallObjectResultReturnValue
-from .simulation_tool_call_simulate_request import SimulationToolCallSimulateRequest
-from .simulation_tool_call_simulate_request_arguments import SimulationToolCallSimulateRequestArguments
+from .simulation_tool_call_request import SimulationToolCallRequest
+from .simulation_tool_call_request_arguments import SimulationToolCallRequestArguments
 from .simulation_tool_call_string_result import SimulationToolCallStringResult
 from .span_input_selection import SpanInputSelection
 from .span_input_selection_fields_item import SpanInputSelectionFieldsItem
@@ -2355,11 +2355,11 @@ __all__ = (
     "ListPromptTemplateResponse",
     "ListPromptTemplateVersionParams",
     "ListPromptTemplateVersionResponse",
-    "ListScenarioParams",
-    "ListScenarioResponse",
     "ListScorersRequest",
     "ListScorersResponse",
     "ListScorerVersionsResponse",
+    "ListSimulationScenarioParams",
+    "ListSimulationScenarioResponse",
     "ListSimulationSessionDocumentsResponse",
     "ListStageResponse",
     "ListUserCollaboratorsResponse",
@@ -2851,38 +2851,6 @@ __all__ = (
     "RunUpdatedAtFilterOperator",
     "RunUpdatedAtSort",
     "SavedEvaluatorReference",
-    "ScenarioActorMixEntry",
-    "ScenarioAgentNameFilter",
-    "ScenarioAgentNameFilterOperator",
-    "ScenarioCreatedAtSort",
-    "ScenarioEvaluationItem",
-    "ScenarioFact",
-    "ScenarioFactType",
-    "ScenarioGoal",
-    "ScenarioGoalBehavior",
-    "ScenarioLimits",
-    "ScenarioListItem",
-    "ScenarioModelConfig",
-    "ScenarioNameFilter",
-    "ScenarioNameFilterOperator",
-    "ScenarioNameSort",
-    "ScenarioOrigin",
-    "ScenarioOriginFilter",
-    "ScenarioOriginFilterOperator",
-    "ScenarioPassThreshold",
-    "ScenarioRunEndResponse",
-    "ScenarioRunListItem",
-    "ScenarioRunStartedVia",
-    "ScenarioRunStartRequest",
-    "ScenarioRunStartResponse",
-    "ScenarioRunStatus",
-    "ScenarioRunVerdict",
-    "ScenarioSimulatedTool",
-    "ScenarioSimulatedToolArgumentsSchema",
-    "ScenarioSimulatedToolResponseFormat",
-    "ScenarioToolCondition",
-    "ScenarioToolConditionRate",
-    "ScenarioUpdatedAtSort",
     "ScoreAggregate",
     "ScoreBucket",
     "ScoreConstraints",
@@ -2951,6 +2919,38 @@ __all__ = (
     "SessionCreateResponse",
     "SimulationMessageGenerateRequest",
     "SimulationMessageGenerateResponse",
+    "SimulationRunEndResponse",
+    "SimulationRunListItem",
+    "SimulationRunStartedVia",
+    "SimulationRunStartRequest",
+    "SimulationRunStartResponse",
+    "SimulationRunStatus",
+    "SimulationRunVerdict",
+    "SimulationScenarioActorMixEntry",
+    "SimulationScenarioAgentNameFilter",
+    "SimulationScenarioAgentNameFilterOperator",
+    "SimulationScenarioCreatedAtSort",
+    "SimulationScenarioEvaluationItem",
+    "SimulationScenarioFact",
+    "SimulationScenarioFactType",
+    "SimulationScenarioGoal",
+    "SimulationScenarioGoalBehavior",
+    "SimulationScenarioLimits",
+    "SimulationScenarioListItem",
+    "SimulationScenarioModelConfig",
+    "SimulationScenarioNameFilter",
+    "SimulationScenarioNameFilterOperator",
+    "SimulationScenarioNameSort",
+    "SimulationScenarioOrigin",
+    "SimulationScenarioOriginFilter",
+    "SimulationScenarioOriginFilterOperator",
+    "SimulationScenarioPassThreshold",
+    "SimulationScenarioTool",
+    "SimulationScenarioToolArgumentsSchema",
+    "SimulationScenarioToolCondition",
+    "SimulationScenarioToolConditionRate",
+    "SimulationScenarioToolResponseFormat",
+    "SimulationScenarioUpdatedAtSort",
     "SimulationSessionDocumentCreateRequest",
     "SimulationSessionDocumentCreateRequestValue",
     "SimulationSessionDocumentResponse",
@@ -2964,8 +2964,8 @@ __all__ = (
     "SimulationToolCallNumberResult",
     "SimulationToolCallObjectResult",
     "SimulationToolCallObjectResultReturnValue",
-    "SimulationToolCallSimulateRequest",
-    "SimulationToolCallSimulateRequestArguments",
+    "SimulationToolCallRequest",
+    "SimulationToolCallRequestArguments",
     "SimulationToolCallStringResult",
     "SpanInputSelection",
     "SpanInputSelectionFieldsItem",

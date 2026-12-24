@@ -66,12 +66,14 @@ class TestHTTPErrorKeywordArguments:
 
 def test_invalid_response_error_text_holds_violations_and_never_a_body() -> None:
     # Given / When: a contract violation on a successful response
-    error = InvalidResponseError("/projects/{project_id}/scenarios/query", 200, [("scenarios.0.id", "uuid_parsing")])
+    error = InvalidResponseError(
+        "/projects/{project_id}/simulation-scenarios/query", 200, [("scenarios.0.id", "uuid_parsing")]
+    )
 
     # Then: the text names the route and the violation, and the error holds no body
     assert str(error) == (
         "The Splunk AO API returned a response that does not match the API contract for "
-        "/projects/{project_id}/scenarios/query (scenarios.0.id: uuid_parsing) (HTTP 200)"
+        "/projects/{project_id}/simulation-scenarios/query (scenarios.0.id: uuid_parsing) (HTTP 200)"
     )
     assert error.content == b""
     assert error.errors == (("scenarios.0.id", "uuid_parsing"),)

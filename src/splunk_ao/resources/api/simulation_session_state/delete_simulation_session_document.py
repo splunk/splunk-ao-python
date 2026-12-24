@@ -39,7 +39,7 @@ def _get_kwargs(
     _kwargs: dict[str, Any] = {
         "method": RequestMethod.DELETE,
         "return_raw_response": True,
-        "path": "/projects/{project_id}/scenarios/{scenario_id}/runs/{run_id}/sessions/{session_id}/state/collections/{collection}/documents/{key}".format(
+        "path": "/projects/{project_id}/simulation-scenarios/{scenario_id}/runs/{run_id}/sessions/{session_id}/state/collections/{collection}/documents/{key}".format(
             project_id=project_id,
             scenario_id=scenario_id,
             run_id=run_id,

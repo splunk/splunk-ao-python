@@ -21,7 +21,9 @@ class SimulationSessionStartRequest:
     """
     Attributes:
         initial_state (None | SimulationSessionStartRequestInitialStateType0 | Unset): The session's first state: each
-            collection name maps to its documents by key. The documents count toward the session's quotas.
+            collection name maps to its documents by key. The documents count toward the session's quotas, and a start over
+            a quota gets 422. When the JSON repeats a name, the last one wins: a repeated collection name keeps only the
+            documents of its last occurrence, and a repeated key in a collection keeps only its last value.
     """
 
     initial_state: None | SimulationSessionStartRequestInitialStateType0 | Unset = UNSET

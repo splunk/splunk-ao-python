@@ -64,14 +64,14 @@ SESSION_ID = UUID("3c4d5e6f-7081-4293-a4b5-c6d7e8f90a06")
 AGENT_STREAM_ID = UUID("10b73cb0-e3d9-4aca-a8da-e1d981550773")
 
 PROJECTS_URL = f"{BASE_URL}/projects"
-QUERY_URL = f"{BASE_URL}/projects/{PROJECT_ID}/scenarios/query"
-RUNS_URL = f"{BASE_URL}/projects/{PROJECT_ID}/scenarios/{SCENARIO_ID}/runs"
-OTHER_RUNS_URL = f"{BASE_URL}/projects/{PROJECT_ID}/scenarios/{OTHER_SCENARIO_ID}/runs"
-OTHER_PROJECT_QUERY_URL = f"{BASE_URL}/projects/{OTHER_PROJECT_ID}/scenarios/query"
-OTHER_PROJECT_RUNS_URL = f"{BASE_URL}/projects/{OTHER_PROJECT_ID}/scenarios/{OTHER_SCENARIO_ID}/runs"
+QUERY_URL = f"{BASE_URL}/projects/{PROJECT_ID}/simulation-scenarios/query"
+RUNS_URL = f"{BASE_URL}/projects/{PROJECT_ID}/simulation-scenarios/{SCENARIO_ID}/runs"
+OTHER_RUNS_URL = f"{BASE_URL}/projects/{PROJECT_ID}/simulation-scenarios/{OTHER_SCENARIO_ID}/runs"
+OTHER_PROJECT_QUERY_URL = f"{BASE_URL}/projects/{OTHER_PROJECT_ID}/simulation-scenarios/query"
+OTHER_PROJECT_RUNS_URL = f"{BASE_URL}/projects/{OTHER_PROJECT_ID}/simulation-scenarios/{OTHER_SCENARIO_ID}/runs"
 SESSIONS_URL = f"{RUNS_URL}/{RUN_ID}/sessions"
 MESSAGES_URL = f"{SESSIONS_URL}/{SESSION_ID}/messages"
-TOOL_CALLS_URL = f"{SESSIONS_URL}/{SESSION_ID}/tool_calls"
+TOOL_CALLS_URL = f"{SESSIONS_URL}/{SESSION_ID}/tool-calls"
 RUN_END_URL = f"{RUNS_URL}/{RUN_ID}/end"
 SESSION_END_URL = f"{SESSIONS_URL}/{SESSION_ID}/end"
 ENDED_AT = "2026-12-16T21:00:00Z"
@@ -981,7 +981,7 @@ class TestStartRun:
     def test_run_and_session_ids_of_any_uuid_version_are_accepted(self, respx_mock: MockRouter) -> None:
         # Given: version 4 project and scenario IDs, and version 1 run and session IDs
         project_id, scenario_id, run_id, session_id = uuid4(), uuid4(), uuid1(), uuid1()
-        runs_url = f"{BASE_URL}/projects/{project_id}/scenarios/{scenario_id}/runs"
+        runs_url = f"{BASE_URL}/projects/{project_id}/simulation-scenarios/{scenario_id}/runs"
         respx_mock.post(runs_url).mock(
             return_value=httpx.Response(
                 200, json=_run_body(run_id=run_id, project_id=project_id, scenario_id=scenario_id)
@@ -1262,7 +1262,7 @@ class TestStartRun:
         with pytest.raises(InvalidResponseError) as raised:
             simulations.start_run(project_id=PROJECT_ID, scenario_id=SCENARIO_ID)
         assert raised.value.errors == ((location, error_type),)
-        assert raised.value.path == "/projects/{project_id}/scenarios/{scenario_id}/runs"
+        assert raised.value.path == "/projects/{project_id}/simulation-scenarios/{scenario_id}/runs"
         assert raised.value.content == b""
 
     def test_response_extra_fields_are_ignored(self, respx_mock: MockRouter) -> None:
@@ -1778,7 +1778,7 @@ class TestSessions:
         )
         monkeypatch.setattr(simulations, "_api_client", lambda: client)
         route = respx_mock.post(
-            f"https://api.lab0.observability.splunkcloud.com/ao/api/projects/{PROJECT_ID}/scenarios/{SCENARIO_ID}"
+            f"https://api.lab0.observability.splunkcloud.com/ao/api/projects/{PROJECT_ID}/simulation-scenarios/{SCENARIO_ID}"
             f"/runs/{RUN_ID}/sessions"
         ).mock(return_value=httpx.Response(200, json={"simulation_session_id": str(SESSION_ID)}))
 
@@ -1993,7 +1993,7 @@ class TestSimulateToolCall:
         respx_mock.post(TOOL_CALLS_URL).mock(return_value=httpx.Response(200, json=body))
 
         # When / Then: the response is rejected
-        with pytest.raises(InvalidResponseError, match="tool_calls"):
+        with pytest.raises(InvalidResponseError, match="tool-calls"):
             simulations.simulate_tool_call(SESSION, tool_name="ping")
 
     @pytest.mark.parametrize(("kwargs", "match"), INVALID_TOOL_CALL_ARGUMENTS)
@@ -2326,7 +2326,7 @@ class TestAsync:
         respx_mock.post(TOOL_CALLS_URL).mock(return_value=_error(422, detail=detail))
 
         # When / Then: the error text holds SDK text only
-        with pytest.raises(BadRequestError, match=r"rejected the request to \S+/tool_calls\.") as raised:
+        with pytest.raises(BadRequestError, match=r"rejected the request to \S+/tool-calls\.") as raised:
             await simulations.async_simulate_tool_call(SESSION, tool_name="ping")
         assert "SECRET ARGUMENT" not in str(raised.value)
         assert "tool_name" not in str(raised.value)
@@ -2365,7 +2365,7 @@ class TestAsync:
         respx_mock.post(TOOL_CALLS_URL).mock(return_value=httpx.Response(200, json=body))
 
         # When / Then: the response is rejected
-        with pytest.raises(InvalidResponseError, match="tool_calls"):
+        with pytest.raises(InvalidResponseError, match="tool-calls"):
             await simulations.async_simulate_tool_call(SESSION, tool_name="ping")
 
     @pytest.mark.asyncio
@@ -2740,7 +2740,7 @@ class TestState:
         client = O11yApiClient(host=host, o11y_token=SecretStr("tok"), jwt_token=SecretStr(""))
         monkeypatch.setattr(simulations, "_api_client", lambda: client)
         route = respx_mock.get(
-            f"{host}/ao/api/projects/{PROJECT_ID}/scenarios/{SCENARIO_ID}/runs/{RUN_ID}/sessions/{SESSION_ID}"
+            f"{host}/ao/api/projects/{PROJECT_ID}/simulation-scenarios/{SCENARIO_ID}/runs/{RUN_ID}/sessions/{SESSION_ID}"
             "/state/collections/orders/documents/order-1"
         ).mock(return_value=httpx.Response(200, json=_document_body()))
 
@@ -3256,11 +3256,11 @@ class TestLogging:
             "Simulation name cache miss for the project name.",
             "Simulation API request to /projects returned HTTP 200.",
             "Simulation name cache miss for the scenario name.",
-            "Simulation API request to /projects/{project_id}/scenarios/query returned HTTP 200.",
-            "Simulation API request to /projects/{project_id}/scenarios/{scenario_id}/runs returned HTTP 200.",
+            "Simulation API request to /projects/{project_id}/simulation-scenarios/query returned HTTP 200.",
+            "Simulation API request to /projects/{project_id}/simulation-scenarios/{scenario_id}/runs returned HTTP 200.",
             "Simulation name cache hit for the project name.",
             "Simulation name cache hit for the scenario name.",
-            "Simulation API request to /projects/{project_id}/scenarios/{scenario_id}/runs returned HTTP 200.",
+            "Simulation API request to /projects/{project_id}/simulation-scenarios/{scenario_id}/runs returned HTTP 200.",
         ]
 
     def test_debug_logs_each_retry_attempt_without_content(
@@ -3323,7 +3323,8 @@ class TestCacheLifecycle:
                 return_value=httpx.Response(200, json=_projects_body(project_id))
             )
             runs[token] = respx_mock.post(
-                f"{host}/ao/api/projects/{project_id}/scenarios/{SCENARIO_ID}/runs", headers={"X-SF-Token": token}
+                f"{host}/ao/api/projects/{project_id}/simulation-scenarios/{SCENARIO_ID}/runs",
+                headers={"X-SF-Token": token},
             ).mock(return_value=httpx.Response(200, json=_run_body(project_id=project_id)))
         active = ["token-a"]
         monkeypatch.setattr(simulations, "_api_client", lambda: clients[active[0]])
