@@ -831,10 +831,7 @@ finally:
   errors, for example `NotFoundError` or `ConflictError`. A response that breaks the API contract raises
   `InvalidResponseError`.
 - Deploy the Agent Observability API that returns the project, scenario, and agent stream IDs and names before
-  upgrading to this SDK. Run start raises `InvalidResponseError` if the API omits the required fields.
-- The API must also serve the Simulation routes under `/projects/{project_id}/simulation-scenarios`. An earlier API
-  answers them with HTTP 404, so each simulation call raises `NotFoundError`.
-- Your credentials need permission to create simulation runs in the project. A project name lookup also needs read
+  upgrading to this SDK. Run start raises `InvalidResponseError` if the API omits the required fields.- Your credentials need permission to create simulation runs in the project. A project name lookup also needs read
   access to projects, and a scenario name lookup needs read access to scenarios.
 
 ##### Session state

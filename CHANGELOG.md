@@ -59,8 +59,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `scripts/import-openapi-yaml.sh` keeps `assignable` and `round_robin_eligible` optional on
   `UserAnnotationQueueCollaborator`. The SDK can then read annotation queue users from an API that does not return them.
 - The simulation functions call the renamed Simulation API routes. Scenario routes now start with
-  `/projects/{project_id}/simulation-scenarios`, and the tool call route ends with `tool-calls`. Deploy the API update
-  before using this SDK version, because earlier API versions answer these routes with HTTP 404. Error messages show
+  `/projects/{project_id}/simulation-scenarios`, and the tool call route ends with `tool-calls`. Error messages show
   the new route templates.
 - Regenerate the low-level API client from the Client API contract with the Simulation naming scheme. Code that
   imports these generated modules or models directly must use the new names:
