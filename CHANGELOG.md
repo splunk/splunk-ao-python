@@ -58,26 +58,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `put_simulation_session_document`. The short IDs keep the generated file paths short enough for Windows.
 - `scripts/import-openapi-yaml.sh` keeps `assignable` and `round_robin_eligible` optional on
   `UserAnnotationQueueCollaborator`. The SDK can then read annotation queue users from an API that does not return them.
-- The simulation functions call the renamed Simulation API routes. Scenario routes now start with
-  `/projects/{project_id}/simulation-scenarios`, and the tool call route ends with `tool-calls`. Error messages show
-  the new route templates.
-- Regenerate the low-level API client from the Client API contract with the Simulation naming scheme. Code that
-  imports these generated modules or models directly must use the new names:
-  - The `scenarios` and `scenario_runs` endpoint packages are now `simulation_scenarios` and `simulation_runs`. The
-    simulation session and session state endpoint modules take the new paths in their names.
-  - Every scenario model takes the `Simulation` prefix, for example `SimulationScenarioListItem`,
-    `SimulationScenarioFact` and `ListSimulationScenarioParams`. `ScenarioSimulatedTool` is now
-    `SimulationScenarioTool`.
-  - The run models are now `SimulationRunStartRequest`, `SimulationRunStartResponse`, `SimulationRunEndResponse`,
-    `SimulationRunListItem`, `SimulationRunStatus`, `SimulationRunStartedVia` and `SimulationRunVerdict`.
-    `SimulationRunListItem` adds `scenario_id` and `scenario_name`.
-  - `SimulationToolCallSimulateRequest` and `SimulationToolCallSimulateResponse` are now `SimulationToolCallRequest`
-    and `SimulationToolCallResponse`.
-  - `SimulationScenarioListItem` renames `brief_count` to `actor_brief_count`, and `briefs_content_hash` to
-    `actor_briefs_content_hash`.
-  - The trace detail endpoint gets the optional `include_content` query parameter.
-- `scripts/import-openapi-yaml.sh` finds the simulation session state operations under the new
-  `simulation-scenarios` path.
+- Regenerate the API client for the Simulation naming scheme and use the renamed simulation routes and models. The trace
+  detail endpoint gets the optional `include_content` parameter.
 
 ## [0.10.0]
 
