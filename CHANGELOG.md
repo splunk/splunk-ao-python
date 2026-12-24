@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Rename the generated simulations identifiers to use the `Simulation` prefix.
 - Regenerate the low-level API client from the current Client API contract. Outside simulations, it adds:
   - The endpoint that assigns annotation queue records to annotators.
   - Annotation queue settings, permission flags and enum values.
