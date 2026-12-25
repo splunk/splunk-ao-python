@@ -1,4 +1,8 @@
-"""Public models returned and accepted by :mod:`splunk_ao.simulations`."""
+"""Public models returned and accepted by :mod:`splunk_ao.simulations`.
+
+Naming: entities, such as a run or a session, get the ``Simulation`` prefix. Action results and option values do not.
+No public model shares a name with a generated class in ``splunk_ao.resources.models``.
+"""
 
 from datetime import datetime
 from enum import StrEnum
@@ -10,21 +14,21 @@ from pydantic import BaseModel, ConfigDict, Field, JsonValue, StrictBool, Strict
 from splunk_ao.schema.message import Message
 
 __all__ = [
+    "BooleanToolResult",
     "GeneratedMessage",
+    "NumberToolResult",
+    "ObjectToolResult",
+    "SimulatedToolResult",
     "SimulationRun",
-    "SimulationRunStartedVia",
     "SimulationSession",
     "SimulationSessionDocument",
     "SimulationSessionDocumentPage",
-    "SimulationToolCallBooleanResult",
-    "SimulationToolCallNumberResult",
-    "SimulationToolCallObjectResult",
-    "SimulationToolCallResult",
-    "SimulationToolCallStringResult",
+    "StartedVia",
+    "StringToolResult",
 ]
 
 
-class SimulationRunStartedVia(StrEnum):
+class StartedVia(StrEnum):
     """Where a simulation run was started from."""
 
     LOCAL = "local"
@@ -179,7 +183,7 @@ class SimulationSessionDocumentPage(BaseModel):
     next_starting_after: StrictStr | None
 
 
-class SimulationToolCallStringResult(BaseModel):
+class StringToolResult(BaseModel):
     """A simulated tool output of type string. A tool that returns lines of text returns one multi-line string."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
@@ -188,7 +192,7 @@ class SimulationToolCallStringResult(BaseModel):
     return_value: StrictStr
 
 
-class SimulationToolCallBooleanResult(BaseModel):
+class BooleanToolResult(BaseModel):
     """A simulated tool output of type boolean."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
@@ -197,7 +201,7 @@ class SimulationToolCallBooleanResult(BaseModel):
     return_value: StrictBool
 
 
-class SimulationToolCallNumberResult(BaseModel):
+class NumberToolResult(BaseModel):
     """A simulated tool output of type number. The value is a finite ``int`` or ``float``."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
@@ -206,7 +210,7 @@ class SimulationToolCallNumberResult(BaseModel):
     return_value: StrictInt | Annotated[StrictFloat, Field(allow_inf_nan=False)]
 
 
-class SimulationToolCallObjectResult(BaseModel):
+class ObjectToolResult(BaseModel):
     """A simulated tool output of type object (a JSON object)."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
@@ -215,11 +219,7 @@ class SimulationToolCallObjectResult(BaseModel):
     return_value: dict[str, JsonValue]
 
 
-SimulationToolCallResult = Annotated[
-    SimulationToolCallStringResult
-    | SimulationToolCallBooleanResult
-    | SimulationToolCallNumberResult
-    | SimulationToolCallObjectResult,
-    Field(discriminator="return_type"),
+SimulatedToolResult = Annotated[
+    StringToolResult | BooleanToolResult | NumberToolResult | ObjectToolResult, Field(discriminator="return_type")
 ]
 """The simulated output of a tool call. ``return_type`` names the type of ``return_value``."""

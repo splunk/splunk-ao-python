@@ -38,20 +38,21 @@ from splunk_ao.exceptions import (
 from splunk_ao.exporter import build_span_sink
 from splunk_ao.logger import logger as logger_module
 from splunk_ao.otel import SplunkAOSpanProcessor
+from splunk_ao.resources import models as generated_models
 from splunk_ao.schema.content_blocks import DataContentBlock
 from splunk_ao.schema.message import LoggedMessage, Message
 from splunk_ao.session_context import get_effective_session_id, get_session_selection
 from splunk_ao.simulations import (
+    BooleanToolResult,
     GeneratedMessage,
+    NumberToolResult,
+    ObjectToolResult,
     SimulationRun,
-    SimulationRunStartedVia,
     SimulationSession,
     SimulationSessionDocument,
     SimulationSessionDocumentPage,
-    SimulationToolCallBooleanResult,
-    SimulationToolCallNumberResult,
-    SimulationToolCallObjectResult,
-    SimulationToolCallStringResult,
+    StartedVia,
+    StringToolResult,
 )
 
 BASE_URL = "http://fake.test:8088"
@@ -490,27 +491,25 @@ MESSAGE_CONTRACT_VIOLATIONS = [
 TOOL_RESULT_CASES = [
     pytest.param(
         {"return_type": "string", "return_value": "a\nb"},
-        SimulationToolCallStringResult(return_type="string", return_value="a\nb"),
+        StringToolResult(return_type="string", return_value="a\nb"),
         id="string",
     ),
     pytest.param(
         {"return_type": "boolean", "return_value": False},
-        SimulationToolCallBooleanResult(return_type="boolean", return_value=False),
+        BooleanToolResult(return_type="boolean", return_value=False),
         id="boolean",
     ),
     pytest.param(
-        {"return_type": "number", "return_value": 3},
-        SimulationToolCallNumberResult(return_type="number", return_value=3),
-        id="int",
+        {"return_type": "number", "return_value": 3}, NumberToolResult(return_type="number", return_value=3), id="int"
     ),
     pytest.param(
         {"return_type": "number", "return_value": 2.5},
-        SimulationToolCallNumberResult(return_type="number", return_value=2.5),
+        NumberToolResult(return_type="number", return_value=2.5),
         id="float",
     ),
     pytest.param(
         {"return_type": "object", "return_value": {"status": "shipped"}},
-        SimulationToolCallObjectResult(return_type="object", return_value={"status": "shipped"}),
+        ObjectToolResult(return_type="object", return_value={"status": "shipped"}),
         id="object",
     ),
 ]
@@ -933,6 +932,20 @@ def o11y_telemetry(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("SPLUNK_AO_O11Y_TOKEN", "test-token")
 
 
+def test_public_names_differ_from_generated_model_names() -> None:
+    # Given: the public simulation names and the generated API model names
+    public_names = set(simulations.__all__)
+    generated_names = set(generated_models.__all__)
+
+    # When: the two sets are compared
+    shared_names = public_names & generated_names
+
+    # Then: no name is in both, so an import of a public model cannot be confused with a generated one
+    assert "SimulationRun" in public_names
+    assert "SimulationRunStartedVia" in generated_names
+    assert shared_names == set()
+
+
 class TestStartRun:
     def test_start_run_with_ids_sends_documented_request(self, respx_mock: MockRouter) -> None:
         # Given: a scenario that has two actor briefs
@@ -940,10 +953,7 @@ class TestStartRun:
 
         # When: a run starts with explicit IDs
         run = simulations.start_run(
-            project_id=str(PROJECT_ID),
-            scenario_id=SCENARIO_ID,
-            agent_version="v1.2",
-            started_via=SimulationRunStartedVia.CI,
+            project_id=str(PROJECT_ID), scenario_id=SCENARIO_ID, agent_version="v1.2", started_via=StartedVia.CI
         )
 
         # Then: the request has the documented body, and the run carries every ID
@@ -1064,7 +1074,7 @@ class TestStartRun:
 
         # Then: each body names the local origin only, and the enum is a str enum
         assert _sent_json(route, 0) == _sent_json(route, 1) == {"started_via": "local"}
-        assert str(SimulationRunStartedVia.LOCAL) == "local"
+        assert str(StartedVia.LOCAL) == "local"
 
     def test_start_run_resolves_names_once_per_cache_ttl(self, respx_mock: MockRouter, projects: Any) -> None:
         # Given: a project and a scenario that exist by name
@@ -1959,10 +1969,10 @@ class TestSimulateToolCall:
         result = simulations.simulate_tool_call(SESSION, tool_name="ping")
 
         # Then: the result is the public model, which rejects extra fields
-        assert type(result) is SimulationToolCallStringResult
-        assert result == SimulationToolCallStringResult(return_type="string", return_value="ok")
+        assert type(result) is StringToolResult
+        assert result == StringToolResult(return_type="string", return_value="ok")
         with pytest.raises(ValidationError):
-            SimulationToolCallStringResult(return_type="string", return_value="ok", added=1)  # type: ignore[call-arg]
+            StringToolResult(return_type="string", return_value="ok", added=1)  # type: ignore[call-arg]
 
     def test_arguments_default_to_empty_object(self, respx_mock: MockRouter) -> None:
         # Given: a tool without arguments
@@ -1990,7 +2000,7 @@ class TestSimulateToolCall:
 
         # Then: the SDK retried once
         assert route.call_count == 2
-        assert isinstance(result, SimulationToolCallStringResult)
+        assert isinstance(result, StringToolResult)
 
     @pytest.mark.parametrize("body", TOOL_RESULT_CONTRACT_VIOLATIONS)
     def test_result_contract_violations(self, respx_mock: MockRouter, body: dict[str, Any]) -> None:
@@ -2178,7 +2188,7 @@ class TestAsync:
         assert session == SESSION
         assert generated.message.content == "Hi"
         assert messages_route.call_count == 2
-        assert result == SimulationToolCallNumberResult(return_type="number", return_value=1)
+        assert result == NumberToolResult(return_type="number", return_value=1)
         assert projects.call_count == 1
 
     @pytest.mark.asyncio
@@ -2322,7 +2332,7 @@ class TestAsync:
 
         # Then: the SDK retried once
         assert route.call_count == 2
-        assert result == SimulationToolCallStringResult(return_type="string", return_value="ok")
+        assert result == StringToolResult(return_type="string", return_value="ok")
 
     @pytest.mark.asyncio
     async def test_async_validation_error_hides_echoed_input(self, respx_mock: MockRouter) -> None:

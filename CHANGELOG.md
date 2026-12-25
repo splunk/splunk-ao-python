@@ -9,58 +9,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Expose the scenario's agent stream on simulation runs and sessions. `simulations.session_context()` routes SDK
-  logger spans to that stream. The SDK logger and Splunk AO span processor attach the session, run, and scenario IDs.
-  The default OpenAI Agents processor selects the active logger at the start of a simulation trace.
-- Add `simulations.end_session()` and `simulations.end_run()`, with the `async_` variants. `end_run()` also ends each
-  active session of the run. Ending a run or a session that has ended succeeds and changes nothing.
-- `simulations.generate_message()` and `simulations.simulate_tool_call()` raise `ConflictError` with a session message
-  when the session has ended (API error 13857).
-- Add session state to simulations: `list_state_documents()`, `create_state_document()`, `get_state_document()`,
-  `put_state_document()`, `patch_state_document()` and `delete_state_document()`, with the `async_` variants. They
-  return the new `SimulationSessionDocument` and `SimulationSessionDocumentPage` models. `list_state_documents()`
-  returns one page per call.
-- `simulations.start_session()` and `simulations.async_start_session()` take the optional `initial_state`, which
-  creates state documents with the session. An `initial_state` over the state quota of a session raises
-  `BadRequestError` (API error 13864). An API version without error 13864 raises `ConflictError` instead.
-- Add `PreconditionFailedError` for HTTP 412, exported from `splunk_ao` and `splunk_ao.exceptions`. A state write with
-  `if_version` raises it when the document has another version.
-- `simulations.simulate_tool_call()` raises `BadRequestError` with a session message when the session's state is too
-  large for a simulated tool call (API error 13863).
+- Extend the simulations client, which is still under construction, with session state, run and session end, and
+  routing to the scenario's agent stream.
+- Add `PreconditionFailedError` for HTTP 412, exported from `splunk_ao` and `splunk_ao.exceptions`.
 
 ### Changed
 
-- Deploy the Agent Observability API update before using this SDK to start simulations. Run start now requires the
-  project, scenario, and agent stream IDs and names in the API response.
-- Code that constructs `SimulationRun` or `SimulationSession` directly now supplies `project_name`, `scenario_name`,
-  `agent_stream_id`, and `agent_stream_name`.
-- Regenerate the low-level API client from the current Client API contract. The regeneration adds the run and session
-  end endpoints, with `ScenarioRunEndResponse` and `SimulationSessionEndResponse`. It also changes these generated
-  types:
-  - `ListScenarioResponse.scenarios` holds the new `ScenarioListItem`. It adds `last_run`, `run_count`, `brief_count`,
-    `agent_stream_id` and `agent_stream_name`.
-  - `ScenarioResponse` is removed. Use `ScenarioListItem`.
-  - `ScenarioFact` gets the optional `description`. `FeatureIntegrationCosts` gets the optional `data_points`.
-  - The email login body gets the optional `cf-turnstile-response`.
-- The simulation functions raise `BadRequestError` for HTTP 413, when the request body is larger than the API
-  accepts. They raised `SplunkAOAPIError` before. `BadRequestError` is a subclass of `SplunkAOAPIError`. For
-  `start_session()` with `initial_state`, the message says how to store a large state.
-- Regenerate the low-level API client again from the current Client API contract. The regeneration adds:
-  - The simulation session state endpoints, in the new `simulation_session_state` package, with their request and
-    response models.
-  - `SimulationSessionStartRequest`. The generated start-session `_get_kwargs()`, `sync_detailed()`, `sync()`,
-    `asyncio_detailed()` and `asyncio()` now require the `body` argument. Pass `body=None` to send no body.
-  - The endpoint that assigns annotation queue records to annotators, with `AssignRecordsToAnnotatorsRequest`,
-    `AssignRecordsToAnnotatorsResponse` and `AssignmentAllotment`.
-  - The optional `assigned_to` on span records, `simulation_run_id` on log record queries, and `decimals` on
-    `ScenarioFact`. It also adds annotation queue settings, permission flags and enum values.
+- Rename the generated simulations identifiers to use the `Simulation` prefix.
+- Regenerate the low-level API client from the current Client API contract. Outside simulations, it adds:
+  - The endpoint that assigns annotation queue records to annotators.
+  - Annotation queue settings, permission flags and enum values.
   - The optional `assignable` and `round_robin_eligible` on `UserAnnotationQueueCollaborator`.
-- `scripts/import-openapi-yaml.sh` gives the simulation session state operations short operation IDs, such as
-  `put_simulation_session_document`. The short IDs keep the generated file paths short enough for Windows.
-- `scripts/import-openapi-yaml.sh` keeps `assignable` and `round_robin_eligible` optional on
-  `UserAnnotationQueueCollaborator`. The SDK can then read annotation queue users from an API that does not return them.
-- Regenerate the API client for the Simulation naming scheme and use the renamed simulation routes and models. The trace
-  detail endpoint gets the optional `include_content` parameter.
+  - The optional `assigned_to` on span records, `data_points` on `FeatureIntegrationCosts`, `cf-turnstile-response` on
+    the email login body, and `include_content` on the trace detail endpoint.
 
 ## [0.10.0]
 

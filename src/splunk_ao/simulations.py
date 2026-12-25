@@ -135,7 +135,7 @@ from splunk_ao.resources.models.project_type import ProjectType
 from splunk_ao.resources.models.put_simulation_session_document_value import PutSimulationSessionDocumentValue
 from splunk_ao.resources.models.simulation_message_generate_request import SimulationMessageGenerateRequest
 from splunk_ao.resources.models.simulation_run_start_request import SimulationRunStartRequest
-from splunk_ao.resources.models.simulation_run_started_via import SimulationRunStartedVia as _ApiSimulationRunStartedVia
+from splunk_ao.resources.models.simulation_run_started_via import SimulationRunStartedVia
 from splunk_ao.resources.models.simulation_scenario_name_filter import SimulationScenarioNameFilter
 from splunk_ao.resources.models.simulation_scenario_name_filter_operator import SimulationScenarioNameFilterOperator
 from splunk_ao.resources.models.simulation_session_document_create_request import SimulationSessionDocumentCreateRequest
@@ -148,17 +148,17 @@ from splunk_ao.resources.models.simulation_tool_call_request_arguments import Si
 from splunk_ao.resources.types import UNSET, Unset
 from splunk_ao.schema.message import Message
 from splunk_ao.schema.simulations import (
+    BooleanToolResult,
     GeneratedMessage,
+    NumberToolResult,
+    ObjectToolResult,
+    SimulatedToolResult,
     SimulationRun,
-    SimulationRunStartedVia,
     SimulationSession,
     SimulationSessionDocument,
     SimulationSessionDocumentPage,
-    SimulationToolCallBooleanResult,
-    SimulationToolCallNumberResult,
-    SimulationToolCallObjectResult,
-    SimulationToolCallResult,
-    SimulationToolCallStringResult,
+    StartedVia,
+    StringToolResult,
 )
 from splunk_ao.shared.exceptions import _project_not_found_error, _resolve_project_identifiers
 from splunk_ao.simulation_context import simulation_span_context
@@ -166,17 +166,17 @@ from splunk_ao.simulation_context import simulation_span_context
 __all__ = [
     "NAME_CACHE_TTL_SECONDS",
     "SESSION_LOOKUP_RETRY_DELAYS_SECONDS",
+    "BooleanToolResult",
     "GeneratedMessage",
+    "NumberToolResult",
+    "ObjectToolResult",
+    "SimulatedToolResult",
     "SimulationRun",
-    "SimulationRunStartedVia",
     "SimulationSession",
     "SimulationSessionDocument",
     "SimulationSessionDocumentPage",
-    "SimulationToolCallBooleanResult",
-    "SimulationToolCallNumberResult",
-    "SimulationToolCallObjectResult",
-    "SimulationToolCallResult",
-    "SimulationToolCallStringResult",
+    "StartedVia",
+    "StringToolResult",
     "async_create_state_document",
     "async_delete_state_document",
     "async_end_run",
@@ -373,41 +373,35 @@ _PROJECTS_ADAPTER: TypeAdapter[list[_ProjectWire]] = TypeAdapter(list[_ProjectWi
 
 
 # The public tool-result models forbid extra fields. These wire variants ignore fields that a newer API adds.
-class _SimulationToolCallStringResultWire(SimulationToolCallStringResult):
+class _StringToolResultWire(StringToolResult):
     model_config = ConfigDict(frozen=True, extra="ignore")
 
 
-class _SimulationToolCallBooleanResultWire(SimulationToolCallBooleanResult):
+class _BooleanToolResultWire(BooleanToolResult):
     model_config = ConfigDict(frozen=True, extra="ignore")
 
 
-class _SimulationToolCallNumberResultWire(SimulationToolCallNumberResult):
+class _NumberToolResultWire(NumberToolResult):
     model_config = ConfigDict(frozen=True, extra="ignore")
 
 
-class _SimulationToolCallObjectResultWire(SimulationToolCallObjectResult):
+class _ObjectToolResultWire(ObjectToolResult):
     model_config = ConfigDict(frozen=True, extra="ignore")
 
 
 _TOOL_RESULT_ADAPTER: TypeAdapter[
-    _SimulationToolCallStringResultWire
-    | _SimulationToolCallBooleanResultWire
-    | _SimulationToolCallNumberResultWire
-    | _SimulationToolCallObjectResultWire
+    _StringToolResultWire | _BooleanToolResultWire | _NumberToolResultWire | _ObjectToolResultWire
 ] = TypeAdapter(
     Annotated[
-        _SimulationToolCallStringResultWire
-        | _SimulationToolCallBooleanResultWire
-        | _SimulationToolCallNumberResultWire
-        | _SimulationToolCallObjectResultWire,
+        _StringToolResultWire | _BooleanToolResultWire | _NumberToolResultWire | _ObjectToolResultWire,
         Field(discriminator="return_type"),
     ]
 )
-_PUBLIC_TOOL_RESULTS: dict[str, type[SimulationToolCallResult]] = {
-    "string": SimulationToolCallStringResult,
-    "boolean": SimulationToolCallBooleanResult,
-    "number": SimulationToolCallNumberResult,
-    "object": SimulationToolCallObjectResult,
+_PUBLIC_TOOL_RESULTS: dict[str, type[SimulatedToolResult]] = {
+    "string": StringToolResult,
+    "boolean": BooleanToolResult,
+    "number": NumberToolResult,
+    "object": ObjectToolResult,
 }
 
 
@@ -593,7 +587,7 @@ def _run_target(
     project_name: str | None,
     project_id: UUID | str | None,
     agent_version: str | None,
-    started_via: SimulationRunStartedVia | str,
+    started_via: StartedVia | str,
 ) -> _RunTarget:
     if project_id is not None and project_name is not None:
         raise ValueError("Pass project_id or project_name, not both.")
@@ -634,7 +628,7 @@ def _run_target(
 
     body = SimulationRunStartRequest(
         agent_version=UNSET if agent_version is None else agent_version,
-        started_via=_ApiSimulationRunStartedVia(SimulationRunStartedVia(started_via).value),
+        started_via=SimulationRunStartedVia(StartedVia(started_via).value),
     )
     return _RunTarget(resolved_project_id, resolved_project_name, resolved_scenario_id, resolved_scenario_name, body)
 
@@ -1232,7 +1226,7 @@ def _simulate_tool_call_kwargs(
     )
 
 
-def _tool_result_from_response(response: httpx.Response, session: SimulationSession) -> SimulationToolCallResult:
+def _tool_result_from_response(response: httpx.Response, session: SimulationSession) -> SimulatedToolResult:
     _check_ok(response, _session_context(_SIMULATE_TOOL_CALL_ROUTE, session))
     try:
         wire = _TOOL_RESULT_ADAPTER.validate_json(response.content)
@@ -1358,7 +1352,7 @@ def start_run(
     project_name: str | None = None,
     project_id: UUID | str | None = None,
     agent_version: str | None = None,
-    started_via: SimulationRunStartedVia | str = SimulationRunStartedVia.LOCAL,
+    started_via: StartedVia | str = StartedVia.LOCAL,
 ) -> SimulationRun:
     """Start a simulation run of a scenario.
 
@@ -1380,8 +1374,8 @@ def start_run(
         ``splunk_ao_context``.
     agent_version : str, optional
         The version of the agent under test, 1 to 128 characters.
-    started_via : SimulationRunStartedVia or str, optional
-        Where the run was started from. The default is ``SimulationRunStartedVia.LOCAL``.
+    started_via : StartedVia or str, optional
+        Where the run was started from. The default is ``StartedVia.LOCAL``.
 
     Returns
     -------
@@ -1426,7 +1420,7 @@ async def async_start_run(
     project_name: str | None = None,
     project_id: UUID | str | None = None,
     agent_version: str | None = None,
-    started_via: SimulationRunStartedVia | str = SimulationRunStartedVia.LOCAL,
+    started_via: StartedVia | str = StartedVia.LOCAL,
 ) -> SimulationRun:
     """Start a simulation run of a scenario. The async variant of :func:`start_run`.
 
@@ -1443,8 +1437,8 @@ async def async_start_run(
         ``SPLUNK_AO_PROJECT``.
     agent_version : str, optional
         The version of the agent under test, 1 to 128 characters.
-    started_via : SimulationRunStartedVia or str, optional
-        Where the run was started from. The default is ``SimulationRunStartedVia.LOCAL``.
+    started_via : StartedVia or str, optional
+        Where the run was started from. The default is ``StartedVia.LOCAL``.
 
     Returns
     -------
@@ -1674,7 +1668,7 @@ async def async_generate_message(session: SimulationSession, /, *, messages: Seq
 
 def simulate_tool_call(
     session: SimulationSession, /, *, tool_name: str, arguments: Mapping[str, Any] | None = None
-) -> SimulationToolCallResult:
+) -> SimulatedToolResult:
     """Simulate the output of a tool call that the agent makes in a session.
 
     The simulated tool reads the session's state, so its output can depend on the state documents. The SDK retries
@@ -1691,8 +1685,8 @@ def simulate_tool_call(
 
     Returns
     -------
-    SimulationToolCallResult
-        A ``SimulationToolCallStringResult``, ``SimulationToolCallBooleanResult``, ``SimulationToolCallNumberResult`` or ``SimulationToolCallObjectResult``.
+    SimulatedToolResult
+        A ``StringToolResult``, ``BooleanToolResult``, ``NumberToolResult`` or ``ObjectToolResult``.
 
     Raises
     ------
@@ -1717,7 +1711,7 @@ def simulate_tool_call(
 
 async def async_simulate_tool_call(
     session: SimulationSession, /, *, tool_name: str, arguments: Mapping[str, Any] | None = None
-) -> SimulationToolCallResult:
+) -> SimulatedToolResult:
     """Simulate the output of a tool call. The async variant of :func:`simulate_tool_call`.
 
     The simulated tool reads the session's state. The SDK retries when the API does not find the session, as
@@ -1734,8 +1728,8 @@ async def async_simulate_tool_call(
 
     Returns
     -------
-    SimulationToolCallResult
-        A ``SimulationToolCallStringResult``, ``SimulationToolCallBooleanResult``, ``SimulationToolCallNumberResult`` or ``SimulationToolCallObjectResult``.
+    SimulatedToolResult
+        A ``StringToolResult``, ``BooleanToolResult``, ``NumberToolResult`` or ``ObjectToolResult``.
 
     Raises
     ------
