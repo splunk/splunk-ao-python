@@ -15,8 +15,28 @@ HOST_URL="${1%/}"
 
 HOME_DIR="$(pwd)"
 
-# Fetch the OpenAPI JSON and convert it to YAML
-curl -s "${HOST_URL}/openapi.json" | poetry run python -c 'import sys, json, yaml; yaml.safe_dump(json.load(sys.stdin), sys.stdout, default_flow_style=False, sort_keys=False)' > "$HOME_DIR/openapi.yaml"
+# Fetch the OpenAPI JSON. Fail loudly (HTTP errors, unreachable host, non-JSON body) instead of
+# leaving an empty openapi.yaml that later fails with a misleading "missing enum" error.
+OPENAPI_JSON="$(mktemp)"
+trap 'rm -f "$OPENAPI_JSON"' EXIT
+
+if ! HTTP_INFO="$(curl -sSL --retry 3 --retry-delay 2 --max-time 60 \
+  -o "$OPENAPI_JSON" -w '%{http_code} %{content_type}' "${HOST_URL}/openapi.json")"; then
+  echo "Failed to fetch the OpenAPI spec from <HOST_URL>/openapi.json (host unreachable or timed out)"
+  exit 1
+fi
+
+if [ "${HTTP_INFO%% *}" != "200" ]; then
+  echo "Failed to fetch the OpenAPI spec: HTTP status/content-type '${HTTP_INFO}' (expected 200 application/json)"
+  exit 1
+fi
+
+# Convert the OpenAPI JSON to YAML
+if ! poetry run python -c 'import sys, json, yaml; yaml.safe_dump(json.load(sys.stdin), sys.stdout, default_flow_style=False, sort_keys=False)' \
+  < "$OPENAPI_JSON" > "$HOME_DIR/openapi.yaml"; then
+  echo "OpenAPI spec response was not valid JSON (HTTP/content-type '${HTTP_INFO}'): check that <HOST_URL>/openapi.json is reachable and unauthenticated"
+  exit 1
+fi
 
 # **Patch the OpenAPI YAML to fix some schema issues**
 # OpenAPI doesn't respect aliases in the router code specifically for Pydantic-based models.
